@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package watzdb;
+
+message Status {
+  enum Code {
+    OK = 0;
+    NOT_FOUND = 1;
+    WRONG_SHARD = 2;
+    NOT_LEADER = 3;
+    INTERNAL_ERROR = 4;
+  }
+  Code code = 1;
+  string message = 2;
+  string leader_hint = 3;
+}
+
+message KeyValue {
+  string key = 1;
+  bytes value = 2;
+}

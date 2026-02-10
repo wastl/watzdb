@@ -1,0 +1,7 @@
+clusters {
+  cluster_id: "cluster-1"
+  watzmann_endpoints: "localhost:50061"
+  watzmann_endpoints: "localhost:50062"
+  num_shards: 5
+}
+prefix_len: 3

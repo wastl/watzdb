@@ -1,0 +1,19 @@
+prefix_len: 3
+clusters: {
+  cluster_id: "c1"
+  watzmann_endpoints: "127.0.0.1:50061"
+  watzmann_endpoints: "127.0.0.1:50062"
+  num_shards: 5
+}
+clusters: {
+  cluster_id: "c2"
+  watzmann_endpoints: "127.0.0.1:50161"
+  watzmann_endpoints: "127.0.0.1:50162"
+  num_shards: 5
+}
+clusters: {
+  cluster_id: "c3"
+  watzmann_endpoints: "127.0.0.1:50261"
+  watzmann_endpoints: "127.0.0.1:50262"
+  num_shards: 5
+}

@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package watzdb;
+
+import "common.proto";
+
+message RegisterRequest {
+  int32 watzlet_id = 1;
+  string cluster_id = 2;
+  string address = 3;
+  int64 num_keys = 4;
+  int64 data_size = 5;
+  bool is_leader = 6;
+}
+
+message RegisterResponse {
+  Status status = 1;
+}
+
+message LookupRequest {
+  string key = 1;
+}
+
+message LookupResponse {
+  Status status = 1;
+  int32 shard_id = 2;
+  string leader_address = 3;
+  repeated string follower_addresses = 4;
+}
+
+service WatzletRegistry {
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+}
+
+service Watzup {
+  rpc Lookup(LookupRequest) returns (LookupResponse);
+}

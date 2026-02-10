@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package watzdb;
+
+message ClusterConfig {
+  string cluster_id = 1;
+  repeated string watzmann_endpoints = 2;
+  int32 num_shards = 3;
+}
+
+message GlobalConfig {
+  repeated ClusterConfig clusters = 1;
+  int32 prefix_len = 2;
+}
