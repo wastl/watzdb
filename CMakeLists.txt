@@ -4,6 +4,13 @@ project(WatzDB)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Option to build statically linked executables to simplify deployment
+option(WATZDB_STATIC_LINK "Link WatzDB executables statically" ON)
+# Prefer static libraries when static linking is requested
+if (WATZDB_STATIC_LINK)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+endif()
+
 include(FetchContent)
 
 # ========== Abseil ==========
@@ -54,8 +61,13 @@ else()
 endif()
 
 # ========== RocksDB ==========
-set(ROCKSDB_BUILD_SHARED ON CACHE BOOL "" FORCE)
-set(ROCKSDB_BUILD_STATIC OFF CACHE BOOL "" FORCE)
+if (WATZDB_STATIC_LINK)
+    set(ROCKSDB_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+    set(ROCKSDB_BUILD_STATIC ON CACHE BOOL "" FORCE)
+else()
+    set(ROCKSDB_BUILD_SHARED ON CACHE BOOL "" FORCE)
+    set(ROCKSDB_BUILD_STATIC OFF CACHE BOOL "" FORCE)
+endif()
 set(WITH_TOOLS OFF CACHE BOOL "" FORCE)
 set(WITH_TESTS OFF CACHE BOOL "" FORCE)
 set(WITH_BENCHMARK_TOOLS OFF CACHE BOOL "" FORCE)
@@ -92,7 +104,11 @@ set(CPPREST_EXCLUDE_BROTLI ON CACHE BOOL "" FORCE)
 set(CPPREST_FORCE_HTTP_CLIENT_ASIO OFF CACHE BOOL "" FORCE)
 set(CPPREST_FORCE_HTTP_LISTENER_ASIO OFF CACHE BOOL "" FORCE)
 # Force use of system OpenSSL if possible
-set(OPENSSL_USE_STATIC_LIBS OFF CACHE BOOL "" FORCE)
+if (WATZDB_STATIC_LINK)
+    set(OPENSSL_USE_STATIC_LIBS ON CACHE BOOL "" FORCE)
+else()
+    set(OPENSSL_USE_STATIC_LIBS OFF CACHE BOOL "" FORCE)
+endif()
 FetchContent_Declare(
     cpprestsdk
     GIT_REPOSITORY https://github.com/microsoft/cpprestsdk.git
@@ -172,6 +188,9 @@ target_link_libraries(watzlet PRIVATE
     absl::strings
 )
 add_dependencies(watzlet watzdb_proto_gen)
+if (WATZDB_STATIC_LINK)
+    target_link_options(watzlet PRIVATE -static)
+endif()
 
 # Resolve cpprestsdk target name
 if (TARGET cpprestsdk::cpprest)
@@ -195,11 +214,17 @@ target_link_libraries(watzmann PRIVATE
     absl::strings
 )
 add_dependencies(watzmann watzdb_proto_gen)
+if (WATZDB_STATIC_LINK)
+    target_link_options(watzmann PRIVATE -static)
+endif()
 
 # add_subdirectory(services/watzmann)
 add_executable(watzdb_cpp_client clients/cpp/client_main.cc)
 target_link_libraries(watzdb_cpp_client PRIVATE watzdb_proto)
 add_dependencies(watzdb_cpp_client watzdb_proto_gen)
+if (WATZDB_STATIC_LINK)
+    target_link_options(watzdb_cpp_client PRIVATE -static)
+endif()
 # Tests
 enable_testing()
 find_package(GTest REQUIRED)

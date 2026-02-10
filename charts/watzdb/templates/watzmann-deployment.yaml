@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "watzdb.fullname" . }}-watzmann
+  labels:
+    {{- include "watzdb.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.watzmann.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: watzmann
+      app.kubernetes.io/instance: {{ include "watzdb.fullname" . }}
+  template:
+    metadata:
+      labels:
+        {{- include "watzdb.labels" . | nindent 8 }}
+        app.kubernetes.io/component: watzmann
+    spec:
+      serviceAccountName: {{ default (include "watzdb.fullname" .) .Values.serviceAccount.name }}
+      containers:
+        - name: watzmann
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/watzmann"]
+          args:
+            - "--port={{ .Values.watzmann.grpcPort }}"
+            - "--http_port={{ .Values.watzmann.httpPort }}"
+            - "--prom_port={{ .Values.watzmann.promPort }}"
+            - "--server_id={{ .Values.clusterId }}"
+            {{- range .Values.watzmann.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          ports:
+            - name: grpc
+              containerPort: {{ .Values.watzmann.grpcPort }}
+            - name: http
+              containerPort: {{ .Values.watzmann.httpPort }}
+            - name: metrics
+              containerPort: {{ .Values.watzmann.promPort }}
+          resources:
+            {{- toYaml .Values.watzmann.resources | nindent 12 }}
+      nodeSelector:
+        {{- toYaml .Values.watzmann.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.watzmann.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.watzmann.affinity | nindent 8 }}

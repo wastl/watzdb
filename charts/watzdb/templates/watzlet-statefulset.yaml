@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "watzdb.fullname" . }}-watzlet
+  labels:
+    {{- include "watzdb.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "watzdb.fullname" . }}-watzlet
+  replicas: {{ .Values.watzlet.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: watzlet
+      app.kubernetes.io/instance: {{ include "watzdb.fullname" . }}
+  template:
+    metadata:
+      labels:
+        {{- include "watzdb.labels" . | nindent 8 }}
+        app.kubernetes.io/component: watzlet
+    spec:
+      serviceAccountName: {{ default (include "watzdb.fullname" .) .Values.serviceAccount.name }}
+      containers:
+        - name: watzlet
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - "/watzlet"
+            - "--port={{ .Values.watzlet.grpcPort }}"
+            - "--prom_port={{ .Values.watzlet.promPort }}"
+            - "--db_path=/data"
+            - "--shard_id=$(SHARD_ID)"
+            - "--server_id={{ .Values.clusterId }}"
+            - "--raft_endpoint=0.0.0.0:{{ .Values.watzlet.raftPort }}"
+            {{- range .Values.watzlet.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          env:
+            - name: SHARD_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['statefulset.kubernetes.io/pod-name']
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - name: grpc
+              containerPort: {{ .Values.watzlet.grpcPort }}
+            - name: metrics
+              containerPort: {{ .Values.watzlet.promPort }}
+            - name: raft
+              containerPort: {{ .Values.watzlet.raftPort }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            {{- toYaml .Values.watzlet.resources | nindent 12 }}
+      nodeSelector:
+        {{- toYaml .Values.watzlet.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.watzlet.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.watzlet.affinity | nindent 8 }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.watzlet.storage.storageClassName }}
+        storageClassName: {{ .Values.watzlet.storage.storageClassName }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.watzlet.storage.size }}

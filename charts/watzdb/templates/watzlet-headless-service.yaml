@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "watzdb.fullname" . }}-watzlet
+  labels:
+    {{- include "watzdb.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/component: watzlet
+    app.kubernetes.io/instance: {{ include "watzdb.fullname" . }}
+  ports:
+    - name: grpc
+      port: {{ .Values.watzlet.grpcPort }}
+      targetPort: grpc
+    - name: metrics
+      port: {{ .Values.watzlet.promPort }}
+      targetPort: metrics
+    - name: raft
+      port: {{ .Values.watzlet.raftPort }}
+      targetPort: raft

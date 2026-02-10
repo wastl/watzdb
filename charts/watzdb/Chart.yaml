@@ -1,0 +1,6 @@
+apiVersion: v2
+name: watzdb
+description: Helm chart to deploy a single WatzDB cluster (watzmann + watzlet)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -1,0 +1,48 @@
+# Default values for a single WatzDB cluster.
+# You can install multiple clusters by installing this chart multiple times
+# (use different release names) and/or by overriding `clusterId`.
+
+clusterId: 1
+
+image:
+  repository: watzdb/watzdb
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Common labels
+labels: {}
+
+# watzmann (masters / coordinators)
+watzmann:
+  replicas: 2
+  grpcPort: 50061
+  httpPort: 8000
+  promPort: 9000
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraArgs: []
+
+# watzlet (data shards)
+watzlet:
+  replicas: 5
+  grpcPort: 50051
+  promPort: 9002
+  raftPort: 6000
+  storage:
+    enabled: true
+    size: 1Gi
+    storageClassName: ""
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraArgs: []
+
+serviceAccount:
+  create: true
+  name: ""
+
+rbac:
+  create: false

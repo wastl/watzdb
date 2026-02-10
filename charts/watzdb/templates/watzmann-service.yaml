@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "watzdb.fullname" . }}-watzmann
+  labels:
+    {{- include "watzdb.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/component: watzmann
+    app.kubernetes.io/instance: {{ include "watzdb.fullname" . }}
+  ports:
+    - name: grpc
+      port: {{ .Values.watzmann.grpcPort }}
+      targetPort: grpc
+    - name: http
+      port: {{ .Values.watzmann.httpPort }}
+      targetPort: http
+    - name: metrics
+      port: {{ .Values.watzmann.promPort }}
+      targetPort: metrics
+  type: ClusterIP

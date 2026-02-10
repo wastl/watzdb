@@ -10,12 +10,56 @@ Distributed key/value database with sharding and RAFT replication.
 
 ## Building
 
+### Standard Build
 ```bash
 cmake -B build
 cmake --build build
 ```
 
-## Running a sample cluster
+### Statically Linked Build (Recommended for Deployment)
+To simplify deployment, you can build statically linked binaries:
+```bash
+cmake -S . -B cmake-build-release -DCMAKE_BUILD_TYPE=Release -DWATZDB_STATIC_LINK=ON
+cmake --build cmake-build-release --target watzmann watzlet -j
+```
+*Note: Fully static linkage depends on your toolchain and availability of static libraries (e.g., glibc/OpenSSL).*
+
+## Deployment
+
+### Docker
+Building a minimal distroless image (expects statically linked binaries):
+```bash
+# Copy binaries to root
+cp cmake-build-release/watzmann .
+cp cmake-build-release/watzlet .
+
+# Build and push
+docker build -t <your-repo>/watzdb:latest .
+docker push <your-repo>/watzdb:latest
+```
+
+### Kubernetes (Helm)
+A Helm chart is provided in `charts/watzdb`.
+
+#### Installing a Cluster
+```bash
+helm install watzdb-c1 ./charts/watzdb \
+  --set clusterId=1 \
+  --set image.repository=<your-repo>/watzdb \
+  --set image.tag=latest
+```
+
+#### Installing Multiple Clusters
+Each install is an independent cluster. Defaults are 5 watzlets and 2 watzmanns.
+```bash
+helm install watzdb-c1 ./charts/watzdb --set clusterId=1
+helm install watzdb-c2 ./charts/watzdb --set clusterId=2
+helm install watzdb-c3 ./charts/watzdb --set clusterId=3
+```
+
+For more details, see [charts/watzdb/README.md](charts/watzdb/README.md).
+
+## Running a sample cluster locally
 
 ```bash
 # Starts Cluster 1 (Watzmann UI: http://localhost:8010)
