@@ -67,18 +67,17 @@ int main(int argc, char** argv) {
     params.election_timeout_lower_bound_ = 400;
     params.election_timeout_upper_bound_ = 800;
 
-    nuraft::ptr<nuraft::rpc_listener> null_listener;
-    nuraft::ptr<nuraft::rpc_client_factory> null_factory;
-    nuraft::ptr<nuraft::delayed_task_scheduler> null_scheduler;
     nuraft::ptr<nuraft::logger> null_logger;
+    nuraft::asio_service::options asio_opts;
+    nuraft::ptr<nuraft::asio_service> asio_svc = nuraft::cs_new<nuraft::asio_service>(asio_opts, null_logger);
 
     nuraft::ptr<nuraft::context> ctx = nuraft::cs_new<nuraft::context>(
         (nuraft::ptr<nuraft::state_mgr>&)smgr,
         (nuraft::ptr<nuraft::state_machine>&)sm,
-        (nuraft::ptr<nuraft::rpc_listener>&)null_listener,
+        (nuraft::ptr<nuraft::rpc_listener>&)asio_svc,
         (nuraft::ptr<nuraft::logger>&)null_logger,
-        (nuraft::ptr<nuraft::rpc_client_factory>&)null_factory,
-        (nuraft::ptr<nuraft::delayed_task_scheduler>&)null_scheduler,
+        (nuraft::ptr<nuraft::rpc_client_factory>&)asio_svc,
+        (nuraft::ptr<nuraft::delayed_task_scheduler>&)asio_svc,
         params);
 
     nuraft::ptr<nuraft::raft_server> raft_instance = nuraft::cs_new<nuraft::raft_server>(ctx.get());
@@ -87,6 +86,10 @@ int main(int argc, char** argv) {
     
     sm->set_service(&service);
     sm->on_role_change(nuraft::srv_role::follower); // Initial role
+    
+    // In many NuRaft versions, bootstrap() is used to initialize the first node.
+    // If not available, we assume the config provided by StateManager is used.
+    // raft_instance->bootstrap(); 
     
     ctx->set_cb_func([sm](nuraft::cb_func::Type type, nuraft::cb_func::Param* param) {
         if (type == nuraft::cb_func::BecomeLeader) {
@@ -100,8 +103,7 @@ int main(int argc, char** argv) {
     grpc::ServerBuilder builder;
     std::string server_address = absl::StrFormat("0.0.0.0:%d", absl::GetFlag(FLAGS_port));
     builder.AddListeningPort(server_address, grpc::InsecureServerCredentials());
-    builder.RegisterService(static_cast<watzdb::WatzletRegistry::Service*>(&service));
-    builder.RegisterService(static_cast<watzdb::Watzup::Service*>(&service));
+    builder.RegisterService(&service);
 
     std::unique_ptr<grpc::Server> server(builder.BuildAndStart());
     LOG(INFO) << "Watzmann (gRPC) listening on " << server_address;

@@ -41,6 +41,16 @@ watzlet:
   affinity: {}
   extraArgs: []
 
+# watzup (proxies)
+watzup:
+  replicas: 2
+  grpcPort: 50071
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  extraArgs: []
+
 serviceAccount:
   create: true
   name: ""

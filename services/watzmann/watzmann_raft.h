@@ -36,7 +36,9 @@ public:
         }
 
         if (entry.type() == RaftLogEntry::REGISTER) {
-            service_->ApplyRegister(entry.register_request());
+            if (service_) {
+                service_->ApplyRegister(entry.register_request());
+            }
         }
 
         last_committed_idx_ = log_idx;

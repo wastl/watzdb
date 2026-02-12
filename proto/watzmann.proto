@@ -28,10 +28,7 @@ message LookupResponse {
   repeated string follower_addresses = 4;
 }
 
-service WatzletRegistry {
+service Watzmann {
   rpc Register(RegisterRequest) returns (RegisterResponse);
-}
-
-service Watzup {
   rpc Lookup(LookupRequest) returns (LookupResponse);
 }

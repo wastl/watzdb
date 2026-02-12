@@ -23,7 +23,7 @@ struct WatzletInfo {
     std::chrono::system_clock::time_point last_seen;
 };
 
-class WatzmannServiceImpl final : public WatzletRegistry::Service, public Watzup::Service {
+class WatzmannServiceImpl final : public Watzmann::Service {
 public:
     WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, prometheus::Registry* reg);
 

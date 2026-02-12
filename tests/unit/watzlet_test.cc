@@ -161,7 +161,7 @@ TEST_F(WatzletTest, DeleteAndScan) {
 }
 
 TEST(WatzmannTest, ShardingLogic) {
-    WatzmannServiceImpl service(3, 5, nullptr);
+    WatzmannServiceImpl service(3, 5, nullptr, nullptr);
     
     grpc::ServerContext ctx1;
     LookupRequest req1;

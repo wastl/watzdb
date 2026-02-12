@@ -5,7 +5,7 @@ set -euo pipefail
 # - Builds Boost (default: 1.90.0) statically
 # - Builds Zlib statically
 # - Configures CMake
-# - Builds watzmann and watzlet targets
+# - Builds watzmann, watzlet and watzup targets
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 BUILD_DIR="${ROOT_DIR}/cmake-build-release"
@@ -154,11 +154,12 @@ cmake -G Ninja -B "${BUILD_DIR}" \
   -D CMAKE_C_COMPILER=clang-19 \
   -D CMAKE_CXX_COMPILER=clang++-19
 
-cmake --build "${BUILD_DIR}" --target watzmann watzlet -- -v
+cmake --build "${BUILD_DIR}" --target watzmann watzlet watzup -- -v
 
 # 4) Show linkage type
 file "${BUILD_DIR}/watzmann" || true
 file "${BUILD_DIR}/watzlet" || true
+file "${BUILD_DIR}/watzup" || true
 
 # 5) Build container image with Podman and push to registry
 REGISTRY="watzdb"
@@ -173,6 +174,7 @@ fi
 echo "Building image ${IMAGE_NAME} using ${IMAGE_TOOL} ..."
 cp "${BUILD_DIR}/watzmann" "${ROOT_DIR}/watzmann"
 cp "${BUILD_DIR}/watzlet" "${ROOT_DIR}/watzlet"
+cp "${BUILD_DIR}/watzup" "${ROOT_DIR}/watzup"
 
 (cd "${ROOT_DIR}" && "${IMAGE_TOOL}" build -t "${IMAGE_NAME}" .)
 
@@ -180,7 +182,7 @@ cp "${BUILD_DIR}/watzlet" "${ROOT_DIR}/watzlet"
 # echo "Pushing image ${IMAGE_NAME} using ${IMAGE_TOOL} ..."
 # "${IMAGE_TOOL}" push "${IMAGE_NAME}"
 
-rm -f "${ROOT_DIR}/watzmann" "${ROOT_DIR}/watzlet"
+rm -f "${ROOT_DIR}/watzmann" "${ROOT_DIR}/watzlet" "${ROOT_DIR}/watzup"
 
-echo "Done. Binaries are at: ${BUILD_DIR}/watzmann and ${BUILD_DIR}/watzlet"
+echo "Done. Binaries are at: ${BUILD_DIR}/watzmann, ${BUILD_DIR}/watzlet and ${BUILD_DIR}/watzup"
 echo "Image pushed to: ${IMAGE_NAME}"

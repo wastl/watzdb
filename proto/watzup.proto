@@ -1,0 +1,69 @@
+syntax = "proto3";
+
+package watzdb;
+
+import "common.proto";
+
+message WatzupPutRequest {
+  string key = 1;
+  bytes value = 2;
+}
+
+message WatzupPutResponse {
+  Status status = 1;
+}
+
+message WatzupGetRequest {
+  string key = 1;
+}
+
+message WatzupGetResponse {
+  Status status = 1;
+  bytes value = 2;
+}
+
+message WatzupDeleteRequest {
+  string key = 1;
+}
+
+message WatzupDeleteResponse {
+  Status status = 1;
+}
+
+message WatzupDeleteRangeRequest {
+  string start_key = 1;
+  string end_key = 2;
+}
+
+message WatzupDeleteRangeResponse {
+  Status status = 1;
+}
+
+message WatzupScanRequest {
+  string start_key = 1;
+  string end_key = 2;
+  int32 limit = 3;
+}
+
+message WatzupScanResponse {
+  Status status = 1;
+  repeated KeyValue kvs = 2;
+}
+
+message WatzupWriteBatchRequest {
+  repeated KeyValue puts = 1;
+  repeated string deletes = 2;
+}
+
+message WatzupWriteBatchResponse {
+    Status status = 1;
+}
+
+service WatzupProxy {
+  rpc Put(WatzupPutRequest) returns (WatzupPutResponse);
+  rpc Get(WatzupGetRequest) returns (WatzupGetResponse);
+  rpc Delete(WatzupDeleteRequest) returns (WatzupDeleteResponse);
+  rpc DeleteRange(WatzupDeleteRangeRequest) returns (WatzupDeleteRangeResponse);
+  rpc Scan(WatzupScanRequest) returns (stream WatzupScanResponse);
+  rpc WriteBatch(stream WatzupWriteBatchRequest) returns (WatzupWriteBatchResponse);
+}

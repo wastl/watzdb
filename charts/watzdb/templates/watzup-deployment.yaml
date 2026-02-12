@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "watzdb.fullname" . }}-watzup
+  labels:
+    {{- include "watzdb.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.watzup.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: watzup
+      app.kubernetes.io/instance: {{ include "watzdb.fullname" . }}
+  template:
+    metadata:
+      labels:
+        {{- include "watzdb.labels" . | nindent 8 }}
+        app.kubernetes.io/component: watzup
+    spec:
+      serviceAccountName: {{ default (include "watzdb.fullname" .) .Values.serviceAccount.name }}
+      containers:
+        - name: watzup
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/watzup"]
+          args:
+            - "--port={{ .Values.watzup.grpcPort }}"
+            - "--cluster_id={{ .Values.clusterId }}"
+            - "--config=/etc/watzdb/global-config.textproto"
+            {{- range .Values.watzup.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          ports:
+            - name: grpc
+              containerPort: {{ .Values.watzup.grpcPort }}
+          resources:
+            {{- toYaml .Values.watzup.resources | nindent 12 }}
+      nodeSelector:
+        {{- toYaml .Values.watzup.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.watzup.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.watzup.affinity | nindent 8 }}

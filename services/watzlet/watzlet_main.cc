@@ -22,6 +22,7 @@ ABSL_FLAG(int32_t, shard_id, 0, "Shard ID of this watzlet");
 ABSL_FLAG(int32_t, prefix_len, 3, "Prefix length for sharding");
 ABSL_FLAG(int32_t, server_id, 1, "RAFT Server ID");
 ABSL_FLAG(std::string, raft_endpoint, "localhost:6001", "RAFT endpoint");
+ABSL_FLAG(std::string, watzmann_addr, "", "Address of Watzmann for reporting");
 
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
 
@@ -70,23 +71,22 @@ int main(int argc, char** argv) {
     params.election_timeout_lower_bound_ = 400;
     params.election_timeout_upper_bound_ = 800;
 
-    nuraft::ptr<nuraft::rpc_listener> null_listener;
     nuraft::ptr<nuraft::logger> null_logger;
-    nuraft::ptr<nuraft::rpc_client_factory> null_factory;
-    nuraft::ptr<nuraft::delayed_task_scheduler> null_scheduler;
+    nuraft::asio_service::options asio_opts;
+    nuraft::ptr<nuraft::asio_service> asio_svc = nuraft::cs_new<nuraft::asio_service>(asio_opts, null_logger);
 
     nuraft::ptr<nuraft::context> ctx = nuraft::cs_new<nuraft::context>(
         (nuraft::ptr<nuraft::state_mgr>&)smgr,
         (nuraft::ptr<nuraft::state_machine>&)sm,
-        (nuraft::ptr<nuraft::rpc_listener>&)null_listener,
+        (nuraft::ptr<nuraft::rpc_listener>&)asio_svc,
         (nuraft::ptr<nuraft::logger>&)null_logger,
-        (nuraft::ptr<nuraft::rpc_client_factory>&)null_factory,
-        (nuraft::ptr<nuraft::delayed_task_scheduler>&)null_scheduler,
+        (nuraft::ptr<nuraft::rpc_client_factory>&)asio_svc,
+        (nuraft::ptr<nuraft::delayed_task_scheduler>&)asio_svc,
         params);
 
     nuraft::ptr<nuraft::raft_server> raft_instance = nuraft::cs_new<nuraft::raft_server>(ctx.get());
 
-    watzdb::WatzletServiceImpl service(std::move(db), absl::GetFlag(FLAGS_shard_id), prefix_len, num_shards, raft_instance, registry.get(), "");
+    watzdb::WatzletServiceImpl service(std::move(db), absl::GetFlag(FLAGS_shard_id), prefix_len, num_shards, raft_instance, registry.get(), absl::GetFlag(FLAGS_watzmann_addr));
 
     ctx->set_cb_func([sm, &service](nuraft::cb_func::Type type, nuraft::cb_func::Param* param) {
         if (type == nuraft::cb_func::BecomeLeader) {

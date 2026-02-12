@@ -325,7 +325,7 @@ void WatzletServiceImpl::TriggerReport() {
 
 void WatzletServiceImpl::ReportToWatzmann() {
     auto channel = grpc::CreateChannel(watzmann_addr_, grpc::InsecureChannelCredentials());
-    auto stub = WatzletRegistry::NewStub(channel);
+    auto stub = Watzmann::NewStub(channel);
 
     while (!stop_reporting_.load()) {
         {
@@ -339,6 +339,13 @@ void WatzletServiceImpl::ReportToWatzmann() {
         if (stop_reporting_.load()) break;
 
         bool current_leader = IsLeader();
+        
+        // If we are not leader and we were not leader before, we can skip reporting to reduce load
+        // unless it's the periodic check (which happens every 5s anyway due to wait_for)
+        // or if it was triggered immediately.
+        // For now, let's just update last_leader_state_
+        last_leader_state_ = current_leader;
+
         grpc::ClientContext context;
         context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
         

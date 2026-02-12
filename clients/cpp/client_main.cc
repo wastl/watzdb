@@ -4,8 +4,9 @@
 #include <vector>
 
 #include <grpcpp/grpcpp.h>
-#include "watzlet.grpc.pb.h"
-#include "watzmann.grpc.pb.h"
+#include "watzup.grpc.pb.h"
+#include <random>
+#include <algorithm>
 
 namespace watzdb {
 
@@ -15,28 +16,23 @@ public:
         : watzup_addresses_(watzup_addresses) {}
 
     grpc::Status Put(const std::string& key, const std::string& value) {
-        auto [shard_id, leader_addr] = Lookup(key);
-        if (leader_addr.empty()) return grpc::Status(grpc::StatusCode::UNAVAILABLE, "No leader found");
-
-        auto stub = GetWatzletStub(leader_addr);
-        PutRequest req;
+        auto stub = GetWatzupStub();
+        WatzupPutRequest req;
         req.set_key(key);
         req.set_value(value);
-        PutResponse resp;
+        WatzupPutResponse resp;
         grpc::ClientContext context;
+        context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
         return stub->Put(&context, req, &resp);
     }
 
     grpc::Status Get(const std::string& key, std::string* value) {
-        auto [shard_id, leader_addr] = Lookup(key);
-        // For reads, we can use any cluster member. For now, let's just use leader or first available.
-        if (leader_addr.empty()) return grpc::Status(grpc::StatusCode::UNAVAILABLE, "No server found");
-
-        auto stub = GetWatzletStub(leader_addr);
-        GetRequest req;
+        auto stub = GetWatzupStub();
+        WatzupGetRequest req;
         req.set_key(key);
-        GetResponse resp;
+        WatzupGetResponse resp;
         grpc::ClientContext context;
+        context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
         grpc::Status status = stub->Get(&context, req, &resp);
         if (status.ok() && resp.status().code() == Status::OK) {
             *value = resp.value();
@@ -45,26 +41,17 @@ public:
     }
 
 private:
-    std::pair<int32_t, std::string> Lookup(const std::string& key) {
-        // Round-robin or random watzup
-        std::string watzup_addr = watzup_addresses_[0]; 
-        auto channel = grpc::CreateChannel(watzup_addr, grpc::InsecureChannelCredentials());
-        auto stub = Watzup::NewStub(channel);
-
-        LookupRequest req;
-        req.set_key(key);
-        LookupResponse resp;
-        grpc::ClientContext context;
-        grpc::Status status = stub->Lookup(&context, req, &resp);
-        if (status.ok()) {
-            return {resp.shard_id(), resp.leader_address()};
-        }
-        return {-1, ""};
+    std::string getNearestCluster() {
+        if (watzup_addresses_.empty()) return "";
+        static std::mt19937 g(std::random_device{}());
+        std::uniform_int_distribution<> dis(0, watzup_addresses_.size() - 1);
+        return watzup_addresses_[dis(g)];
     }
 
-    std::unique_ptr<Watzlet::Stub> GetWatzletStub(const std::string& addr) {
+    std::unique_ptr<WatzupProxy::Stub> GetWatzupStub() {
+        std::string addr = getNearestCluster();
         auto channel = grpc::CreateChannel(addr, grpc::InsecureChannelCredentials());
-        return Watzlet::NewStub(channel);
+        return WatzupProxy::NewStub(channel);
     }
 
     std::vector<std::string> watzup_addresses_;

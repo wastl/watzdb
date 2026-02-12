@@ -1,0 +1,113 @@
+I'd like to implement a distributed key/value database. Let's call it "WatzDB". It
+- allows sharding to multiple database tasks (a "database cluster") based on (configurable) key prefix. Each shard in a cluster
+  is called a "watzlet" and each cluster consists of a fixed number of watzlets. All clusters in a distributed database are identical in size.
+- allows replication across multiple database clusters using the RAFT algorithm
+- provides client APIs in different languages (C++, Go, Java)
+
+Please start with adding the following dependences:
+- boost (v1.91)
+- absl (git tag: 20260107.0) as general C++ framework. Use for string functionalities, logging, flag handling, concurrency.
+- nuraft (git tag: v3.0.0) for leadership elections
+- rocksdb (git tag: v10.10.1) for storage
+- grpc (git tag: v1.78.0) for communication
+- protobuf (git tag: v33.5) for communication
+- prometheus-cpp (git tag: v1.3.0) for monitoring
+- cpprest (latest version) for HTTP serving and client access
+
+Please include these dependencies with FetchContent so we're independent from system packages.
+
+# Concepts
+
+- Cluster: a collection of shards (watzlets) and lookup services (watzups) representing the database
+- Distributed Database: an uneven collection of clusters; replication is managed through RAFT. The RAFT protocol is implemented at the per-watzlet level (so in case individual shards in one cluster go down, shards in other clusters can take over)
+
+
+# Services
+
+I'd like to implement the following services, all using gRPC:
+
+
+1. "Watzlet": a service exposing a shard backed by a rocksdb database (rocksdb::DB) over gRPC.
+- Each cluster will consist of a fixed number of watzlets
+- Each watzlet has a fixed task ID within the cluster
+- Watzlets of the same ID in multiple clusters elect a leader using NuRAFT.
+- Writes for a key managed by a shard with a given ID only go through the leader, reads can be served by shards of the same ID in any cluster.
+- We expose a simplified version of the RocksDB API over GRPC that allows to
+  * Put key/value pairs
+  * Write a batch of key/value pairs (using a streaming RPC and a WriteBatch)
+  * Delete keys and key ranges
+  * Get keys
+  * Scan key ranges (use streaming RPC over RocksDB iterator)
+  * If a key is requested or modified that isn't managed by this shard, a "wrong shard" error should be returned
+  * If a key is requested that doesn't exist, a "not found" error should be returned
+
+2. "Watzmann": a service managing the meta-information about a cluster. At least two replicated instances in a cluster that share state.
+- gRPC service "WatzletRegistry"
+  * Watzlets register with the watzmann service and report their health, load, and statistics over the data distribution (how many key/value pairs, size of data, etc) and management (compactions, changes, etc)
+- gRPC service "Watzup"
+  * Watzmann services allow looking up the shard id and current RAFT leader for a given key over gRPC
+  * initial implementation simply computes a hash over a prefix of the key to determine the correct shard id for this
+  * prefix key prefix length should be a configuration option
+- HTTP/HTML UI: Watzmann also exposes a HTTP/HTML UI (you can use bulma as CSS framework) that allows to
+  * show cluster status (as reported by watzlets, e.g. which tasks in the cluster are currently up, which ones are leaders/followers)
+  * cluster statistics (as reported by watzlets)
+
+3. Watzup  Let's also implement the following functionality:
+- add a stateless "watzup" proxy to each cluster.
+- this proxy implements the Watzup service API and exposes it as gRPC. It's initially a copy of ther Watzlet service API, but let's implement it as a separate proto and service definition, as the service APIs might diverge in the future.
+- It should be the single entry point for a client to interact with the WatzDB database so they don't need to know much about the internal service layout
+- upon Get/Scan request, it queries one of the local watzmann instances in the cluster to determine which watzlet tasks to query for a given key or key range and issues the queries to the local tasks. As these are read-only requests, they can ignore the leader, but if one of the tasks is unavailable it will still need to satisfy the request by forwarding to a different cluster
+- upon Delete/Put/DeleteRange, it queries one of the local watzmann instances in the cluster to determine which watzlet tasks to write to for a given key or key range. Since these are write requests, they need to go through the leader for each shard. This means that the watzup proxy might need to forward
+
+Please update clients to access only the watzup services. A client should select the nearest cluster. In production, this would be the cluster with the lowest latency, but for now, let's simply have a function "getNearestCluster" returning a random cluster.
+
+Please implement integration tests verifying that this setup works. Please also implement an integration test that brings up three clusters with two watzup tasks, three watzmann tasks and 5 watzlets each, and then test if accessing this setup for read and write operations works with the C++ client. Verify if data is indeed stored correctly (i.e. in the right shards and replicated properly across clusters). Verify if failover works, i.e. turn down a shard in a cluster then try to write a key through the client that would write to that shard in that cluster, and verify if it's properly forwarded to a different cluster.
+
+Please update build scripts and helm charts to take into account the new watzup binary.
+
+When building these binaries, link them statically so they are easy to deploy on different machines.
+
+# Client
+
+Please provide client libraries to access a distributed WatzDB database. All clients should - when they access a key for reading, writing or scanning - ask a Watzup service (select "nearest" cluster, round-robin load balanced between watzups in a cluster) for the shard id and leader. They should pick the right watzlet shard and cluster dynamically (depending on read and write methods and the key prefix) and talk to it using gRPC.
+
+1. C++: please implement a simple API on top of the GRPC API defined for Watzlet.
+2. Java: please implement a simple API on top of the GRPC API defined for Watzlet.
+3. Golang: please implement a simple API on top of the GRPC API defined for Watzlet.
+
+Clients should ask
+
+Please provide sample command line clients using these APIs in each of these languages that allow accessing a WatzDB and modify/retrieve key/value pairs.
+
+# Monitoring
+
+Please expose prometheus endpoints for monitoring and collect at least the following metrics:
+- RPC request count and error count (for each RPC method separately)
+- RPC latency (for each RPC method separately)
+- number of leadership elections, timing information about leadership elections
+
+Please also make this information accessible per task through an HTTP/HTML endpoint.
+
+# Configuration
+
+Please represent global, per-cluster and per-watzlet configuration as text protos as needed.
+
+# Source Code Layout
+
+Please create a separate source directory
+- for each of the services
+- for each of the clients
+- for the configuration
+
+# Testing
+
+Test extensively at every level using GTest.
+- Test service APIs using unit tests
+- Define an integration test that brings up a single cluster with 5 slices to test single-cluster functionalities
+- Define an integration test that brings up 3 clusters with 5 slices each to test cross-cluster functionalities
+
+You can implement all these in-task using threads and different temp directories.
+
+# Helper Scripts
+
+Please define a helpe shell scripts to bring up a sample cluster with 5 watzlet slices and 2 watzmann masters. It should take a node ID as argument for the RAFT leadership election.

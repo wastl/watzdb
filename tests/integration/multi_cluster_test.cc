@@ -24,11 +24,10 @@ protected:
             auto cluster = std::make_unique<ClusterNodes>();
             int w_port = 50061 + c;
             
-            cluster->watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr);
+            cluster->watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr, nullptr);
             grpc::ServerBuilder w_builder;
             w_builder.AddListeningPort("127.0.0.1:" + std::to_string(w_port), grpc::InsecureServerCredentials());
-            w_builder.RegisterService(static_cast<WatzletRegistry::Service*>(cluster->watzmann_service.get()));
-            w_builder.RegisterService(static_cast<Watzup::Service*>(cluster->watzmann_service.get()));
+            w_builder.RegisterService(cluster->watzmann_service.get());
             cluster->watzmann_server = w_builder.BuildAndStart();
 
             for (int i = 0; i < 5; ++i) {

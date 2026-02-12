@@ -9,10 +9,18 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 set(CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH}" CACHE STRING "" FORCE)
 set(CMAKE_FIND_PACKAGE_PREFER_CONFIG OFF CACHE BOOL "" FORCE)
 
+# Define gRPC providers BEFORE including Dependencies.cmake
+set(gRPC_SSL_PROVIDER module CACHE STRING "" FORCE)
+
 # Transitive static bias: NuRaft and gRPC might use pkg-config.
 # Force it to only see static libs if possible, or just out-prioritize system.
 # We include StaticOptions.cmake early to set these globally.
 include(StaticOptions)
+
+# NuRaft uses OpenSSL. 
+# Since gRPC/BoringSSL is used, we should use its crypto/ssl targets if available.
+# We define them BEFORE Dependencies.cmake so they are already targets when NuRaft is configured via FetchContent.
+# Actually, they are NOT yet targets. BoringSSL is defined in Dependencies.cmake.
 
 # Force ZLIB to use our static archive and NOT the system one
 set(ZLIB_LIBRARY "${ZLIB_ROOT}/lib/libz.a" CACHE FILEPATH "" FORCE)
@@ -50,13 +58,36 @@ if(TARGET Brotli::decoder)
     set_target_properties(Brotli::decoder PROPERTIES INTERFACE_LINK_LIBRARIES "Brotli::common")
 endif()
 
-# NuRaft uses OpenSSL. Explicitly point to static archives if they are built by gRPC or in system
-set(OPENSSL_CRYPTO_LIBRARY /usr/lib/x86_64-linux-gnu/libcrypto.a CACHE FILEPATH "" FORCE)
-set(OPENSSL_SSL_LIBRARY /usr/lib/x86_64-linux-gnu/libssl.a CACHE FILEPATH "" FORCE)
-find_package(OpenSSL REQUIRED)
-find_package(Threads REQUIRED)
-
 include(Dependencies)
+
+# NuRaft uses OpenSSL. 
+# Since gRPC/BoringSSL is used, we should use its crypto/ssl targets if available.
+if(TARGET crypto AND TARGET ssl)
+    message(STATUS "Using gRPC's BoringSSL targets for OpenSSL")
+    # Instead of ALIAS, we create IMPORTED INTERFACE targets that point to BoringSSL targets.
+    if(NOT TARGET OpenSSL::SSL)
+        add_library(OpenSSL::SSL INTERFACE IMPORTED GLOBAL)
+        set_target_properties(OpenSSL::SSL PROPERTIES INTERFACE_LINK_LIBRARIES ssl)
+    endif()
+    if(NOT TARGET OpenSSL::Crypto)
+        add_library(OpenSSL::Crypto INTERFACE IMPORTED GLOBAL)
+        set_target_properties(OpenSSL::Crypto PROPERTIES INTERFACE_LINK_LIBRARIES crypto)
+    endif()
+    set(OPENSSL_FOUND TRUE)
+    set(OPENSSL_LIBRARIES OpenSSL::SSL OpenSSL::Crypto)
+    set(OPENSSL_INCLUDE_DIR "")
+    set(OpenSSL_FOUND TRUE)
+    set(OpenSSL_LIBRARIES OpenSSL::SSL OpenSSL::Crypto)
+    
+    # NURAFT_INCLUDE_DIRS and NURAFT_LIBRARIES might be set by find_package(nuraft)
+    # We want to use the FetchContent nuraft, so we avoid find_package(nuraft)
+else()
+    set(OPENSSL_CRYPTO_LIBRARY /usr/lib/x86_64-linux-gnu/libcrypto.a CACHE FILEPATH "" FORCE)
+    set(OPENSSL_SSL_LIBRARY /usr/lib/x86_64-linux-gnu/libssl.a CACHE FILEPATH "" FORCE)
+    find_package(OpenSSL REQUIRED)
+endif()
+
+find_package(Threads REQUIRED)
 
 # 5. Protobuf / gRPC Generation
 include(ProtoBuf)
@@ -73,7 +104,7 @@ add_executable(watzlet
 target_link_libraries(watzlet PRIVATE 
     watzdb_proto 
     rocksdb 
-    nuraft
+    static_lib
     prometheus-cpp::pull
     absl::flags_parse
     absl::log 
@@ -96,7 +127,7 @@ add_executable(watzmann
 target_link_libraries(watzmann PRIVATE 
     watzdb_proto 
     httplib::httplib
-    nuraft
+    static_lib
     prometheus-cpp::pull
     absl::flags_parse
     absl::log 
@@ -111,6 +142,26 @@ target_link_libraries(watzmann PRIVATE
 target_link_options(watzmann PRIVATE -static)
 add_dependencies(watzmann watzdb_proto_gen)
 
+# Watzup
+add_executable(watzup
+    services/watzup/watzup_main.cc
+    services/watzup/watzup_service.cc
+)
+target_link_libraries(watzup PRIVATE
+    watzdb_proto
+    absl::flags_parse
+    absl::log
+    absl::strings
+    Threads::Threads
+    dl resolv
+    Brotli::common Brotli::encoder Brotli::decoder
+    ZLIB::ZLIB
+    zstd::libzstd_static
+    -lm
+)
+target_link_options(watzup PRIVATE -static)
+add_dependencies(watzup watzdb_proto_gen)
+
 # CPP Client
 add_executable(watzdb_cpp_client clients/cpp/client_main.cc)
 target_link_libraries(watzdb_cpp_client PRIVATE watzdb_proto)
@@ -124,6 +175,7 @@ find_package(GTest REQUIRED)
 set(TEST_COMMON_SRCS 
     services/watzlet/watzlet_service.cc
     services/watzmann/watzmann_service.cc
+    services/watzup/watzup_service.cc
 )
 
 macro(add_watz_test name src)
@@ -132,7 +184,7 @@ macro(add_watz_test name src)
         GTest::gtest_main 
         watzdb_proto 
         rocksdb 
-        nuraft 
+        static_lib 
         prometheus-cpp::pull
     )
     add_dependencies(${name} watzdb_proto_gen)
@@ -144,3 +196,4 @@ add_watz_test(single_cluster_test tests/integration/single_cluster_test.cc)
 add_watz_test(multi_cluster_test tests/integration/multi_cluster_test.cc)
 add_watz_test(streaming_test tests/integration/streaming_test.cc)
 add_watz_test(watzmann_raft_test tests/integration/watzmann_raft_test.cc)
+add_watz_test(watzup_test tests/integration/watzup_test.cc)

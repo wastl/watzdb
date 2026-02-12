@@ -30,6 +30,7 @@ spec:
             - "--shard_id=$(SHARD_ID)"
             - "--server_id={{ .Values.clusterId }}"
             - "--raft_endpoint=0.0.0.0:{{ .Values.watzlet.raftPort }}"
+            - "--watzmann_addr={{ include "watzdb.fullname" . }}-watzmann:{{ .Values.watzmann.grpcPort }}"
             {{- range .Values.watzlet.extraArgs }}
             - {{ . | quote }}
             {{- end }}

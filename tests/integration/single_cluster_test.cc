@@ -13,12 +13,11 @@ protected:
     void SetUp() override {
         // Setup 1 Watzmann master
         watzmann_registry = std::make_shared<prometheus::Registry>();
-        watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5, watzmann_registry.get());
+        watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr, watzmann_registry.get());
         
         grpc::ServerBuilder w_builder;
         w_builder.AddListeningPort("127.0.0.1:50061", grpc::InsecureServerCredentials());
-        w_builder.RegisterService(static_cast<WatzletRegistry::Service*>(watzmann_service.get()));
-        w_builder.RegisterService(static_cast<Watzup::Service*>(watzmann_service.get()));
+        w_builder.RegisterService(watzmann_service.get());
         watzmann_server = w_builder.BuildAndStart();
 
         // Setup 5 Watzlets
