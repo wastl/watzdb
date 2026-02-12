@@ -161,7 +161,7 @@ file "${BUILD_DIR}/watzmann" || true
 file "${BUILD_DIR}/watzlet" || true
 
 # 5) Build container image with Podman and push to registry
-REGISTRY="watzmann.home.wastl.net:8081/docker"
+REGISTRY="watzdb"
 IMAGE_NAME="${REGISTRY}/watzdb:latest"
 IMAGE_TOOL="${IMAGE_TOOL:-podman}"
 

@@ -1,10 +1,12 @@
 #include "watzmann_service.h"
+#include "raft.pb.h"
 #include <chrono>
+#include <thread>
 
 namespace watzdb {
 
-WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, prometheus::Registry* reg) 
-    : prefix_len_(prefix_len), num_shards_(num_shards) {
+WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, prometheus::Registry* reg) 
+    : prefix_len_(prefix_len), num_shards_(num_shards), raft_instance_(raft) {
     if (reg) {
         auto& family = prometheus::BuildCounter().Name("watzdb_watzmann_rpc_requests_total").Help("Total Watzmann RPC requests").Register(*reg);
         rpc_counter_ = &family;
@@ -13,21 +15,63 @@ WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards,
 
 grpc::Status WatzmannServiceImpl::Register(grpc::ServerContext* context, const RegisterRequest* request, RegisterResponse* response) {
     if (rpc_counter_) rpc_counter_->Add({{"method", "Register"}}).Increment();
+
+    if (raft_instance_) {
+        if (!raft_instance_->is_leader()) {
+            response->mutable_status()->set_code(Status::NOT_LEADER);
+            return grpc::Status::OK;
+        }
+
+        RaftLogEntry entry;
+        entry.set_type(RaftLogEntry::REGISTER);
+        *entry.mutable_register_request() = *request;
+
+        std::string serialized;
+        entry.SerializeToString(&serialized);
+        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
+        buf->put(serialized);
+        auto result = raft_instance_->append_entries({buf});
+
+        if (result->get_accepted()) {
+            while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
+            if (result->get_result_code() == nuraft::cmd_result_code::OK) {
+                response->mutable_status()->set_code(Status::OK);
+            } else {
+                response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+            }
+        } else {
+            response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+            response->mutable_status()->set_message("RAFT request not accepted");
+        }
+    } else {
+        // Fallback for non-RAFT mode (e.g. tests)
+        ApplyRegister(*request);
+        response->mutable_status()->set_code(Status::OK);
+    }
+
+    return grpc::Status::OK;
+}
+
+void WatzmannServiceImpl::ApplyRegister(const RegisterRequest& request) {
     std::lock_guard<std::mutex> lock(mutex_);
-    WatzletInfo& info = watzlets_[request->watzlet_id()];
-    info.id = request->watzlet_id();
-    info.address = request->address();
-    info.num_keys = request->num_keys();
-    info.data_size = request->data_size();
-    info.is_leader = request->is_leader();
+    WatzletInfo& info = watzlets_[request.watzlet_id()];
+    info.id = request.watzlet_id();
+    info.address = request.address();
+    info.num_keys = request.num_keys();
+    info.data_size = request.data_size();
+    info.is_leader = request.is_leader();
     info.last_seen = std::chrono::system_clock::now();
 
     if (info.is_leader) {
-        leaders_[request->watzlet_id()] = request->address();
+        leaders_[request.watzlet_id()] = request.address();
     }
+}
 
-    response->mutable_status()->set_code(Status::OK);
-    return grpc::Status::OK;
+bool WatzmannServiceImpl::IsLeader() {
+    return !raft_instance_ || raft_instance_->is_leader();
 }
 
 grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const LookupRequest* request, LookupResponse* response) {

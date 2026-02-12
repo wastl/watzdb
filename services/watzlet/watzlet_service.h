@@ -26,6 +26,7 @@ public:
     void RecordMetrics(const std::string& method, const std::string& status, double latency_s);
     bool IsCorrectShard(const std::string& key);
     bool IsLeader();
+    void TriggerReport();
 
     grpc::Status Put(grpc::ServerContext* context, const PutRequest* request, PutResponse* response) override;
     grpc::Status Get(grpc::ServerContext* context, const GetRequest* request, GetResponse* response) override;
@@ -52,7 +53,11 @@ private:
     
     std::string watzmann_addr_;
     std::atomic<bool> stop_reporting_{false};
+    std::atomic<bool> report_immediately_{false};
+    std::condition_variable report_cv_;
+    std::mutex report_mutex_;
     std::thread reporting_thread_;
+    bool last_leader_state_{false};
 };
 
 } // namespace watzdb

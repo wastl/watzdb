@@ -3,6 +3,7 @@ syntax = "proto3";
 package watzdb;
 
 import "watzlet.proto";
+import "watzmann.proto";
 
 message RaftLogEntry {
   enum Type {
@@ -10,10 +11,12 @@ message RaftLogEntry {
     DELETE = 1;
     DELETE_RANGE = 2;
     WRITE_BATCH = 3;
+    REGISTER = 4;
   }
   Type type = 1;
   PutRequest put = 2;
   DeleteRequest delete = 3;
   DeleteRangeRequest delete_range = 4;
   WriteBatchRequest write_batch = 5;
+  RegisterRequest register_request = 6;
 }

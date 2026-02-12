@@ -14,10 +14,11 @@ labels: {}
 
 # watzmann (masters / coordinators)
 watzmann:
-  replicas: 2
+  replicas: 3
   grpcPort: 50061
   httpPort: 8000
   promPort: 9000
+  raftPort: 6001
   resources: {}
   nodeSelector: {}
   tolerations: []

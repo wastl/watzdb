@@ -7,6 +7,7 @@
 
 #include <grpcpp/grpcpp.h>
 #include "watzmann_service.h"
+#include "watzmann_raft.h"
 #include "watzmann.grpc.pb.h"
 #include "absl/strings/str_format.h"
 #include "absl/flags/flag.h"
@@ -27,6 +28,8 @@ ABSL_FLAG(int32_t, port, 50061, "gRPC port to listen on");
 ABSL_FLAG(int32_t, prom_port, 9092, "Prometheus port");
 ABSL_FLAG(int32_t, http_port, 8080, "HTTP port to listen on");
 ABSL_FLAG(int32_t, prefix_len, 3, "Prefix length for sharding");
+ABSL_FLAG(int32_t, server_id, 1, "RAFT Server ID");
+ABSL_FLAG(std::string, raft_endpoint, "localhost:6002", "RAFT endpoint");
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
 
 int main(int argc, char** argv) {
@@ -55,7 +58,44 @@ int main(int argc, char** argv) {
     auto registry = std::make_shared<prometheus::Registry>();
     exposer.RegisterCollectable(registry);
 
-    watzdb::WatzmannServiceImpl service(prefix_len, num_shards, registry.get());
+    // RAFT initialization for Watzmann
+    nuraft::ptr<watzdb::WatzmannStateMachine> sm = nuraft::cs_new<watzdb::WatzmannStateMachine>(nullptr, registry.get());
+    nuraft::ptr<watzdb::WatzmannStateManager> smgr = nuraft::cs_new<watzdb::WatzmannStateManager>(absl::GetFlag(FLAGS_server_id), absl::GetFlag(FLAGS_raft_endpoint));
+    
+    nuraft::raft_params params;
+    params.heart_beat_interval_ = 200;
+    params.election_timeout_lower_bound_ = 400;
+    params.election_timeout_upper_bound_ = 800;
+
+    nuraft::ptr<nuraft::rpc_listener> null_listener;
+    nuraft::ptr<nuraft::rpc_client_factory> null_factory;
+    nuraft::ptr<nuraft::delayed_task_scheduler> null_scheduler;
+    nuraft::ptr<nuraft::logger> null_logger;
+
+    nuraft::ptr<nuraft::context> ctx = nuraft::cs_new<nuraft::context>(
+        (nuraft::ptr<nuraft::state_mgr>&)smgr,
+        (nuraft::ptr<nuraft::state_machine>&)sm,
+        (nuraft::ptr<nuraft::rpc_listener>&)null_listener,
+        (nuraft::ptr<nuraft::logger>&)null_logger,
+        (nuraft::ptr<nuraft::rpc_client_factory>&)null_factory,
+        (nuraft::ptr<nuraft::delayed_task_scheduler>&)null_scheduler,
+        params);
+
+    nuraft::ptr<nuraft::raft_server> raft_instance = nuraft::cs_new<nuraft::raft_server>(ctx.get());
+
+    watzdb::WatzmannServiceImpl service(prefix_len, num_shards, raft_instance, registry.get());
+    
+    sm->set_service(&service);
+    sm->on_role_change(nuraft::srv_role::follower); // Initial role
+    
+    ctx->set_cb_func([sm](nuraft::cb_func::Type type, nuraft::cb_func::Param* param) {
+        if (type == nuraft::cb_func::BecomeLeader) {
+            sm->on_role_change(nuraft::srv_role::leader);
+        } else if (type == nuraft::cb_func::BecomeFollower) {
+            sm->on_role_change(nuraft::srv_role::follower);
+        }
+        return nuraft::cb_func::Ok;
+    });
 
     grpc::ServerBuilder builder;
     std::string server_address = absl::StrFormat("0.0.0.0:%d", absl::GetFlag(FLAGS_port));

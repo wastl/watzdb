@@ -96,6 +96,7 @@ add_executable(watzmann
 target_link_libraries(watzmann PRIVATE 
     watzdb_proto 
     httplib::httplib
+    nuraft
     prometheus-cpp::pull
     absl::flags_parse
     absl::log 
@@ -142,3 +143,4 @@ add_watz_test(watzlet_test tests/unit/watzlet_test.cc)
 add_watz_test(single_cluster_test tests/integration/single_cluster_test.cc)
 add_watz_test(multi_cluster_test tests/integration/multi_cluster_test.cc)
 add_watz_test(streaming_test tests/integration/streaming_test.cc)
+add_watz_test(watzmann_raft_test tests/integration/watzmann_raft_test.cc)

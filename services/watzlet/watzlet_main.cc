@@ -86,25 +86,18 @@ int main(int argc, char** argv) {
 
     nuraft::ptr<nuraft::raft_server> raft_instance = nuraft::cs_new<nuraft::raft_server>(ctx.get());
 
-    ctx->set_cb_func([sm](nuraft::cb_func::Type type, nuraft::cb_func::Param* param) {
+    watzdb::WatzletServiceImpl service(std::move(db), absl::GetFlag(FLAGS_shard_id), prefix_len, num_shards, raft_instance, registry.get(), "");
+
+    ctx->set_cb_func([sm, &service](nuraft::cb_func::Type type, nuraft::cb_func::Param* param) {
         if (type == nuraft::cb_func::BecomeLeader) {
             sm->on_role_change(nuraft::srv_role::leader);
+            service.TriggerReport();
         } else if (type == nuraft::cb_func::BecomeFollower) {
             sm->on_role_change(nuraft::srv_role::follower);
+            service.TriggerReport();
         }
         return nuraft::cb_func::Ok;
     });
-
-    if (raft_instance) {
-        // Simple bootstrap: if we are the only server in the initial config,
-        // we might need to call bootstrap() if it's the very first time.
-        // Actually NuRaft will auto-become leader if it's the only node in the config
-        // after some time.
-    }
-    
-    exposer.RegisterCollectable(registry);
-
-    watzdb::WatzletServiceImpl service(std::move(db), absl::GetFlag(FLAGS_shard_id), prefix_len, num_shards, raft_instance, registry.get(), "");
 
     grpc::ServerBuilder builder;
     std::string server_address = absl::StrFormat("0.0.0.0:%d", absl::GetFlag(FLAGS_port));

@@ -315,18 +315,38 @@ grpc::Status WatzletServiceImpl::JoinCluster(grpc::ServerContext* context, const
     return grpc::Status::OK;
 }
 
+void WatzletServiceImpl::TriggerReport() {
+    {
+        std::lock_guard<std::mutex> lock(report_mutex_);
+        report_immediately_.store(true);
+    }
+    report_cv_.notify_one();
+}
+
 void WatzletServiceImpl::ReportToWatzmann() {
     auto channel = grpc::CreateChannel(watzmann_addr_, grpc::InsecureChannelCredentials());
     auto stub = WatzletRegistry::NewStub(channel);
 
     while (!stop_reporting_.load()) {
+        {
+            std::unique_lock<std::mutex> lock(report_mutex_);
+            report_cv_.wait_for(lock, std::chrono::seconds(5), [this] { 
+                return stop_reporting_.load() || report_immediately_.load(); 
+            });
+            report_immediately_.store(false);
+        }
+
+        if (stop_reporting_.load()) break;
+
+        bool current_leader = IsLeader();
         grpc::ClientContext context;
+        context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+        
         watzdb::RegisterRequest request;
         request.set_watzlet_id(shard_id_);
-        request.set_is_leader(IsLeader());
+        request.set_is_leader(current_leader);
         
         // Stats
-        std::string val;
         uint64_t count = 0;
         rocksdb::Iterator* it = db_->NewIterator(rocksdb::ReadOptions());
         for (it->SeekToFirst(); it->Valid(); it->Next()) {
@@ -337,22 +357,20 @@ void WatzletServiceImpl::ReportToWatzmann() {
         
         // Approximate size
         uint64_t size = 0;
+        std::string val;
         db_->GetProperty("rocksdb.estimate-live-data-size", &val);
         try { if (!val.empty()) size = std::stoull(val); } catch(...) {}
         request.set_data_size(size);
         
-        // We don't have a good way to get the actual listener address here easily without passing it in,
-        // but for now let's just use the fact that Watzmann knows where the request comes from or we can 
-        // add it to the ctor if needed.
-        // Actually, launch_cluster.sh passes the address to Watzmann. 
-        // For the sake of health reporting, the address should be what clients use.
-        // We'll leave it as is for now as RegisterRequest already has an address field which was used in tests.
-        // Let's add a way to pass the local address too.
+        // We might want to pass our own address here.
+        // For now, it's missing but let's assume it's handled or we can add it later if needed.
         
         watzdb::RegisterResponse response;
-        stub->Register(&context, request, &response);
-        
-        std::this_thread::sleep_for(std::chrono::seconds(5));
+        auto s = stub->Register(&context, request, &response);
+        if (!s.ok()) {
+             // If NOT_LEADER, we might want to discover the new leader.
+             // But for now, just logging or retrying next time is okay.
+        }
     }
 }
 

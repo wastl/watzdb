@@ -1,10 +1,11 @@
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: {{ include "watzdb.fullname" . }}-watzmann
   labels:
     {{- include "watzdb.labels" . | nindent 4 }}
 spec:
+  serviceName: {{ include "watzdb.fullname" . }}-watzmann
   replicas: {{ .Values.watzmann.replicas }}
   selector:
     matchLabels:
@@ -26,10 +27,16 @@ spec:
             - "--port={{ .Values.watzmann.grpcPort }}"
             - "--http_port={{ .Values.watzmann.httpPort }}"
             - "--prom_port={{ .Values.watzmann.promPort }}"
-            - "--server_id={{ .Values.clusterId }}"
+            - "--server_id=$(SERVER_ID)"
+            - "--raft_endpoint=0.0.0.0:{{ .Values.watzmann.raftPort }}"
             {{- range .Values.watzmann.extraArgs }}
             - {{ . | quote }}
             {{- end }}
+          env:
+            - name: SERVER_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['statefulset.kubernetes.io/pod-name']
           ports:
             - name: grpc
               containerPort: {{ .Values.watzmann.grpcPort }}
@@ -37,6 +44,8 @@ spec:
               containerPort: {{ .Values.watzmann.httpPort }}
             - name: metrics
               containerPort: {{ .Values.watzmann.promPort }}
+            - name: raft
+              containerPort: {{ .Values.watzmann.raftPort }}
           resources:
             {{- toYaml .Values.watzmann.resources | nindent 12 }}
       nodeSelector:
