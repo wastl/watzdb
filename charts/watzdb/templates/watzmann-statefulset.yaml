@@ -5,7 +5,7 @@ metadata:
   labels:
     {{- include "watzdb.labels" . | nindent 4 }}
 spec:
-  serviceName: {{ include "watzdb.fullname" . }}-watzmann
+  serviceName: {{ include "watzdb.fullname" . }}-watzmann-headless
   replicas: {{ .Values.watzmann.replicas }}
   selector:
     matchLabels:
@@ -22,22 +22,26 @@ spec:
         - name: watzmann
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["/watzmann"]
+          command: ["/bin/sh", "-c"]
           args:
-            - "--rpc_port={{ .Values.watzmann.grpcPort }}"
-            - "--web_port={{ .Values.watzmann.httpPort }}"
-            - "--prom_port={{ .Values.watzmann.promPort }}"
-            - "--server_id=$(SERVER_ID)"
-            - "--raft_endpoint=0.0.0.0:{{ .Values.watzmann.raftPort }}"
-            - "--config=/etc/watzdb/global-config.textproto"
-            {{- range .Values.watzmann.extraArgs }}
-            - {{ . | quote }}
-            {{- end }}
+            - |
+              mkdir -p /data/watzdb-cluster-{{ .Values.clusterId }}/watzmann-$(POD_NAME)
+              /watzmann \
+                --rpc_port={{ .Values.watzmann.grpcPort }} \
+                --web_port={{ .Values.watzmann.httpPort }} \
+                --prom_port={{ .Values.watzmann.promPort }} \
+                --server_id=$(POD_NAME) \
+                --raft_endpoint=0.0.0.0:{{ .Values.watzmann.raftPort }} \
+                --config=/etc/watzdb/global-config.textproto \
+                --raft_log_path=/data/watzdb-cluster-{{ .Values.clusterId }}/watzmann-$(POD_NAME) \
+                {{- range .Values.watzmann.extraArgs }}
+                {{ . }} \
+                {{- end }}
           env:
-            - name: SERVER_ID
+            - name: POD_NAME
               valueFrom:
                 fieldRef:
-                  fieldPath: metadata.labels['statefulset.kubernetes.io/pod-name']
+                  fieldPath: metadata.name
           ports:
             - name: grpc
               containerPort: {{ .Values.watzmann.grpcPort }}
@@ -48,6 +52,8 @@ spec:
             - name: raft
               containerPort: {{ .Values.watzmann.raftPort }}
           volumeMounts:
+            - name: data
+              mountPath: /data
             - name: config
               mountPath: /etc/watzdb
           resources:
@@ -62,3 +68,14 @@ spec:
         - name: config
           configMap:
             name: {{ include "watzdb.fullname" . }}-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.watzmann.storage.storageClassName }}
+        storageClassName: {{ .Values.watzmann.storage.storageClassName }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.watzmann.storage.size }}

@@ -42,44 +42,13 @@ ExternalProject_Add(boost_ep
 set(BOOST_ROOT_HINT ${BOOST_EP_PREFIX} CACHE PATH "Path to boost install produced by boost_ep")
 
 # 4. Dependencies
+include(Dependencies)
+
 find_package(ZLIB REQUIRED)
 find_package(Brotli REQUIRED MODULE)
 find_package(zstd REQUIRED MODULE)
 
-# Manually fix Brotli dependency: encoder/decoder depend on common
-if(TARGET Brotli::encoder)
-    set_target_properties(Brotli::encoder PROPERTIES INTERFACE_LINK_LIBRARIES "Brotli::common")
-endif()
-if(TARGET Brotli::decoder)
-    set_target_properties(Brotli::decoder PROPERTIES INTERFACE_LINK_LIBRARIES "Brotli::common")
-endif()
-
-include(Dependencies)
-
-# NuRaft uses OpenSSL. 
-# Since gRPC/BoringSSL is used, we should use its crypto/ssl targets if available.
-if(TARGET crypto AND TARGET ssl)
-    message(STATUS "Using gRPC's BoringSSL targets for OpenSSL")
-    # Instead of ALIAS, we create IMPORTED INTERFACE targets that point to BoringSSL targets.
-    if(NOT TARGET OpenSSL::SSL)
-        add_library(OpenSSL::SSL INTERFACE IMPORTED GLOBAL)
-        set_target_properties(OpenSSL::SSL PROPERTIES INTERFACE_LINK_LIBRARIES ssl)
-    endif()
-    if(NOT TARGET OpenSSL::Crypto)
-        add_library(OpenSSL::Crypto INTERFACE IMPORTED GLOBAL)
-        set_target_properties(OpenSSL::Crypto PROPERTIES INTERFACE_LINK_LIBRARIES crypto)
-    endif()
-    set(OPENSSL_FOUND TRUE)
-    set(OPENSSL_LIBRARIES OpenSSL::SSL OpenSSL::Crypto)
-    set(OPENSSL_INCLUDE_DIR "")
-    set(OpenSSL_FOUND TRUE)
-    set(OpenSSL_LIBRARIES OpenSSL::SSL OpenSSL::Crypto)
-    
-    # NURAFT_INCLUDE_DIRS and NURAFT_LIBRARIES might be set by find_package(nuraft)
-    # We want to use the FetchContent nuraft, so we avoid find_package(nuraft)
-else()
-    find_package(OpenSSL REQUIRED)
-endif()
+find_package(OpenSSL REQUIRED)
 
 find_package(Threads REQUIRED)
 

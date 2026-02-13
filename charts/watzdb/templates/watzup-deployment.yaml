@@ -21,17 +21,25 @@ spec:
         - name: watzup
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["/watzup"]
+          command: ["/bin/sh", "-c"]
           args:
-            - "--rpc_port={{ .Values.watzup.grpcPort }}"
-            - "--web_port={{ .Values.watzup.webPort }}"
-            - "--prom_port={{ .Values.watzup.promPort }}"
-            - "--cluster_id={{ .Values.clusterId }}"
-            - "--config=/etc/watzdb/global-config.textproto"
-            - "--heartbeat_interval={{ .Values.watzup.heartbeatInterval }}"
-            {{- range .Values.watzup.extraArgs }}
-            - {{ . | quote }}
-            {{- end }}
+            - |
+              mkdir -p /data/watzdb-cluster-{{ .Values.clusterId }}/watzup-$(POD_NAME)
+              /watzup \
+                --rpc_port={{ .Values.watzup.grpcPort }} \
+                --web_port={{ .Values.watzup.webPort }} \
+                --prom_port={{ .Values.watzup.promPort }} \
+                --cluster_id={{ .Values.clusterId }} \
+                --config=/etc/watzdb/global-config.textproto \
+                --heartbeat_interval={{ .Values.watzup.heartbeatInterval }} \
+                {{- range .Values.watzup.extraArgs }}
+                {{ . }} \
+                {{- end }}
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
           ports:
             - name: grpc
               containerPort: {{ .Values.watzup.grpcPort }}
@@ -40,6 +48,8 @@ spec:
             - name: metrics
               containerPort: {{ .Values.watzup.promPort }}
           volumeMounts:
+            - name: data
+              mountPath: /data
             - name: config
               mountPath: /etc/watzdb
           resources:
@@ -51,6 +61,9 @@ spec:
       affinity:
         {{- toYaml .Values.watzup.affinity | nindent 8 }}
       volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "watzdb.fullname" . }}-watzup
         - name: config
           configMap:
             name: {{ include "watzdb.fullname" . }}-config

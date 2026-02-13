@@ -174,3 +174,20 @@ Please make sure that changes to command line arguments are reflected in the lau
 Please make sure that registrations with the watzmann service are reliable even when a watzlet or watzup task crashes
 and restarts. Add tests that verify this. Make sure that watzup and watzlet tasks renew their registration every N
 seconds (configurable). If a watzlet or watzup task misses their registration (heartbeat), show it in the UI.
+
+
+---
+in /home/wastl/work/wastlercluster/hello_world, you have an example configuration for the Kubernetes cluster we're going to deploy to. Can you update our configuration for Kubernetes so it mounts and uses the correct storage configuration? It should
+- use the subdirectory /watzdb-cluster-${CLUSTER_ID} on the mounted path (/mnt/data4)
+- for each shard, create a subdirectory for the rocksdb /shard-${SHARD_ID}
+
+---
+We're going to run all 3 clusters on a single Kubernetes instance for testing purposes. Please make sure that the
+our Kubernetes configuration is able to handle this (e.g. using different storage paths for each cluster, other areas
+where there might be conflicts).
+
+Please implement helm tests that verify in dry-run mode that helm configuration is correct, without accessing a
+Kubernetes cluster.
+---
+Please use gRPC load balancing to distribute requests across all watzmann tasks in a cluster. Please use gRPC
+load balancing in the WatzDB client libraries to distribute requests across clusters.

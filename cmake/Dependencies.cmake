@@ -61,6 +61,8 @@ FetchContent_MakeAvailable(cpphttplib)
 # ========== NuRaft ==========
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 set(ASIO_STANDALONE ON CACHE BOOL "" FORCE)
+# NuRaft might try to find OpenSSL. Since we want to use BoringSSL, we need to make sure
+# gRPC (which provides BoringSSL) is already available.
 FetchContent_Declare(
     nuraft
     GIT_REPOSITORY https://github.com/eBay/NuRaft.git

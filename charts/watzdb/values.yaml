@@ -3,6 +3,8 @@
 # (use different release names) and/or by overriding `clusterId`.
 
 clusterId: 1
+storage:
+  basePath: /mnt/data4
 
 image:
   repository: watzdb/watzdb
@@ -24,6 +26,10 @@ watzmann:
   tolerations: []
   affinity: {}
   extraArgs: []
+  storage:
+    enabled: true
+    size: 1Gi
+    storageClassName: "watzdb-local-storage"
 
 # watzlet (data shards)
 watzlet:
@@ -36,7 +42,7 @@ watzlet:
   storage:
     enabled: true
     size: 1Gi
-    storageClassName: ""
+    storageClassName: "watzdb-local-storage"
   resources: {}
   nodeSelector: {}
   tolerations: []
@@ -55,6 +61,10 @@ watzup:
   tolerations: []
   affinity: {}
   extraArgs: []
+  storage:
+    enabled: true
+    size: 1Gi
+    storageClassName: "watzdb-local-storage"
 
 serviceAccount:
   create: true

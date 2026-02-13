@@ -9,7 +9,7 @@ data:
     clusters {
       cluster_id: "{{ .Values.clusterId }}"
       {{- range $i := until (int .Values.watzmann.replicas) }}
-      watzmann_endpoints: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann:{{ $.Values.watzmann.grpcPort }}"
+      watzmann_endpoints: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann-headless:{{ $.Values.watzmann.grpcPort }}"
       {{- end }}
       num_shards: {{ .Values.watzlet.replicas }}
     }

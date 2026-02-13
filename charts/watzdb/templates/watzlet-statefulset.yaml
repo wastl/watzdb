@@ -22,25 +22,25 @@ spec:
         - name: watzlet
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/sh", "-c"]
           args:
-            - "/watzlet"
-            - "--rpc_port={{ .Values.watzlet.grpcPort }}"
-            - "--web_port={{ .Values.watzlet.webPort }}"
-            - "--prom_port={{ .Values.watzlet.promPort }}"
-            - "--db_path=/data"
-            - "--shard_id=$(SHARD_ID)"
-            - "--server_id={{ .Values.clusterId }}"
-            - "--raft_endpoint=0.0.0.0:{{ .Values.watzlet.raftPort }}"
-            - "--config=/etc/watzdb/global-config.textproto"
-            - "--heartbeat_interval={{ .Values.watzlet.heartbeatInterval }}"
-            {{- range .Values.watzlet.extraArgs }}
-            - {{ . | quote }}
-            {{- end }}
+            - |
+              mkdir -p /data/watzdb-cluster-{{ .Values.clusterId }}/watzlet-$(POD_NAME)
+              /watzlet \
+                --rpc_port={{ .Values.watzlet.grpcPort }} \
+                --web_port={{ .Values.watzlet.webPort }} \
+                --prom_port={{ .Values.watzlet.promPort }} \
+                --db_path=/data/watzdb-cluster-{{ .Values.clusterId }}/shard-$(POD_NAME) \
+                --shard_id=$(POD_NAME) \
+                --server_id={{ .Values.clusterId }} \
+                --raft_endpoint=0.0.0.0:{{ .Values.watzlet.raftPort }} \
+                --config=/etc/watzdb/global-config.textproto \
+                --heartbeat_interval={{ .Values.watzlet.heartbeatInterval }} \
+                --raft_log_path=/data/watzdb-cluster-{{ .Values.clusterId }}/watzlet-$(POD_NAME) \
+                {{- range .Values.watzlet.extraArgs }}
+                {{ . }} \
+                {{- end }}
           env:
-            - name: SHARD_ID
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.labels['statefulset.kubernetes.io/pod-name']
             - name: POD_NAME
               valueFrom:
                 fieldRef:
