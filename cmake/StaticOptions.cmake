@@ -24,12 +24,13 @@ set(ROCKSDB_BUILD_STATIC ON CACHE BOOL "" FORCE)
 set(PKG_CONFIG_ARGN "--static")
 
 # Aggressively strip system library paths from transitive finds
-set(CMAKE_SYSTEM_IGNORE_PATH "/usr/lib;/usr/local/lib;/lib;/usr/lib/x86_64-linux-gnu")
-set(CMAKE_IGNORE_PATH "/usr/lib;/usr/local/lib;/lib;/usr/lib/x86_64-linux-gnu")
+# set(CMAKE_SYSTEM_IGNORE_PATH "/usr/lib;/usr/local/lib;/lib;/usr/lib/x86_64-linux-gnu")
+# set(CMAKE_IGNORE_PATH "/usr/lib;/usr/local/lib;/lib;/usr/lib/x86_64-linux-gnu")
 
 # Pre-define static targets for Brotli to prevent ANY other project from finding shared libs
 # We use the provided ROOT paths if available
-if(Brotli_ROOT)
+find_package(Brotli QUIET MODULE)
+if(NOT Brotli_FOUND AND Brotli_ROOT)
     foreach(lib common encoder decoder)
         if("${lib}" STREQUAL "common")
             set(_loc "${Brotli_ROOT}/lib/libbrotlicommon.a")

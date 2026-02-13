@@ -89,7 +89,7 @@ if [ ! -d "${ZSTD_INSTALL_DIR}/lib" ]; then
   fi
   echo "Building Zstd statically ..."
   (cd "${ZSTD_SRC_DIR}" && \
-   CC=clang-19 CXX=clang++-19 make -j"$(nproc)" install PREFIX="${ZSTD_INSTALL_DIR}" libzstd.a-release)
+   CC=clang-19 CXX=clang++-19 make -j"$(nproc)" install PREFIX="${ZSTD_INSTALL_DIR}")
   # The above make command might not install everything perfectly, let's use cmake for zstd too if needed,
   # but zstd's Makefile is usually good. Actually, let's use cmake to be sure.
   mkdir -p "${ZSTD_SRC_DIR}/build/cmake/out"
@@ -126,13 +126,13 @@ if [ ! -d "${BOOST_INSTALL_DIR}/include/boost" ]; then
   echo "Building & installing Boost ${BOOST_VER} (static) with clang-19 ..."
   (cd "${BOOST_SRC_DIR}" && \
     ./b2 -j"$(nproc)" \
-      toolset=clang \
+      --user-config=user-config.jam \
+      toolset=clang-19 \
       cxxstd=17 \
       link=static \
       runtime-link=static \
       threading=multi \
       variant=release \
-      --user-config=user-config.jam \
       install \
       --with-system --with-filesystem --with-thread --with-chrono --with-random --with-regex --with-date_time)
 fi

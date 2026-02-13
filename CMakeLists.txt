@@ -22,10 +22,6 @@ include(StaticOptions)
 # We define them BEFORE Dependencies.cmake so they are already targets when NuRaft is configured via FetchContent.
 # Actually, they are NOT yet targets. BoringSSL is defined in Dependencies.cmake.
 
-# Force ZLIB to use our static archive and NOT the system one
-set(ZLIB_LIBRARY "${ZLIB_ROOT}/lib/libz.a" CACHE FILEPATH "" FORCE)
-set(ZLIB_INCLUDE_DIR "${ZLIB_ROOT}/include" CACHE PATH "" FORCE)
-
 # 3. Third-party ExternalProjects
 include(ExternalProject)
 set(BOOST_EP_VERSION 1.90.0)
@@ -82,8 +78,6 @@ if(TARGET crypto AND TARGET ssl)
     # NURAFT_INCLUDE_DIRS and NURAFT_LIBRARIES might be set by find_package(nuraft)
     # We want to use the FetchContent nuraft, so we avoid find_package(nuraft)
 else()
-    set(OPENSSL_CRYPTO_LIBRARY /usr/lib/x86_64-linux-gnu/libcrypto.a CACHE FILEPATH "" FORCE)
-    set(OPENSSL_SSL_LIBRARY /usr/lib/x86_64-linux-gnu/libssl.a CACHE FILEPATH "" FORCE)
     find_package(OpenSSL REQUIRED)
 endif()
 

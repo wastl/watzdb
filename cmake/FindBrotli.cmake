@@ -11,10 +11,10 @@ elseif(CMAKE_PREFIX_PATH)
 endif()
 
 # We MUST find the exact files we want
-find_path(BROTLI_INCLUDE_DIR NAMES brotli/decode.h HINTS ${_brotli_search_path} PATH_SUFFIXES include NO_DEFAULT_PATH)
-find_library(BROTLI_COMMON_LIBRARY NAMES ${_brotli_names_common} HINTS ${_brotli_search_path} PATH_SUFFIXES lib NO_DEFAULT_PATH)
-find_library(BROTLI_ENCODER_LIBRARY NAMES ${_brotli_names_enc} HINTS ${_brotli_search_path} PATH_SUFFIXES lib NO_DEFAULT_PATH)
-find_library(BROTLI_DECODER_LIBRARY NAMES ${_brotli_names_dec} HINTS ${_brotli_search_path} PATH_SUFFIXES lib NO_DEFAULT_PATH)
+find_path(BROTLI_INCLUDE_DIR NAMES brotli/decode.h HINTS ${_brotli_search_path} PATH_SUFFIXES include)
+find_library(BROTLI_COMMON_LIBRARY NAMES ${_brotli_names_common} brotlicommon HINTS ${_brotli_search_path} PATH_SUFFIXES lib)
+find_library(BROTLI_ENCODER_LIBRARY NAMES ${_brotli_names_enc} brotlienc HINTS ${_brotli_search_path} PATH_SUFFIXES lib)
+find_library(BROTLI_DECODER_LIBRARY NAMES ${_brotli_names_dec} brotlidec HINTS ${_brotli_search_path} PATH_SUFFIXES lib)
 
 set(BROTLI_LIBRARIES ${BROTLI_COMMON_LIBRARY} ${BROTLI_ENCODER_LIBRARY} ${BROTLI_DECODER_LIBRARY})
 set(BROTLI_INCLUDE_DIRS ${BROTLI_INCLUDE_DIR})
