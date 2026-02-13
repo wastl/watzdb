@@ -13,3 +13,6 @@ spec:
     - name: grpc
       port: {{ .Values.watzup.grpcPort }}
       targetPort: grpc
+    - name: web
+      port: {{ .Values.watzup.webPort }}
+      targetPort: web

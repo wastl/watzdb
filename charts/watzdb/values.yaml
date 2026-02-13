@@ -45,6 +45,7 @@ watzlet:
 watzup:
   replicas: 2
   grpcPort: 50071
+  webPort: 8081
   resources: {}
   nodeSelector: {}
   tolerations: []

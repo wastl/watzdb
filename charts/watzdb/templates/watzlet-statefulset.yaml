@@ -24,7 +24,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - "/watzlet"
-            - "--port={{ .Values.watzlet.grpcPort }}"
+            - "--rpc_port={{ .Values.watzlet.grpcPort }}"
             - "--prom_port={{ .Values.watzlet.promPort }}"
             - "--db_path=/data"
             - "--shard_id=$(SHARD_ID)"

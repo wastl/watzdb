@@ -1,0 +1,38 @@
+#ifndef WATZDB_WATZUP_SERVER_H
+#define WATZDB_WATZUP_SERVER_H
+
+#include <memory>
+#include <string>
+#include <thread>
+#include <grpcpp/grpcpp.h>
+#include "httplib.h"
+#include "config.pb.h"
+#include "watzup_service.h"
+
+namespace watzdb {
+
+class WatzupServer {
+public:
+    explicit WatzupServer(const WatzupConfig& config, const GlobalConfig& global_config);
+    ~WatzupServer();
+
+    void Run();
+    void Stop();
+
+private:
+    void StartHttpServer();
+
+    WatzupConfig config_;
+    GlobalConfig global_config_;
+    
+    std::unique_ptr<WatzupProxyImpl> service_;
+    std::unique_ptr<grpc::Server> grpc_server_;
+    
+    httplib::Server http_svr_;
+    std::thread http_thread_;
+    std::atomic<bool> running_{false};
+};
+
+} // namespace watzdb
+
+#endif // WATZDB_WATZUP_SERVER_H

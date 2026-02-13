@@ -23,7 +23,8 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/watzup"]
           args:
-            - "--port={{ .Values.watzup.grpcPort }}"
+            - "--rpc_port={{ .Values.watzup.grpcPort }}"
+            - "--web_port={{ .Values.watzup.webPort }}"
             - "--cluster_id={{ .Values.clusterId }}"
             - "--config=/etc/watzdb/global-config.textproto"
             {{- range .Values.watzup.extraArgs }}
@@ -32,6 +33,8 @@ spec:
           ports:
             - name: grpc
               containerPort: {{ .Values.watzup.grpcPort }}
+            - name: web
+              containerPort: {{ .Values.watzup.webPort }}
           resources:
             {{- toYaml .Values.watzup.resources | nindent 12 }}
       nodeSelector:

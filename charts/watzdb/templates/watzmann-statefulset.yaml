@@ -24,8 +24,8 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/watzmann"]
           args:
-            - "--port={{ .Values.watzmann.grpcPort }}"
-            - "--http_port={{ .Values.watzmann.httpPort }}"
+            - "--rpc_port={{ .Values.watzmann.grpcPort }}"
+            - "--web_port={{ .Values.watzmann.httpPort }}"
             - "--prom_port={{ .Values.watzmann.promPort }}"
             - "--server_id=$(SERVER_ID)"
             - "--raft_endpoint=0.0.0.0:{{ .Values.watzmann.raftPort }}"

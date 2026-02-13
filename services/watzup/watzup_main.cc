@@ -1,19 +1,15 @@
 #include <iostream>
-#include <memory>
-#include <string>
 #include <fstream>
 #include <google/protobuf/text_format.h>
-#include <grpcpp/grpcpp.h>
-#include "watzup_service.h"
 #include "absl/flags/flag.h"
 #include "absl/flags/parse.h"
 #include "absl/log/log.h"
-#include "absl/strings/str_format.h"
-#include "config.pb.h"
+#include "watzup_server.h"
 
-ABSL_FLAG(int32_t, port, 50071, "Port to listen on");
-ABSL_FLAG(std::string, cluster_id, "1", "Local cluster ID");
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
+ABSL_FLAG(int32_t, rpc_port, 50071, "Port to listen on");
+ABSL_FLAG(int32_t, web_port, 8081, "HTTP port to listen on");
+ABSL_FLAG(std::string, cluster_id, "1", "Local cluster ID");
 
 int main(int argc, char** argv) {
     absl::ParseCommandLine(argc, argv);
@@ -21,27 +17,29 @@ int main(int argc, char** argv) {
     watzdb::GlobalConfig global_config;
     std::string config_path = absl::GetFlag(FLAGS_config);
     if (config_path.empty()) {
-        LOG(ERROR) << "Config path is required";
-        return 1;
+        LOG(WARNING) << "Config path is empty, using defaults and flags";
+    } else {
+        std::ifstream ifs(config_path);
+        std::string content((std::istreambuf_iterator<char>(ifs)), (std::istreambuf_iterator<char>()));
+        if (!google::protobuf::TextFormat::ParseFromString(content, &global_config)) {
+            LOG(ERROR) << "Failed to parse config from " << config_path;
+        }
     }
 
-    std::ifstream ifs(config_path);
-    std::string content((std::istreambuf_iterator<char>(ifs)), (std::istreambuf_iterator<char>()));
-    if (!google::protobuf::TextFormat::ParseFromString(content, &global_config)) {
-        LOG(ERROR) << "Failed to parse config from " << config_path;
-        return 1;
+    auto* watzup_config = global_config.mutable_watzup();
+    
+    if (absl::GetFlag(FLAGS_rpc_port) != 50071 || watzup_config->rpc_port() == 0) {
+        watzup_config->set_rpc_port(absl::GetFlag(FLAGS_rpc_port));
+    }
+    if (absl::GetFlag(FLAGS_web_port) != 8081 || watzup_config->web_port() == 0) {
+        watzup_config->set_web_port(absl::GetFlag(FLAGS_web_port));
+    }
+    if (absl::GetFlag(FLAGS_cluster_id) != "1" || watzup_config->cluster_id().empty()) {
+        watzup_config->set_cluster_id(absl::GetFlag(FLAGS_cluster_id));
     }
 
-    std::string server_address = absl::StrFormat("0.0.0.0:%d", absl::GetFlag(FLAGS_port));
-    watzdb::WatzupProxyImpl service(absl::GetFlag(FLAGS_cluster_id), global_config);
-
-    grpc::ServerBuilder builder;
-    builder.AddListeningPort(server_address, grpc::InsecureServerCredentials());
-    builder.RegisterService(&service);
-
-    std::unique_ptr<grpc::Server> server(builder.BuildAndStart());
-    LOG(INFO) << "Watzup Proxy listening on " << server_address;
-    server->Wait();
+    watzdb::WatzupServer server(*watzup_config, global_config);
+    server.Run();
 
     return 0;
 }

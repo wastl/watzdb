@@ -29,7 +29,7 @@ do
   prom_port=$((9000 + CLUSTER_ID * 10 + i))
   raft_port=$((6100 + CLUSTER_ID * 10 + i))
   echo "Watzmann $i (gRPC: $port, HTTP: $http_port, Prom: $prom_port, RAFT: $raft_port)"
-  ./${BUILD_DIR}/watzmann --port=$port --http_port=$http_port --prom_port=$prom_port --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" &
+  ./${BUILD_DIR}/watzmann --rpc_port=$port --web_port=$http_port --prom_port=$prom_port --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" &
 done
 
 sleep 2
@@ -46,21 +46,23 @@ do
   db_path="/tmp/watzdb_c${CLUSTER_ID}/shard_$i"
   mkdir -p $db_path
   echo "  Watzlet $i (gRPC: $port, Prom: $prom_port, RAFT: $raft_port)"
-  ./${BUILD_DIR}/watzlet --port=$port --prom_port=$prom_port --db_path=$db_path --shard_id=$i --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" --watzmann_addr="localhost:$WM_LEADER" &
+  ./${BUILD_DIR}/watzlet --rpc_port=$port --prom_port=$prom_port --db_path=$db_path --shard_id=$i --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" --watzmann_addr="localhost:$WM_LEADER" &
 done
 
 echo "Starting 2 Watzup proxies for Cluster $CLUSTER_ID..."
 for i in {0..1}
 do
   port=$((BASE_PORT + 71 + i))
-  echo "  Watzup $i (gRPC: $port)"
+  web_port=$((8100 + CLUSTER_ID * 10 + i))
+  echo "  Watzup $i (gRPC: $port, HTTP: $web_port)"
   # Watzup needs a config. Since we don't have a file, it might use defaults or we should provide one.
   # For now, let's just start it.
-  ./${BUILD_DIR}/watzup --port=$port &
+  ./${BUILD_DIR}/watzup --rpc_port=$port --web_port=$web_port &
 done
 
 echo "Cluster $CLUSTER_ID up."
 echo "Watzmann UI 1: http://localhost:$((8000 + CLUSTER_ID * 10))"
+echo "Watzup UI 1:   http://localhost:$((8100 + CLUSTER_ID * 10))"
 
 trap "kill 0" EXIT
 wait

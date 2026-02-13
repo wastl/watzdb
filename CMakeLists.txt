@@ -100,6 +100,7 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 add_executable(watzlet 
     services/watzlet/watzlet_main.cc 
     services/watzlet/watzlet_service.cc
+    services/watzlet/watzlet_server.cc
 )
 target_link_libraries(watzlet PRIVATE 
     watzdb_proto 
@@ -123,6 +124,7 @@ add_dependencies(watzlet watzdb_proto_gen)
 add_executable(watzmann 
     services/watzmann/watzmann_main.cc 
     services/watzmann/watzmann_service.cc
+    services/watzmann/watzmann_server.cc
 )
 target_link_libraries(watzmann PRIVATE 
     watzdb_proto 
@@ -146,9 +148,11 @@ add_dependencies(watzmann watzdb_proto_gen)
 add_executable(watzup
     services/watzup/watzup_main.cc
     services/watzup/watzup_service.cc
+    services/watzup/watzup_server.cc
 )
 target_link_libraries(watzup PRIVATE
     watzdb_proto
+    httplib::httplib
     absl::flags_parse
     absl::log
     absl::strings
