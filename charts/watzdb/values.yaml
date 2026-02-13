@@ -29,8 +29,10 @@ watzmann:
 watzlet:
   replicas: 5
   grpcPort: 50051
+  webPort: 8082
   promPort: 9002
   raftPort: 6000
+  heartbeatInterval: 5
   storage:
     enabled: true
     size: 1Gi
@@ -46,6 +48,8 @@ watzup:
   replicas: 2
   grpcPort: 50071
   webPort: 8081
+  promPort: 9003
+  heartbeatInterval: 5
   resources: {}
   nodeSelector: {}
   tolerations: []

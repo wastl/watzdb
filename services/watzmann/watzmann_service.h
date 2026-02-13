@@ -17,34 +17,49 @@ namespace watzdb {
 struct WatzletInfo {
     int32_t id;
     std::string address;
+    int32_t web_port;
+    int32_t prom_port;
     int64_t num_keys;
     int64_t data_size;
     bool is_leader;
     std::chrono::system_clock::time_point last_seen;
 };
 
+struct WatzupInfo {
+    std::string id;
+    std::string address;
+    int32_t web_port;
+    int32_t prom_port;
+    std::chrono::system_clock::time_point last_seen;
+};
+
 class WatzmannServiceImpl final : public Watzmann::Service {
 public:
-    WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, prometheus::Registry* reg);
+    WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft);
 
     grpc::Status Register(grpc::ServerContext* context, const RegisterRequest* request, RegisterResponse* response) override;
+    grpc::Status RegisterWatzup(grpc::ServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) override;
     grpc::Status Lookup(grpc::ServerContext* context, const LookupRequest* request, LookupResponse* response) override;
 
     std::map<int32_t, WatzletInfo> GetWatzlets();
+    std::map<std::string, WatzupInfo> GetWatzups();
 
     // RAFT callback
     void ApplyRegister(const RegisterRequest& request);
+    void ApplyRegisterWatzup(const RegisterWatzupRequest& request);
 
     bool IsLeader();
 
 private:
+    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req = nullptr, const google::protobuf::Message* res = nullptr);
+
     int32_t prefix_len_;
     int32_t num_shards_;
     nuraft::ptr<nuraft::raft_server> raft_instance_;
     std::mutex mutex_;
     std::map<int32_t, WatzletInfo> watzlets_;
+    std::map<std::string, WatzupInfo> watzups_;
     std::map<int32_t, std::string> leaders_;
-    prometheus::Family<prometheus::Counter>* rpc_counter_{nullptr};
 };
 
 } // namespace watzdb

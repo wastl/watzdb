@@ -95,6 +95,21 @@ include(ProtoBuf)
 # 6. Include directories
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 
+# Shared common logic
+add_library(watzdb_common STATIC
+    services/common/system_info.cc
+    services/common/status_page.cc
+    services/common/metrics.cc
+)
+target_include_directories(watzdb_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(watzdb_common PUBLIC
+    watzdb_proto
+    prometheus-cpp::pull
+    httplib::httplib
+    absl::strings
+    absl::log
+)
+
 # 7. Targets
 # Watzlet
 add_executable(watzlet 
@@ -104,6 +119,7 @@ add_executable(watzlet
 )
 target_link_libraries(watzlet PRIVATE 
     watzdb_proto 
+    watzdb_common
     rocksdb 
     static_lib
     prometheus-cpp::pull
@@ -128,6 +144,7 @@ add_executable(watzmann
 )
 target_link_libraries(watzmann PRIVATE 
     watzdb_proto 
+    watzdb_common
     httplib::httplib
     static_lib
     prometheus-cpp::pull
@@ -152,6 +169,7 @@ add_executable(watzup
 )
 target_link_libraries(watzup PRIVATE
     watzdb_proto
+    watzdb_common
     httplib::httplib
     absl::flags_parse
     absl::log
@@ -187,6 +205,7 @@ macro(add_watz_test name src)
     target_link_libraries(${name} PRIVATE 
         GTest::gtest_main 
         watzdb_proto 
+        watzdb_common
         rocksdb 
         static_lib 
         prometheus-cpp::pull
@@ -201,3 +220,4 @@ add_watz_test(multi_cluster_test tests/integration/multi_cluster_test.cc)
 add_watz_test(streaming_test tests/integration/streaming_test.cc)
 add_watz_test(watzmann_raft_test tests/integration/watzmann_raft_test.cc)
 add_watz_test(watzup_test tests/integration/watzup_test.cc)
+add_watz_test(reliability_test tests/integration/reliability_test.cc)

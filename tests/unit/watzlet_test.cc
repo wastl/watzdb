@@ -18,7 +18,7 @@ protected:
         db.reset(db_raw);
         
         registry = std::make_shared<prometheus::Registry>();
-        service = std::make_unique<WatzletServiceImpl>(std::move(db), 0, 3, 5, nuraft::ptr<nuraft::raft_server>(), registry.get(), "");
+        service = std::make_unique<WatzletServiceImpl>(std::move(db), 0, 3, 5, nuraft::ptr<nuraft::raft_server>(), "");
     }
 
     void TearDown() override {
@@ -161,7 +161,7 @@ TEST_F(WatzletTest, DeleteAndScan) {
 }
 
 TEST(WatzmannTest, ShardingLogic) {
-    WatzmannServiceImpl service(3, 5, nullptr, nullptr);
+    WatzmannServiceImpl service(3, 5, nullptr);
     
     grpc::ServerContext ctx1;
     LookupRequest req1;

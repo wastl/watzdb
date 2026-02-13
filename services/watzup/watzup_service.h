@@ -8,12 +8,17 @@
 #include "config.pb.h"
 #include <mutex>
 #include <map>
+#include <condition_variable>
+#include <thread>
 
 namespace watzdb {
 
 class WatzupProxyImpl final : public WatzupProxy::Service {
 public:
     WatzupProxyImpl(const std::string& local_cluster_id, const GlobalConfig& config);
+    ~WatzupProxyImpl() override;
+
+    void SetHeartbeatInterval(int32_t seconds) { heartbeat_interval_sec_ = seconds; }
 
     grpc::Status Put(grpc::ServerContext* context, const WatzupPutRequest* request, WatzupPutResponse* response) override;
     grpc::Status Get(grpc::ServerContext* context, const WatzupGetRequest* request, WatzupGetResponse* response) override;
@@ -21,6 +26,20 @@ public:
     grpc::Status DeleteRange(grpc::ServerContext* context, const WatzupDeleteRangeRequest* request, WatzupDeleteRangeResponse* response) override;
     grpc::Status Scan(grpc::ServerContext* context, const WatzupScanRequest* request, grpc::ServerWriter<WatzupScanResponse>* writer) override;
     grpc::Status WriteBatch(grpc::ServerContext* context, grpc::ServerReader<WatzupWriteBatchRequest>* reader, WatzupWriteBatchResponse* response) override;
+
+    void TriggerReport();
+    void SetRpcPort(int32_t port) { rpc_port_ = port; }
+    
+    struct LastOpDebug {
+        std::string cluster_id;
+        std::string watzlet_address;
+        bool forwarded;
+        double latency_ms;
+    };
+    LastOpDebug GetLastOpDebug();
+
+    void SetWebPort(int32_t port) { web_port_ = port; }
+    void SetPromPort(int32_t port) { prom_port_ = port; }
 
 private:
     struct ClusterStubs {
@@ -33,9 +52,30 @@ private:
     Watzlet::Stub* GetWatzletStub(const std::string& address, ClusterStubs& stubs);
     LookupResponse LookupKey(const std::string& key, const std::string& cluster_id);
     
+    void ReportToWatzmann();
+
     std::string local_cluster_id_;
+    int32_t rpc_port_ = 0;
+    int32_t web_port_ = 0;
+    int32_t prom_port_ = 0;
     GlobalConfig config_;
     std::map<std::string, std::unique_ptr<ClusterStubs>> clusters_;
+
+    struct DebugInfo {
+        std::string cluster_id;
+        std::string watzlet_address;
+        bool forwarded;
+        double latency_ms;
+    };
+    std::mutex debug_mutex_;
+    DebugInfo last_debug_info_;
+
+    std::atomic<bool> stop_reporting_{false};
+    std::atomic<bool> report_immediately_{false};
+    std::condition_variable report_cv_;
+    std::mutex report_mutex_;
+    std::thread reporting_thread_;
+    int32_t heartbeat_interval_sec_ = 5;
 };
 
 } // namespace watzdb

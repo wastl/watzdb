@@ -1,0 +1,162 @@
+#include "services/common/system_info.h"
+#include <unistd.h>
+#include <pwd.h>
+#include <grp.h>
+#include <fstream>
+#include <sstream>
+#include <iostream>
+#include <iomanip>
+#include <dirent.h>
+#include <arpa/inet.h>
+
+namespace watzdb {
+
+SystemInfo& SystemInfo::Get() {
+    static SystemInfo instance;
+    return instance;
+}
+
+SystemInfo::SystemInfo() : start_time_(std::chrono::system_clock::now()) {}
+
+void SystemInfo::Initialize(int argc, char** argv) {
+    for (int i = 0; i < argc; ++i) {
+        args_.push_back(argv[i]);
+    }
+}
+
+std::string SystemInfo::GetUptime() const {
+    auto now = std::chrono::system_clock::now();
+    auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - start_time_).count();
+    
+    int days = diff / (24 * 3600);
+    diff %= (24 * 3600);
+    int hours = diff / 3600;
+    diff %= 3600;
+    int minutes = diff / 60;
+    int seconds = diff % 60;
+
+    std::stringstream ss;
+    if (days > 0) ss << days << "d ";
+    if (hours > 0) ss << hours << "h ";
+    if (minutes > 0) ss << minutes << "m ";
+    ss << seconds << "s";
+    return ss.str();
+}
+
+std::string SystemInfo::GetBinaryPath() const {
+    char result[PATH_MAX];
+    ssize_t count = readlink("/proc/self/exe", result, PATH_MAX);
+    return std::string(result, (count > 0) ? count : 0);
+}
+
+std::string SystemInfo::GetCommandLine() const {
+    std::stringstream ss;
+    for (size_t i = 0; i < args_.size(); ++i) {
+        ss << args_[i] << (i == args_.size() - 1 ? "" : " ");
+    }
+    return ss.str();
+}
+
+ProcessInfo SystemInfo::GetProcessInfo() const {
+    ProcessInfo info;
+    info.pid = getpid();
+    
+    struct passwd* pw = getpwuid(getuid());
+    info.user = pw ? pw->pw_name : std::to_string(getuid());
+    
+    struct group* gr = getgrgid(getgid());
+    info.group = gr ? gr->gr_name : std::to_string(getgid());
+    
+    // Read CPU and Memory from /proc/self/stat and /proc/self/statm
+    std::ifstream stat_file("/proc/self/stat");
+    std::string line;
+    if (std::getline(stat_file, line)) {
+        std::stringstream ss(line);
+        std::string dummy;
+        for (int i = 0; i < 13; ++i) ss >> dummy;
+        unsigned long utime, stime;
+        ss >> utime >> stime;
+        // This is a very simplified CPU usage calculation. 
+        // For real usage we need two samples. 
+        // For status page, maybe just showing total time or keeping last sample.
+        info.cpu_usage = (double)(utime + stime) / sysconf(_SC_CLK_TCK);
+    }
+    
+    std::ifstream statm_file("/proc/self/statm");
+    if (statm_file >> info.mem_vss >> info.mem_rss) {
+        long page_size = sysconf(_SC_PAGESIZE);
+        info.mem_vss *= page_size;
+        info.mem_rss *= page_size;
+    }
+    
+    info.uptime = GetUptime();
+    
+    return info;
+}
+
+void SystemInfo::AddListeningPort(const std::string& label, int port) {
+    listening_ports_[port] = label;
+}
+
+std::vector<NetworkInterface> SystemInfo::GetListeningPorts() const {
+    std::vector<NetworkInterface> interfaces;
+    // We can't easily find all local IPs without more complex logic, 
+    // but we can list the ports we know we are listening on.
+    for (const auto& [port, label] : listening_ports_) {
+        interfaces.push_back({label, "0.0.0.0", port});
+    }
+    return interfaces;
+}
+
+static std::string HexToIp(const std::string& hex) {
+    if (hex.length() != 8) return "unknown";
+    uint32_t addr;
+    std::stringstream ss;
+    ss << std::hex << hex;
+    ss >> addr;
+    struct in_addr in;
+    in.s_addr = addr;
+    return inet_ntoa(in);
+}
+
+static int HexToPort(const std::string& hex) {
+    int port;
+    std::stringstream ss;
+    ss << std::hex << hex;
+    ss >> port;
+    return port;
+}
+
+std::vector<TcpConnection> SystemInfo::GetTcpConnections() const {
+    std::vector<TcpConnection> connections;
+    std::ifstream tcp_file("/proc/net/tcp");
+    std::string line;
+    std::getline(tcp_file, line); // Skip header
+    while (std::getline(tcp_file, line)) {
+        std::stringstream ss(line);
+        std::string dummy, local, remote, state_hex;
+        ss >> dummy >> local >> remote >> state_hex;
+        
+        TcpConnection conn;
+        size_t colon = local.find(':');
+        conn.local_address = HexToIp(local.substr(0, colon));
+        conn.local_port = HexToPort(local.substr(colon + 1));
+        
+        colon = remote.find(':');
+        conn.remote_address = HexToIp(remote.substr(0, colon));
+        conn.remote_port = HexToPort(remote.substr(colon + 1));
+        
+        static std::map<std::string, std::string> states = {
+            {"01", "ESTABLISHED"}, {"02", "SYN_SENT"}, {"03", "SYN_RECV"},
+            {"04", "FIN_WAIT1"}, {"05", "FIN_WAIT2"}, {"06", "TIME_WAIT"},
+            {"07", "CLOSE"}, {"08", "CLOSE_WAIT"}, {"09", "LAST_ACK"},
+            {"0A", "LISTEN"}, {"0B", "CLOSING"}
+        };
+        conn.state = states.count(state_hex) ? states[state_hex] : state_hex;
+        
+        connections.push_back(conn);
+    }
+    return connections;
+}
+
+} // namespace watzdb

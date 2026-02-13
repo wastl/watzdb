@@ -39,6 +39,10 @@ public:
             if (service_) {
                 service_->ApplyRegister(entry.register_request());
             }
+        } else if (entry.type() == RaftLogEntry::REGISTER_WATZUP) {
+            if (service_) {
+                service_->ApplyRegisterWatzup(entry.register_watzup_request());
+            }
         }
 
         last_committed_idx_ = log_idx;

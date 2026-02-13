@@ -6,6 +6,8 @@
 #include <thread>
 #include <grpcpp/grpcpp.h>
 #include "httplib.h"
+#include <prometheus/exposer.h>
+#include <prometheus/registry.h>
 #include "config.pb.h"
 #include "watzup_service.h"
 
@@ -24,6 +26,9 @@ private:
 
     WatzupConfig config_;
     GlobalConfig global_config_;
+    
+    std::unique_ptr<prometheus::Exposer> exposer_;
+    std::shared_ptr<prometheus::Registry> registry_;
     
     std::unique_ptr<WatzupProxyImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;

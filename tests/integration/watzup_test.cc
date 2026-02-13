@@ -36,7 +36,7 @@ protected:
             std::string addr = "127.0.0.1:" + std::to_string(port);
             cluster.watzmann_endpoints.push_back(addr);
             
-            auto service = std::make_unique<WatzmannServiceImpl>(3, num_watzlets, nullptr, nullptr);
+            auto service = std::make_unique<WatzmannServiceImpl>(3, num_watzlets, nullptr);
             grpc::ServerBuilder builder;
             builder.AddListeningPort(addr, grpc::InsecureServerCredentials());
             builder.RegisterService(service.get());
@@ -58,7 +58,7 @@ protected:
             rocksdb::DB::Open(options, db_path, &db_raw);
             db_paths.push_back(db_path);
 
-            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, num_watzlets, nullptr, nullptr, "");
+            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, num_watzlets, nullptr, "");
             // For simplicity, cluster 1 shard i is leader, others are followers
             service->SetLeaderForTests(cluster_idx == 0);
             

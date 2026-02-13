@@ -111,3 +111,66 @@ You can implement all these in-task using threads and different temp directories
 # Helper Scripts
 
 Please define a helpe shell scripts to bring up a sample cluster with 5 watzlet slices and 2 watzmann masters. It should take a node ID as argument for the RAFT leadership election.
+
+
+----
+Let's also add a uniform HTML status page to all services (or extend/adapt the existing page).
+- the status page should be available under the web port and the /status path on all watzmann, watzup and watzlet tasks and should be uniform across services
+- it should contain the following information
+  - Startup Information
+  * process start time and uptime
+  * name and path of binary
+  * command line used
+  * human readable dump of the config proto used
+  - Process Information
+  * process ID
+  * user/group the process is running under
+  * current CPU consumption of the process
+  * current memory consumption of the process
+  * other useful information about the process
+  - Network Information
+  * all IP/port pairs of ports the current task/process is listening on, with a short label (one keyword, e.g. "RPC", "Prometheus", "Web", "RAFT") describing its purpose
+  * currently open TCP (and UDP) connections of this task
+
+Please also add another page under /rpc on the web port. It should list all available RPC services together with statistics about latency, error rate, and call count. It should be possible to click on a service to get a list of the last 5 requests. For each request, we'd like to see the following information:
+- request start time
+- request latency/duration
+- response status
+- a text proto dump of the request
+- a text proto dump of the response
+
+
+
+You can assume we're running under Linux, so a lot of this information could be read from /proc. Please encapsulate reading system information in a class shared by all binaries. You can also include an appropriate library if you are aware of any.
+
+Please choose a suitable layout using the Bulma CSS framework. Please try to share code as much as possible, i.e. implement a common SysStatusPage class that collects the relevant information for status and a common RPCStatusPage class that collects relevant information about RPCs.
+
+Let's also make sure that watzup tasks also expose their metrics to Prometheus like the other two services. Please assume the following set of metrics to be exposed by all services:
+- found - set to one if the task is found
+- rpc_request_count - counter of RPC requests
+- rpc_request_errors - counter of failed RPC requests
+- rpc_request_latency - histogram of RPC latencies in ms
+  all RPC request metrics should have the service name and method as labels
+- mem_rss - memory RSS used by process (updated periodically, e.g. every second)
+- mem_vss - memory VSS used by process (also updated periodically)
+
+---
+Please add to the Watzmann task Web UI a page that lists all watzlets and watzups in the cluster, their current status,
+and a link to their status page. Watzup tasks will need to register with the watzmann service upon startup.
+
+Please also add a simple HTTP/HTML UI under /query to the watzup service that allows to query the database using:
+- Get: specify the key, click on "Query" and get the value
+- Put: specify the key and value, click on "Put" and get the status
+- Delete: specify the key, click on "Delete" and get the status
+
+Áll requests should also return debug information about the query and response:
+- which cluster satisfied the request and if the request was forwarded to another cluster
+- which watzlet was queried
+- how long the request took
+
+Please make sure that changes to command line arguments are reflected in the launch script and Helm charts.
+
+---
+Please make sure that registrations with the watzmann service are reliable even when a watzlet or watzup task crashes
+and restarts. Add tests that verify this. Make sure that watzup and watzlet tasks renew their registration every N
+seconds (configurable). If a watzlet or watzup task misses their registration (heartbeat), show it in the UI.

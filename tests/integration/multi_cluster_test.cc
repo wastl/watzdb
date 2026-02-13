@@ -24,7 +24,7 @@ protected:
             auto cluster = std::make_unique<ClusterNodes>();
             int w_port = 50061 + c;
             
-            cluster->watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr, nullptr);
+            cluster->watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr);
             grpc::ServerBuilder w_builder;
             w_builder.AddListeningPort("127.0.0.1:" + std::to_string(w_port), grpc::InsecureServerCredentials());
             w_builder.RegisterService(cluster->watzmann_service.get());
@@ -39,7 +39,7 @@ protected:
                 rocksdb::DB* db_raw;
                 rocksdb::DB::Open(options, db_path, &db_raw);
                 
-                auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, nuraft::ptr<nuraft::raft_server>(), nullptr, "");
+                auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, nuraft::ptr<nuraft::raft_server>(), "");
                 
                 // For this test, let's mark shard i as leader in cluster 0
                 service->SetLeaderForTests(c == 0);

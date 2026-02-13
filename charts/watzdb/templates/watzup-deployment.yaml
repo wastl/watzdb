@@ -25,8 +25,10 @@ spec:
           args:
             - "--rpc_port={{ .Values.watzup.grpcPort }}"
             - "--web_port={{ .Values.watzup.webPort }}"
+            - "--prom_port={{ .Values.watzup.promPort }}"
             - "--cluster_id={{ .Values.clusterId }}"
             - "--config=/etc/watzdb/global-config.textproto"
+            - "--heartbeat_interval={{ .Values.watzup.heartbeatInterval }}"
             {{- range .Values.watzup.extraArgs }}
             - {{ . | quote }}
             {{- end }}
@@ -35,6 +37,11 @@ spec:
               containerPort: {{ .Values.watzup.grpcPort }}
             - name: web
               containerPort: {{ .Values.watzup.webPort }}
+            - name: metrics
+              containerPort: {{ .Values.watzup.promPort }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/watzdb
           resources:
             {{- toYaml .Values.watzup.resources | nindent 12 }}
       nodeSelector:
@@ -43,3 +50,7 @@ spec:
         {{- toYaml .Values.watzup.tolerations | nindent 8 }}
       affinity:
         {{- toYaml .Values.watzup.affinity | nindent 8 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "watzdb.fullname" . }}-config

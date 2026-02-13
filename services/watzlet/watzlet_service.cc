@@ -1,25 +1,14 @@
 #include "watzlet_service.h"
 #include "watzmann.grpc.pb.h"
+#include "services/common/metrics.h"
 #include <chrono>
 #include <thread>
+#include <unistd.h>
 
 namespace watzdb {
 
-WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, prometheus::Registry* reg, const std::string& watzmann_addr)
+WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, const std::string& watzmann_addr)
     : db_(std::move(db)), shard_id_(shard_id), prefix_len_(prefix_len), num_shards_(num_shards), raft_instance_(raft), watzmann_addr_(watzmann_addr) {
-    if (reg) {
-        auto& family = prometheus::BuildCounter().Name("watzdb_rpc_requests_total").Help("Total RPC requests").Register(*reg);
-        rpc_counter_ = &family;
-        auto& lat_family = prometheus::BuildSummary().Name("watzdb_rpc_latency_seconds").Help("RPC latency").Register(*reg);
-        rpc_latency_ = &lat_family;
-        auto& err_family = prometheus::BuildCounter().Name("watzdb_rpc_errors_total").Help("Total RPC errors").Register(*reg);
-        rpc_error_counter_ = &err_family;
-    } else {
-        rpc_counter_ = nullptr;
-        rpc_latency_ = nullptr;
-        rpc_error_counter_ = nullptr;
-    }
-    
     if (!watzmann_addr_.empty()) {
         reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
     }
@@ -32,10 +21,8 @@ WatzletServiceImpl::~WatzletServiceImpl() {
     }
 }
 
-void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_s) {
-    if (rpc_counter_) rpc_counter_->Add({{"method", method}, {"shard", std::to_string(shard_id_)}}).Increment();
-    if (status != "OK" && rpc_error_counter_) rpc_error_counter_->Add({{"method", method}, {"status", status}, {"shard", std::to_string(shard_id_)}}).Increment();
-    if (rpc_latency_) rpc_latency_->Add({{"method", method}, {"shard", std::to_string(shard_id_)}}, prometheus::Summary::Quantiles{{0.5, 0.05}, {0.9, 0.01}, {0.99, 0.001}}).Observe(latency_s);
+void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req, const google::protobuf::Message* res) {
+    Metrics::Get().RecordRpc("Watzlet", method, status, latency_ms, req, res);
 }
 
 bool WatzletServiceImpl::IsCorrectShard(const std::string& key) {
@@ -54,8 +41,8 @@ grpc::Status WatzletServiceImpl::Put(grpc::ServerContext* context, const PutRequ
     auto start = std::chrono::steady_clock::now();
     auto status = PutInternal(context, request, response);
     auto end = std::chrono::steady_clock::now();
-    std::chrono::duration<double> diff = end - start;
-    RecordMetrics("Put", response->status().code() == Status::OK ? "OK" : "Error", diff.count());
+    double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    RecordMetrics("Put", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
     return status;
 }
 
@@ -330,7 +317,7 @@ void WatzletServiceImpl::ReportToWatzmann() {
     while (!stop_reporting_.load()) {
         {
             std::unique_lock<std::mutex> lock(report_mutex_);
-            report_cv_.wait_for(lock, std::chrono::seconds(5), [this] { 
+            report_cv_.wait_for(lock, std::chrono::seconds(heartbeat_interval_sec_), [this] { 
                 return stop_reporting_.load() || report_immediately_.load(); 
             });
             report_immediately_.store(false);
@@ -369,9 +356,13 @@ void WatzletServiceImpl::ReportToWatzmann() {
         try { if (!val.empty()) size = std::stoull(val); } catch(...) {}
         request.set_data_size(size);
         
-        // We might want to pass our own address here.
-        // For now, it's missing but let's assume it's handled or we can add it later if needed.
-        
+        char hostname[256];
+        gethostname(hostname, sizeof(hostname));
+        std::string address = std::string(hostname) + ":" + std::to_string(rpc_port_);
+        request.set_address(address);
+        request.set_web_port(web_port_);
+        request.set_prom_port(prom_port_);
+
         watzdb::RegisterResponse response;
         auto s = stub->Register(&context, request, &response);
         if (!s.ok()) {

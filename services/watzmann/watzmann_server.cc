@@ -3,14 +3,27 @@
 #include "absl/strings/str_format.h"
 #include "absl/log/log.h"
 #include <chrono>
+#include "services/common/system_info.h"
+#include "services/common/status_page.h"
+#include "services/common/metrics.h"
 
 namespace watzdb {
 
 WatzmannServer::WatzmannServer(const WatzmannConfig& config) : config_(config) {
+    SystemInfo::Get().AddListeningPort("RPC", config_.rpc_port());
+    SystemInfo::Get().AddListeningPort("Web", config_.web_port());
+    SystemInfo::Get().AddListeningPort("Prometheus", config_.prom_port());
+    size_t colon = config_.raft_endpoint().find(':');
+    if (colon != std::string::npos) {
+        SystemInfo::Get().AddListeningPort("RAFT", std::stoi(config_.raft_endpoint().substr(colon + 1)));
+    }
+
     // Prometheus setup
     exposer_ = std::make_unique<prometheus::Exposer>(absl::StrFormat("0.0.0.0:%d", config_.prom_port()));
     registry_ = std::make_shared<prometheus::Registry>();
     exposer_->RegisterCollectable(registry_);
+
+    Metrics::Get().Initialize(registry_);
 
     // RAFT initialization
     sm_ = nuraft::cs_new<WatzmannStateMachine>(nullptr, registry_.get());
@@ -37,7 +50,7 @@ WatzmannServer::WatzmannServer(const WatzmannConfig& config) : config_(config) {
     raft_instance_ = nuraft::cs_new<nuraft::raft_server>(ctx.get());
 
     int num_shards = 5; // Default or from global config (passed via prefix_len hack for now or just hardcoded)
-    service_ = std::make_unique<WatzmannServiceImpl>(config_.prefix_len(), num_shards, raft_instance_, registry_.get());
+    service_ = std::make_unique<WatzmannServiceImpl>(config_.prefix_len(), num_shards, raft_instance_);
     
     sm_->set_service(service_.get());
     sm_->on_role_change(nuraft::srv_role::follower);
@@ -59,6 +72,15 @@ WatzmannServer::~WatzmannServer() {
 void WatzmannServer::Run() {
     running_ = true;
     
+    // Metric update thread
+    std::thread metric_thread([this]() {
+        while (running_) {
+            Metrics::Get().UpdateProcessMetrics();
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
+    });
+    metric_thread.detach();
+
     grpc::ServerBuilder builder;
     std::string server_address = absl::StrFormat("0.0.0.0:%d", config_.rpc_port());
     builder.AddListeningPort(server_address, grpc::InsecureServerCredentials());
@@ -85,8 +107,15 @@ void WatzmannServer::Stop() {
 }
 
 void WatzmannServer::StartHttpServer() {
-    http_svr_.Get("/", [this](const httplib::Request& req, httplib::Response& res) {
+    http_svr_.Get("/status", [this](const httplib::Request&, httplib::Response& res) {
+        res.set_content(StatusPage::GetStatusHtml("Watzmann Status", config_), "text/html");
+    });
+    http_svr_.Get("/rpc", [this](const httplib::Request&, httplib::Response& res) {
+        res.set_content(StatusPage::GetRpcHtml("Watzmann RPCs", Metrics::Get().GetRpcStats(), Metrics::Get().GetLastRequests()), "text/html");
+    });
+    http_svr_.Get("/cluster", [this](const httplib::Request& req, httplib::Response& res) {
         auto watzlets = service_->GetWatzlets();
+        auto watzups = service_->GetWatzups();
         auto now = std::chrono::system_clock::now();
 
         bool json_requested = false;
@@ -97,7 +126,7 @@ void WatzmannServer::StartHttpServer() {
         }
 
         if (json_requested) {
-            std::string json = "[";
+            std::string json = "{\"watzlets\":[";
             bool first = true;
             for (const auto& [id, info] : watzlets) {
                 if (!first) json += ",";
@@ -106,24 +135,80 @@ void WatzmannServer::StartHttpServer() {
                 json += absl::StrFormat(R"({"shard_id":%d, "address":"%s", "is_leader":%s, "num_keys":%ld, "data_size":%ld, "last_seen_seconds_ago":%d})",
                     info.id, info.address, info.is_leader ? "true" : "false", info.num_keys, info.data_size, (int32_t)diff);
             }
-            json += "]";
+            json += "], \"watzups\":[";
+            first = true;
+            for (const auto& [id, info] : watzups) {
+                if (!first) json += ",";
+                first = false;
+                auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
+                json += absl::StrFormat(R"({"id":"%s", "address":"%s", "last_seen_seconds_ago":%d})",
+                    info.id, info.address, (int32_t)diff);
+            }
+            json += "]}";
             res.set_content(json, "application/json");
         } else {
-            std::string html = "<html><head><link rel='stylesheet' href='https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css'></head><body>";
-            html += "<section class='section'><div class='container'><h1 class='title'>WatzDB Cluster Status</h1>";
-            html += "<table class='table is-fullwidth is-striped'><thead><tr><th>Shard ID</th><th>Address</th><th>Role</th><th>Keys</th><th>Size (B)</th><th>Last Seen</th><th>Status</th></tr></thead><tbody>";
+            std::string cluster_html = "<html><head><link rel='stylesheet' href='https://cdn.jsdelivr.net/npm/bulma@1.0.2/css/bulma.min.css'></head><body>";
+            cluster_html += StatusPage::GetNavbar("Cluster");
+            cluster_html += "<section class='section'><div class='container'><h1 class='title'>WatzDB Cluster Status</h1>";
+            
+            cluster_html += "<h2 class='subtitle'>Watzlets</h2>";
+            cluster_html += "<table class='table is-fullwidth is-striped'><thead><tr><th>Shard ID</th><th>Address</th><th>Role</th><th>Keys</th><th>Size (B)</th><th>Last Seen</th><th>Status</th><th>Link</th></tr></thead><tbody>";
             
             for (const auto& [id, info] : watzlets) {
                 auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
-                std::string status = (diff < 30) ? "<span class='tag is-success'>Healthy</span>" : "<span class='tag is-danger'>Down</span>";
+                std::string status;
+                if (diff < 15) {
+                    status = "<span class='tag is-success'>Healthy</span>";
+                } else if (diff < 30) {
+                    status = "<span class='tag is-warning'>Lagging</span>";
+                } else {
+                    status = "<span class='tag is-danger'>Missing</span>";
+                }
                 
-                html += absl::StrFormat("<tr><td>%d</td><td>%s</td><td>%s</td><td>%ld</td><td>%ld</td><td>%d seconds ago</td><td>%s</td></tr>",
-                    info.id, info.address, info.is_leader ? "<b>Leader</b>" : "Follower", info.num_keys, info.data_size, diff, status);
+                // Address is registered as hostname:rpc_port
+                // We want to link to web_port.
+                std::string web_addr = info.address;
+                size_t colon = web_addr.find(':');
+                if (colon != std::string::npos) {
+                    web_addr = web_addr.substr(0, colon + 1) + std::to_string(info.web_port);
+                }
+                
+                cluster_html += absl::StrFormat("<tr><td>%d</td><td>%s</td><td>%s</td><td>%ld</td><td>%ld</td><td>%d seconds ago</td><td>%s</td><td><a href='http://%s/status'>Status</a></td></tr>",
+                    info.id, info.address, info.is_leader ? "<b>Leader</b>" : "Follower", info.num_keys, info.data_size, diff, status, web_addr);
             }
+            cluster_html += "</tbody></table>";
+
+            cluster_html += "<h2 class='subtitle mt-5'>Watzups</h2>";
+            cluster_html += "<table class='table is-fullwidth is-striped'><thead><tr><th>ID</th><th>Address</th><th>Last Seen</th><th>Status</th><th>Link</th></tr></thead><tbody>";
+            for (const auto& [id, info] : watzups) {
+                auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
+                std::string status;
+                if (diff < 15) {
+                    status = "<span class='tag is-success'>Healthy</span>";
+                } else if (diff < 30) {
+                    status = "<span class='tag is-warning'>Lagging</span>";
+                } else {
+                    status = "<span class='tag is-danger'>Missing</span>";
+                }
+                
+                std::string web_addr = info.address;
+                size_t colon = web_addr.find(':');
+                if (colon != std::string::npos) {
+                    web_addr = web_addr.substr(0, colon + 1) + std::to_string(info.web_port);
+                }
+
+                cluster_html += absl::StrFormat("<tr><td>%s</td><td>%s</td><td>%d seconds ago</td><td>%s</td><td><a href='http://%s/status'>Status</a></td></tr>",
+                    info.id, info.address, diff, status, web_addr);
+            }
+            cluster_html += "</tbody></table>";
             
-            html += "</tbody></table></div></section></body></html>";
-            res.set_content(html, "text/html");
+            cluster_html += "</div></section></body></html>";
+            res.set_content(cluster_html, "text/html");
         }
+    });
+
+    http_svr_.Get("/", [](const httplib::Request&, httplib::Response& res) {
+        res.set_redirect("/status");
     });
 
     http_thread_ = std::thread([this]() {

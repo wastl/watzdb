@@ -25,12 +25,14 @@ spec:
           args:
             - "/watzlet"
             - "--rpc_port={{ .Values.watzlet.grpcPort }}"
+            - "--web_port={{ .Values.watzlet.webPort }}"
             - "--prom_port={{ .Values.watzlet.promPort }}"
             - "--db_path=/data"
             - "--shard_id=$(SHARD_ID)"
             - "--server_id={{ .Values.clusterId }}"
             - "--raft_endpoint=0.0.0.0:{{ .Values.watzlet.raftPort }}"
-            - "--watzmann_addr={{ include "watzdb.fullname" . }}-watzmann:{{ .Values.watzmann.grpcPort }}"
+            - "--config=/etc/watzdb/global-config.textproto"
+            - "--heartbeat_interval={{ .Values.watzlet.heartbeatInterval }}"
             {{- range .Values.watzlet.extraArgs }}
             - {{ . | quote }}
             {{- end }}
@@ -46,6 +48,8 @@ spec:
           ports:
             - name: grpc
               containerPort: {{ .Values.watzlet.grpcPort }}
+            - name: web
+              containerPort: {{ .Values.watzlet.webPort }}
             - name: metrics
               containerPort: {{ .Values.watzlet.promPort }}
             - name: raft
@@ -53,6 +57,8 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            - name: config
+              mountPath: /etc/watzdb
           resources:
             {{- toYaml .Values.watzlet.resources | nindent 12 }}
       nodeSelector:
@@ -61,6 +67,10 @@ spec:
         {{- toYaml .Values.watzlet.tolerations | nindent 8 }}
       affinity:
         {{- toYaml .Values.watzlet.affinity | nindent 8 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "watzdb.fullname" . }}-config
   volumeClaimTemplates:
     - metadata:
         name: data

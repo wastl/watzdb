@@ -8,6 +8,7 @@
 
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
 ABSL_FLAG(int32_t, rpc_port, 50051, "Port to listen on");
+ABSL_FLAG(int32_t, web_port, 8082, "HTTP port to listen on");
 ABSL_FLAG(int32_t, prom_port, 9091, "Prometheus port");
 ABSL_FLAG(std::string, db_path, "/tmp/watzlet_db", "Path to RocksDB");
 ABSL_FLAG(int32_t, shard_id, 0, "Shard ID of this watzlet");
@@ -15,6 +16,7 @@ ABSL_FLAG(int32_t, prefix_len, 3, "Prefix length for sharding");
 ABSL_FLAG(int32_t, server_id, 1, "RAFT Server ID");
 ABSL_FLAG(std::string, raft_endpoint, "localhost:6001", "RAFT endpoint");
 ABSL_FLAG(std::string, watzmann_addr, "", "Address of Watzmann for reporting");
+ABSL_FLAG(int32_t, heartbeat_interval, 5, "Heartbeat interval in seconds");
 
 int main(int argc, char** argv) {
     absl::ParseCommandLine(argc, argv);
@@ -33,6 +35,9 @@ int main(int argc, char** argv) {
     
     if (absl::GetFlag(FLAGS_rpc_port) != 50051 || watzlet_config->rpc_port() == 0) {
         watzlet_config->set_rpc_port(absl::GetFlag(FLAGS_rpc_port));
+    }
+    if (absl::GetFlag(FLAGS_web_port) != 8082 || watzlet_config->web_port() == 0) {
+        watzlet_config->set_web_port(absl::GetFlag(FLAGS_web_port));
     }
     if (absl::GetFlag(FLAGS_prom_port) != 9091 || watzlet_config->prom_port() == 0) {
         watzlet_config->set_prom_port(absl::GetFlag(FLAGS_prom_port));
@@ -54,6 +59,9 @@ int main(int argc, char** argv) {
     }
     if (!absl::GetFlag(FLAGS_watzmann_addr).empty() || watzlet_config->watzmann_addr().empty()) {
         watzlet_config->set_watzmann_addr(absl::GetFlag(FLAGS_watzmann_addr));
+    }
+    if (absl::GetFlag(FLAGS_heartbeat_interval) != 5 || watzlet_config->heartbeat_interval_sec() == 0) {
+        watzlet_config->set_heartbeat_interval_sec(absl::GetFlag(FLAGS_heartbeat_interval));
     }
 
     watzdb::WatzletServer server(*watzlet_config);

@@ -19,19 +19,23 @@ message WatzmannConfig {
 
 message WatzletConfig {
   int32 rpc_port = 1;
-  int32 prom_port = 2;
-  string db_path = 3;
-  int32 shard_id = 4;
-  int32 prefix_len = 5;
-  int32 server_id = 6;
-  string raft_endpoint = 7;
-  string watzmann_addr = 8;
+  int32 web_port = 2;
+  int32 prom_port = 3;
+  string db_path = 4;
+  int32 shard_id = 5;
+  int32 prefix_len = 6;
+  int32 server_id = 7;
+  string raft_endpoint = 8;
+  string watzmann_addr = 9;
+  int32 heartbeat_interval_sec = 10;
 }
 
 message WatzupConfig {
   int32 rpc_port = 1;
   int32 web_port = 2;
-  string cluster_id = 3;
+  int32 prom_port = 3;
+  string cluster_id = 4;
+  int32 heartbeat_interval_sec = 5;
 }
 
 message GlobalConfig {

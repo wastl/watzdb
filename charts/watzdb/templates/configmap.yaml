@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "watzdb.fullname" . }}-config
+  labels:
+    {{- include "watzdb.labels" . | nindent 4 }}
+data:
+  global-config.textproto: |
+    clusters {
+      cluster_id: "{{ .Values.clusterId }}"
+      {{- range $i := until (int .Values.watzmann.replicas) }}
+      watzmann_endpoints: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann:{{ $.Values.watzmann.grpcPort }}"
+      {{- end }}
+      num_shards: {{ .Values.watzlet.replicas }}
+    }
+    prefix_len: 3

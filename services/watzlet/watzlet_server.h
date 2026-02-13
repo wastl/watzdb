@@ -6,6 +6,8 @@
 #include <grpcpp/grpcpp.h>
 #include <prometheus/exposer.h>
 #include <prometheus/registry.h>
+#include "httplib.h"
+#include <thread>
 #include "config.pb.h"
 #include "watzlet_service.h"
 #include "services/watzlet/raft_stuff.h"
@@ -34,6 +36,9 @@ private:
     
     std::unique_ptr<WatzletServiceImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;
+    
+    httplib::Server http_svr_;
+    std::thread http_thread_;
     
     std::atomic<bool> running_{false};
 };

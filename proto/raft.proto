@@ -12,6 +12,7 @@ message RaftLogEntry {
     DELETE_RANGE = 2;
     WRITE_BATCH = 3;
     REGISTER = 4;
+    REGISTER_WATZUP = 5;
   }
   Type type = 1;
   PutRequest put = 2;
@@ -19,4 +20,5 @@ message RaftLogEntry {
   DeleteRangeRequest delete_range = 4;
   WriteBatchRequest write_batch = 5;
   RegisterRequest register_request = 6;
+  RegisterWatzupRequest register_watzup_request = 7;
 }

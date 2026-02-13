@@ -29,6 +29,7 @@ spec:
             - "--prom_port={{ .Values.watzmann.promPort }}"
             - "--server_id=$(SERVER_ID)"
             - "--raft_endpoint=0.0.0.0:{{ .Values.watzmann.raftPort }}"
+            - "--config=/etc/watzdb/global-config.textproto"
             {{- range .Values.watzmann.extraArgs }}
             - {{ . | quote }}
             {{- end }}
@@ -46,6 +47,9 @@ spec:
               containerPort: {{ .Values.watzmann.promPort }}
             - name: raft
               containerPort: {{ .Values.watzmann.raftPort }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/watzdb
           resources:
             {{- toYaml .Values.watzmann.resources | nindent 12 }}
       nodeSelector:
@@ -54,3 +58,7 @@ spec:
         {{- toYaml .Values.watzmann.tolerations | nindent 8 }}
       affinity:
         {{- toYaml .Values.watzmann.affinity | nindent 8 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "watzdb.fullname" . }}-config

@@ -1,0 +1,54 @@
+#ifndef WATZDB_SERVICES_COMMON_METRICS_H
+#define WATZDB_SERVICES_COMMON_METRICS_H
+
+#include <prometheus/registry.h>
+#include <prometheus/counter.h>
+#include <prometheus/histogram.h>
+#include <prometheus/gauge.h>
+#include <string>
+#include <mutex>
+#include <deque>
+#include "services/common/status_page.h"
+
+namespace watzdb {
+
+class Metrics {
+public:
+    static Metrics& Get();
+
+    void Initialize(std::shared_ptr<prometheus::Registry> registry);
+
+    void RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms, 
+                   const google::protobuf::Message* request = nullptr, const google::protobuf::Message* response = nullptr);
+
+    void UpdateProcessMetrics();
+
+    std::vector<RpcStats> GetRpcStats() const;
+    std::vector<RpcRequestInfo> GetLastRequests() const;
+
+private:
+    Metrics();
+
+    std::shared_ptr<prometheus::Registry> registry_;
+    
+    prometheus::Family<prometheus::Counter>* rpc_count_family_{nullptr};
+    prometheus::Family<prometheus::Counter>* rpc_error_family_{nullptr};
+    prometheus::Family<prometheus::Histogram>* rpc_latency_family_{nullptr};
+    
+    prometheus::Family<prometheus::Gauge>* mem_rss_family_{nullptr};
+    prometheus::Family<prometheus::Gauge>* mem_vss_{nullptr};
+
+    struct MethodStats {
+        long calls = 0;
+        long errors = 0;
+        double total_latency_ms = 0;
+    };
+
+    mutable std::mutex mutex_;
+    std::map<std::pair<std::string, std::string>, MethodStats> stats_;
+    std::deque<RpcRequestInfo> last_requests_;
+};
+
+} // namespace watzdb
+
+#endif // WATZDB_SERVICES_COMMON_METRICS_H

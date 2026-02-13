@@ -11,6 +11,9 @@ message WatzupPutRequest {
 
 message WatzupPutResponse {
   Status status = 1;
+  string cluster_id = 2;
+  string watzlet_address = 3;
+  bool forwarded = 4;
 }
 
 message WatzupGetRequest {
@@ -20,6 +23,9 @@ message WatzupGetRequest {
 message WatzupGetResponse {
   Status status = 1;
   bytes value = 2;
+  string cluster_id = 3;
+  string watzlet_address = 4;
+  bool forwarded = 5;
 }
 
 message WatzupDeleteRequest {
@@ -28,6 +34,9 @@ message WatzupDeleteRequest {
 
 message WatzupDeleteResponse {
   Status status = 1;
+  string cluster_id = 2;
+  string watzlet_address = 3;
+  bool forwarded = 4;
 }
 
 message WatzupDeleteRangeRequest {
