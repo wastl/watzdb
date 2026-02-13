@@ -4,6 +4,8 @@ project(WatzDB)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+add_definitions(-DBOOST_ASIO_DISABLE_THREAD_PRIORITY)
+
 # 1. Custom Find modules and global options
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 set(CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH}" CACHE STRING "" FORCE)
@@ -96,7 +98,7 @@ target_link_libraries(watzlet PRIVATE
     zstd::libzstd_static
     -lm
 )
-target_link_options(watzlet PRIVATE -static)
+# target_link_options(watzlet PRIVATE -static)
 add_dependencies(watzlet watzdb_proto_gen)
 
 # Watzmann
@@ -121,7 +123,7 @@ target_link_libraries(watzmann PRIVATE
     zstd::libzstd_static
     -lm
 )
-target_link_options(watzmann PRIVATE -static)
+# target_link_options(watzmann PRIVATE -static)
 add_dependencies(watzmann watzdb_proto_gen)
 
 # Watzup
@@ -144,13 +146,13 @@ target_link_libraries(watzup PRIVATE
     zstd::libzstd_static
     -lm
 )
-target_link_options(watzup PRIVATE -static)
+# target_link_options(watzup PRIVATE -static)
 add_dependencies(watzup watzdb_proto_gen)
 
 # CPP Client
 add_executable(watzdb_cpp_client clients/cpp/client_main.cc)
 target_link_libraries(watzdb_cpp_client PRIVATE watzdb_proto)
-target_link_options(watzdb_cpp_client PRIVATE -static)
+# target_link_options(watzdb_cpp_client PRIVATE -static)
 add_dependencies(watzdb_cpp_client watzdb_proto_gen)
 
 # 8. Tests
@@ -177,6 +179,7 @@ macro(add_watz_test name src)
     add_test(NAME ${name} COMMAND ${name})
 endmacro()
 
+add_watz_test(exec_cluster_test tests/integration/exec_cluster_test.cc)
 add_watz_test(watzlet_test tests/unit/watzlet_test.cc)
 add_watz_test(single_cluster_test tests/integration/single_cluster_test.cc)
 add_watz_test(multi_cluster_test tests/integration/multi_cluster_test.cc)

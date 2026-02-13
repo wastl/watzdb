@@ -19,6 +19,7 @@ SystemInfo& SystemInfo::Get() {
 SystemInfo::SystemInfo() : start_time_(std::chrono::system_clock::now()) {}
 
 void SystemInfo::Initialize(int argc, char** argv) {
+    std::lock_guard<std::mutex> lock(mutex_);
     for (int i = 0; i < argc; ++i) {
         args_.push_back(argv[i]);
     }
@@ -50,6 +51,7 @@ std::string SystemInfo::GetBinaryPath() const {
 }
 
 std::string SystemInfo::GetCommandLine() const {
+    std::lock_guard<std::mutex> lock(mutex_);
     std::stringstream ss;
     for (size_t i = 0; i < args_.size(); ++i) {
         ss << args_[i] << (i == args_.size() - 1 ? "" : " ");
@@ -95,11 +97,13 @@ ProcessInfo SystemInfo::GetProcessInfo() const {
 }
 
 void SystemInfo::AddListeningPort(const std::string& label, int port) {
+    std::lock_guard<std::mutex> lock(mutex_);
     listening_ports_[port] = label;
 }
 
 std::vector<NetworkInterface> SystemInfo::GetListeningPorts() const {
     std::vector<NetworkInterface> interfaces;
+    std::lock_guard<std::mutex> lock(mutex_);
     // We can't easily find all local IPs without more complex logic, 
     // but we can list the ports we know we are listening on.
     for (const auto& [port, label] : listening_ports_) {
@@ -129,14 +133,43 @@ static int HexToPort(const std::string& hex) {
 
 std::vector<TcpConnection> SystemInfo::GetTcpConnections() const {
     std::vector<TcpConnection> connections;
+    
+    // Find inodes of sockets belonging to this process
+    std::set<std::string> socket_inodes;
+    DIR* fd_dir = opendir("/proc/self/fd");
+    if (fd_dir) {
+        struct dirent* entry;
+        while ((entry = readdir(fd_dir)) != nullptr) {
+            if (entry->d_type == DT_LNK) {
+                char link[PATH_MAX];
+                std::string path = "/proc/self/fd/" + std::string(entry->d_name);
+                ssize_t len = readlink(path.c_str(), link, sizeof(link) - 1);
+                if (len != -1) {
+                    link[len] = '\0';
+                    std::string link_str(link);
+                    if (link_str.find("socket:[") == 0 && link_str.length() > 9) {
+                        socket_inodes.insert(link_str.substr(8, link_str.length() - 9));
+                    }
+                }
+            }
+        }
+        closedir(fd_dir);
+    }
+
+    if (socket_inodes.empty()) return connections;
+
     std::ifstream tcp_file("/proc/net/tcp");
     std::string line;
     std::getline(tcp_file, line); // Skip header
     while (std::getline(tcp_file, line)) {
         std::stringstream ss(line);
-        std::string dummy, local, remote, state_hex;
-        ss >> dummy >> local >> remote >> state_hex;
+        std::string dummy, local, remote, state_hex, inode;
+        ss >> dummy >> local >> remote >> state_hex >> dummy >> dummy >> dummy >> dummy >> dummy >> inode;
         
+        if (socket_inodes.find(inode) == socket_inodes.end()) {
+            continue;
+        }
+
         TcpConnection conn;
         size_t colon = local.find(':');
         conn.local_address = HexToIp(local.substr(0, colon));
@@ -157,6 +190,37 @@ std::vector<TcpConnection> SystemInfo::GetTcpConnections() const {
         connections.push_back(conn);
     }
     return connections;
+}
+
+std::vector<ThreadInfo> SystemInfo::GetThreadInfo() const {
+    std::vector<ThreadInfo> threads;
+    DIR* task_dir = opendir("/proc/self/task");
+    if (task_dir) {
+        struct dirent* entry;
+        while ((entry = readdir(task_dir)) != nullptr) {
+            if (entry->d_name[0] == '.') continue;
+            int tid = std::stoi(entry->d_name);
+            std::string name = "unknown";
+            std::ifstream comm_file("/proc/self/task/" + std::string(entry->d_name) + "/comm");
+            std::getline(comm_file, name);
+            threads.push_back({tid, name});
+        }
+        closedir(task_dir);
+    }
+    return threads;
+}
+
+int SystemInfo::GetNumThreads() const {
+    int count = 0;
+    DIR* task_dir = opendir("/proc/self/task");
+    if (task_dir) {
+        struct dirent* entry;
+        while ((entry = readdir(task_dir)) != nullptr) {
+            if (entry->d_name[0] != '.') count++;
+        }
+        closedir(task_dir);
+    }
+    return count;
 }
 
 } // namespace watzdb

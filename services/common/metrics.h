@@ -31,12 +31,14 @@ private:
 
     std::shared_ptr<prometheus::Registry> registry_;
     
+    std::mutex registry_mutex_;
     prometheus::Family<prometheus::Counter>* rpc_count_family_{nullptr};
     prometheus::Family<prometheus::Counter>* rpc_error_family_{nullptr};
     prometheus::Family<prometheus::Histogram>* rpc_latency_family_{nullptr};
     
     prometheus::Family<prometheus::Gauge>* mem_rss_family_{nullptr};
     prometheus::Family<prometheus::Gauge>* mem_vss_{nullptr};
+    prometheus::Family<prometheus::Gauge>* num_threads_family_{nullptr};
 
     struct MethodStats {
         long calls = 0;

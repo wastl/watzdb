@@ -4,7 +4,10 @@
 #include <string>
 #include <vector>
 #include <chrono>
+#include <set>
 #include <map>
+#include <mutex>
+#include <chrono>
 
 namespace watzdb {
 
@@ -32,6 +35,11 @@ struct TcpConnection {
     std::string state;
 };
 
+struct ThreadInfo {
+    int tid;
+    std::string name;
+};
+
 class SystemInfo {
 public:
     static SystemInfo& Get();
@@ -46,6 +54,8 @@ public:
     ProcessInfo GetProcessInfo() const;
     std::vector<NetworkInterface> GetListeningPorts() const;
     std::vector<TcpConnection> GetTcpConnections() const;
+    std::vector<ThreadInfo> GetThreadInfo() const;
+    int GetNumThreads() const;
 
     void AddListeningPort(const std::string& label, int port);
 
@@ -54,6 +64,7 @@ private:
     
     std::chrono::system_clock::time_point start_time_;
     std::vector<std::string> args_;
+    mutable std::mutex mutex_;
     std::map<int, std::string> listening_ports_;
 };
 

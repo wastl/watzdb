@@ -6,6 +6,8 @@ import (
 	"log"
 	"os"
 
+	"strings"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
@@ -13,18 +15,23 @@ import (
 )
 
 type WatzdbClient struct {
-	watzupAddresses []string
+	conn *grpc.ClientConn
 }
 
-func (c *WatzdbClient) lookup(key string) (*pb.LookupResponse, error) {
-	addr := c.watzupAddresses[0] // Simple pick first
-	conn, err := grpc.Dial(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+func NewWatzdbClient(watzmannAddresses []string) (*WatzdbClient, error) {
+	target := strings.Join(watzmannAddresses, ",")
+	conn, err := grpc.Dial(target,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithDefaultServiceConfig(`{"loadBalancingConfig": [{"round_robin":{}}]}`),
+	)
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close()
+	return &WatzdbClient{conn: conn}, nil
+}
 
-	client := pb.NewWatzupClient(conn)
+func (c *WatzdbClient) lookup(key string) (*pb.LookupResponse, error) {
+	client := pb.NewWatzmannClient(c.conn)
 	return client.Lookup(context.Background(), &pb.LookupRequest{Key: key})
 }
 
@@ -41,7 +48,7 @@ func (c *WatzdbClient) Put(key string, value string) error {
 	defer conn.Close()
 
 	client := pb.NewWatzletClient(conn)
-	_, err = client.Put(context.Background(), &pb.PutRequest{Key: key, Value: value})
+	_, err = client.Put(context.Background(), &pb.PutRequest{Key: key, Value: []byte(value)})
 	return err
 }
 
@@ -67,7 +74,7 @@ func (c *WatzdbClient) Get(key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return r.Value, nil
+	return string(r.Value), nil
 }
 
 func main() {
@@ -76,7 +83,10 @@ func main() {
 		return
 	}
 
-	client := &WatzdbClient{watzupAddresses: []string{os.Args[1]}}
+	client, err := NewWatzdbClient([]string{os.Args[1]})
+	if err != nil {
+		log.Fatal(err)
+	}
 	cmd := os.Args[2]
 	key := os.Args[3]
 

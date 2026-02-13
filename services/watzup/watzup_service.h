@@ -40,10 +40,11 @@ public:
 
     void SetWebPort(int32_t port) { web_port_ = port; }
     void SetPromPort(int32_t port) { prom_port_ = port; }
+    void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
 
 private:
     struct ClusterStubs {
-        std::vector<std::unique_ptr<Watzmann::Stub>> watzmann_stubs;
+        std::unique_ptr<Watzmann::Stub> watzmann_stub;
         // Map from address to stub
         std::map<std::string, std::unique_ptr<Watzlet::Stub>> watzlet_stubs;
         std::mutex mutex;
@@ -58,6 +59,7 @@ private:
     int32_t rpc_port_ = 0;
     int32_t web_port_ = 0;
     int32_t prom_port_ = 0;
+    std::string public_addr_;
     GlobalConfig config_;
     std::map<std::string, std::unique_ptr<ClusterStubs>> clusters_;
 

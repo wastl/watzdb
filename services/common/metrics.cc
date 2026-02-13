@@ -1,5 +1,6 @@
 #include "services/common/metrics.h"
 #include "services/common/system_info.h"
+#include "absl/log/log.h"
 #include <google/protobuf/text_format.h>
 #include <chrono>
 #include <ctime>
@@ -14,6 +15,7 @@ Metrics& Metrics::Get() {
 Metrics::Metrics() {}
 
 void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
+    std::lock_guard<std::mutex> lock(registry_mutex_);
     registry_ = registry;
     
     rpc_count_family_ = &prometheus::BuildCounter()
@@ -41,6 +43,11 @@ void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
         .Help("Memory VSS used by process")
         .Register(*registry_);
 
+    num_threads_family_ = &prometheus::BuildGauge()
+        .Name("num_threads")
+        .Help("Current number of threads")
+        .Register(*registry_);
+
     auto& found_family = prometheus::BuildGauge()
         .Name("found")
         .Help("Set to one if the task is found")
@@ -50,14 +57,23 @@ void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
 
 void Metrics::RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms,
                          const google::protobuf::Message* request, const google::protobuf::Message* response) {
-    if (rpc_count_family_) {
-        rpc_count_family_->Add({{"service", service}, {"method", method}}).Increment();
-        if (status != "OK") {
-            rpc_error_family_->Add({{"service", service}, {"method", method}}).Increment();
+    if (status == "OK") {
+        VLOG(1) << "RPC " << service << "." << method << " succeeded in " << latency_ms << "ms";
+    } else {
+        LOG(ERROR) << "RPC " << service << "." << method << " failed with status " << status << " in " << latency_ms << "ms";
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(registry_mutex_);
+        if (rpc_count_family_) {
+            rpc_count_family_->Add({{"service", service}, {"method", method}}).Increment();
+            if (status != "OK") {
+                rpc_error_family_->Add({{"service", service}, {"method", method}}).Increment();
+            }
+            rpc_latency_family_->Add({{"service", service}, {"method", method}}, 
+                                      prometheus::Histogram::BucketBoundaries{0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0})
+                                      .Observe(latency_ms);
         }
-        rpc_latency_family_->Add({{"service", service}, {"method", method}}, 
-                                  prometheus::Histogram::BucketBoundaries{0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0})
-                                  .Observe(latency_ms);
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
@@ -89,9 +105,13 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
 
 void Metrics::UpdateProcessMetrics() {
     auto info = SystemInfo::Get().GetProcessInfo();
+    std::lock_guard<std::mutex> lock(registry_mutex_);
     if (mem_rss_family_) {
         mem_rss_family_->Add({}).Set(info.mem_rss);
         mem_vss_->Add({}).Set(info.mem_vss);
+    }
+    if (num_threads_family_) {
+        num_threads_family_->Add({}).Set(SystemInfo::Get().GetNumThreads());
     }
 }
 

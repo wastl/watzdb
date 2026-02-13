@@ -191,3 +191,8 @@ Kubernetes cluster.
 ---
 Please use gRPC load balancing to distribute requests across all watzmann tasks in a cluster. Please use gRPC
 load balancing in the WatzDB client libraries to distribute requests across clusters.
+
+Status pages:
+- Please only list the network connections of the current process in the status page.
+- Please add a list of all threads owned by the current process to the status page.
+- Please add a metric showing the current number of threads to the prometheus metrics.

@@ -12,28 +12,40 @@ namespace watzdb {
 
 class WatzdbClient {
 public:
-    WatzdbClient(const std::vector<std::string>& watzup_addresses) 
-        : watzup_addresses_(watzup_addresses) {}
+    WatzdbClient(const std::vector<std::string>& watzup_addresses) {
+        if (watzup_addresses.empty()) return;
+        
+        std::string target;
+        for (size_t i = 0; i < watzup_addresses.size(); ++i) {
+            if (i > 0) target += ",";
+            target += watzup_addresses[i];
+        }
+        
+        grpc::ChannelArguments args;
+        args.SetLoadBalancingPolicyName("round_robin");
+        auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
+        stub_ = WatzupProxy::NewStub(channel);
+    }
 
     grpc::Status Put(const std::string& key, const std::string& value) {
-        auto stub = GetWatzupStub();
+        if (!stub_) return grpc::Status(grpc::StatusCode::INTERNAL, "No stub");
         WatzupPutRequest req;
         req.set_key(key);
         req.set_value(value);
         WatzupPutResponse resp;
         grpc::ClientContext context;
         context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
-        return stub->Put(&context, req, &resp);
+        return stub_->Put(&context, req, &resp);
     }
 
     grpc::Status Get(const std::string& key, std::string* value) {
-        auto stub = GetWatzupStub();
+        if (!stub_) return grpc::Status(grpc::StatusCode::INTERNAL, "No stub");
         WatzupGetRequest req;
         req.set_key(key);
         WatzupGetResponse resp;
         grpc::ClientContext context;
         context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
-        grpc::Status status = stub->Get(&context, req, &resp);
+        grpc::Status status = stub_->Get(&context, req, &resp);
         if (status.ok() && resp.status().code() == Status::OK) {
             *value = resp.value();
         }
@@ -41,20 +53,7 @@ public:
     }
 
 private:
-    std::string getNearestCluster() {
-        if (watzup_addresses_.empty()) return "";
-        static std::mt19937 g(std::random_device{}());
-        std::uniform_int_distribution<> dis(0, watzup_addresses_.size() - 1);
-        return watzup_addresses_[dis(g)];
-    }
-
-    std::unique_ptr<WatzupProxy::Stub> GetWatzupStub() {
-        std::string addr = getNearestCluster();
-        auto channel = grpc::CreateChannel(addr, grpc::InsecureChannelCredentials());
-        return WatzupProxy::NewStub(channel);
-    }
-
-    std::vector<std::string> watzup_addresses_;
+    std::unique_ptr<WatzupProxy::Stub> stub_;
 };
 
 } // namespace watzdb

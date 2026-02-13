@@ -25,7 +25,8 @@ spec:
           command: ["/bin/sh", "-c"]
           args:
             - |
-              mkdir -p /data/watzdb-cluster-{{ .Values.clusterId }}/watzmann-$(POD_NAME)
+              LOG_DIR=/data/watzdb-cluster-{{ .Values.clusterId }}/watzmann-$(POD_NAME)
+              mkdir -p $LOG_DIR
               /watzmann \
                 --rpc_port={{ .Values.watzmann.grpcPort }} \
                 --web_port={{ .Values.watzmann.httpPort }} \
@@ -33,7 +34,8 @@ spec:
                 --server_id=$(POD_NAME) \
                 --raft_endpoint=0.0.0.0:{{ .Values.watzmann.raftPort }} \
                 --config=/etc/watzdb/global-config.textproto \
-                --raft_log_path=/data/watzdb-cluster-{{ .Values.clusterId }}/watzmann-$(POD_NAME) \
+                --raft_log_path=$LOG_DIR \
+                --log_dir=$LOG_DIR \
                 {{- range .Values.watzmann.extraArgs }}
                 {{ . }} \
                 {{- end }}

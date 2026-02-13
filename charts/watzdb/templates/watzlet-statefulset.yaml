@@ -25,7 +25,8 @@ spec:
           command: ["/bin/sh", "-c"]
           args:
             - |
-              mkdir -p /data/watzdb-cluster-{{ .Values.clusterId }}/watzlet-$(POD_NAME)
+              LOG_DIR=/data/watzdb-cluster-{{ .Values.clusterId }}/watzlet-$(POD_NAME)
+              mkdir -p $LOG_DIR
               /watzlet \
                 --rpc_port={{ .Values.watzlet.grpcPort }} \
                 --web_port={{ .Values.watzlet.webPort }} \
@@ -36,7 +37,8 @@ spec:
                 --raft_endpoint=0.0.0.0:{{ .Values.watzlet.raftPort }} \
                 --config=/etc/watzdb/global-config.textproto \
                 --heartbeat_interval={{ .Values.watzlet.heartbeatInterval }} \
-                --raft_log_path=/data/watzdb-cluster-{{ .Values.clusterId }}/watzlet-$(POD_NAME) \
+                --raft_log_path=$LOG_DIR \
+                --log_dir=$LOG_DIR \
                 {{- range .Values.watzlet.extraArgs }}
                 {{ . }} \
                 {{- end }}

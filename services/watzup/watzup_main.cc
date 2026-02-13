@@ -3,7 +3,14 @@
 #include <google/protobuf/text_format.h>
 #include "absl/flags/flag.h"
 #include "absl/flags/parse.h"
+#include "absl/log/initialize.h"
 #include "absl/log/log.h"
+#include "absl/log/globals.h"
+#include "absl/log/log_sink.h"
+#include "absl/log/log_sink_registry.h"
+#include "absl/log/log_entry.h"
+#include "absl/strings/str_format.h"
+#include "services/common/system_info.h"
 #include "watzup_server.h"
 
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
@@ -12,9 +19,33 @@ ABSL_FLAG(int32_t, web_port, 8081, "HTTP port to listen on");
 ABSL_FLAG(int32_t, prom_port, 9093, "Prometheus port");
 ABSL_FLAG(std::string, cluster_id, "1", "Local cluster ID");
 ABSL_FLAG(int32_t, heartbeat_interval, 5, "Heartbeat interval in seconds");
+ABSL_FLAG(std::string, public_addr, "", "Public address (host:port) to report");
+ABSL_FLAG(std::string, log_dir, "", "Directory to store log files");
+
+class FileLogSink : public absl::LogSink {
+public:
+    FileLogSink(const std::string& path) : stream_(path, std::ios::app) {}
+    void Send(const absl::LogEntry& entry) override {
+        if (stream_.is_open()) {
+            stream_ << entry.text_message_with_prefix() << std::endl;
+        }
+    }
+private:
+    std::ofstream stream_;
+};
 
 int main(int argc, char** argv) {
     absl::ParseCommandLine(argc, argv);
+    watzdb::SystemInfo::Get().Initialize(argc, argv);
+    
+    std::unique_ptr<FileLogSink> sink;
+    if (!absl::GetFlag(FLAGS_log_dir).empty()) {
+        std::string log_file = absl::StrFormat("%s/watzup.log", absl::GetFlag(FLAGS_log_dir));
+        sink = std::make_unique<FileLogSink>(log_file);
+        absl::AddLogSink(sink.get());
+        absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);
+    }
+    absl::InitializeLog();
 
     watzdb::GlobalConfig global_config;
     std::string config_path = absl::GetFlag(FLAGS_config);
@@ -44,6 +75,9 @@ int main(int argc, char** argv) {
     }
     if (absl::GetFlag(FLAGS_heartbeat_interval) != 5 || watzup_config->heartbeat_interval_sec() == 0) {
         watzup_config->set_heartbeat_interval_sec(absl::GetFlag(FLAGS_heartbeat_interval));
+    }
+    if (!absl::GetFlag(FLAGS_public_addr).empty()) {
+        watzup_config->set_public_addr(absl::GetFlag(FLAGS_public_addr));
     }
 
     watzdb::WatzupServer server(*watzup_config, global_config);

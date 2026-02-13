@@ -8,6 +8,7 @@
 namespace watzdb {
 
 WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
+    LOG(INFO) << "Starting WatzletServer with shard_id=" << config_.shard_id() << " server_id=" << config_.server_id() << " raft_endpoint=" << config_.raft_endpoint();
     SystemInfo::Get().AddListeningPort("RPC", config_.rpc_port());
     SystemInfo::Get().AddListeningPort("Web", config_.web_port());
     SystemInfo::Get().AddListeningPort("Prometheus", config_.prom_port());
@@ -24,6 +25,7 @@ WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
 
     Metrics::Get().Initialize(registry_);
 
+    LOG(INFO) << "Opening RocksDB at " << config_.db_path();
     // RocksDB setup
     rocksdb::DB* db_raw;
     rocksdb::Options options;
@@ -34,19 +36,28 @@ WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
     }
     db_.reset(db_raw);
 
+    LOG(INFO) << "Initializing RAFT for WatzletServer";
     // RAFT initialization
     sm_ = nuraft::cs_new<WatzdbStateMachine>(db_.get(), registry_.get());
     smgr_ = nuraft::cs_new<WatzdbStateManager>(config_.server_id(), config_.raft_endpoint());
 
     nuraft::raft_params params;
-    params.heart_beat_interval_ = 200;
-    params.election_timeout_lower_bound_ = 400;
-    params.election_timeout_upper_bound_ = 800;
+    params.heart_beat_interval_ = 500;
+    params.election_timeout_lower_bound_ = 1000;
+    params.election_timeout_upper_bound_ = 2000;
 
     nuraft::ptr<nuraft::logger> null_logger;
     nuraft::asio_service::options asio_opts;
+    asio_opts.thread_pool_size_ = 4;
+    asio_opts.worker_start_ = [](uint32_t) {
+        // Explicitly do nothing to prevent nuraft from setting high priority
+        // which can cause "Fatal glibc error: tpp.c:83"
+    };
+    asio_opts.worker_stop_ = [](uint32_t) {
+    };
     nuraft::ptr<nuraft::asio_service> asio_svc = nuraft::cs_new<nuraft::asio_service>(asio_opts, null_logger);
-
+    
+    LOG(INFO) << "Creating RAFT context";
     nuraft::ptr<nuraft::context> ctx = nuraft::cs_new<nuraft::context>(
         (nuraft::ptr<nuraft::state_mgr>&)smgr_,
         (nuraft::ptr<nuraft::state_machine>&)sm_,
@@ -56,15 +67,29 @@ WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
         (nuraft::ptr<nuraft::delayed_task_scheduler>&)asio_svc,
         params);
 
+    LOG(INFO) << "Creating RAFT server instance";
     raft_instance_ = nuraft::cs_new<nuraft::raft_server>(ctx.get());
+    LOG(INFO) << "RAFT server created for WatzletServer";
+
+    std::vector<std::string> watzmann_endpoints;
+    if (config_.watzmann_endpoints_size() > 0) {
+        for (const auto& endpoint : config_.watzmann_endpoints()) {
+            watzmann_endpoints.push_back(endpoint);
+        }
+    } else if (!config_.watzmann_addr().empty()) {
+        watzmann_endpoints.push_back(config_.watzmann_addr());
+    }
 
     int num_shards = 5; // Default or from global config
-    service_ = std::make_unique<WatzletServiceImpl>(std::move(db_), config_.shard_id(), config_.prefix_len(), num_shards, raft_instance_, config_.watzmann_addr());
+    service_ = std::make_unique<WatzletServiceImpl>(std::move(db_), config_.shard_id(), config_.prefix_len(), num_shards, raft_instance_, watzmann_endpoints);
     service_->SetRpcPort(config_.rpc_port());
     service_->SetWebPort(config_.web_port());
     service_->SetPromPort(config_.prom_port());
     if (config_.heartbeat_interval_sec() > 0) {
         service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
+    }
+    if (!config_.public_addr().empty()) {
+        service_->SetPublicAddr(config_.public_addr());
     }
 
     ctx->set_cb_func([this](nuraft::cb_func::Type type, nuraft::cb_func::Param* param) {
@@ -118,6 +143,7 @@ void WatzletServer::Run() {
 
     grpc_server_ = builder.BuildAndStart();
     LOG(INFO) << "Watzlet listening on " << server_address;
+    LOG(INFO) << "Watzlet server waiting for RPCs...";
     grpc_server_->Wait();
 }
 

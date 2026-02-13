@@ -8,6 +8,7 @@
 CLUSTER_ID=${1:-1}
 BASE_PORT=${2:-$((50000 + CLUSTER_ID * 100))}
 BUILD_DIR="cmake-build-release"
+LOG_BASE="/tmp/watzdb_c${CLUSTER_ID}"
 
 # Generate GlobalConfig textproto
 CONFIG_FILE="/tmp/watzdb_cluster_${CLUSTER_ID}.textproto"
@@ -50,8 +51,10 @@ do
   http_port=$((8000 + CLUSTER_ID * 10 + i))
   prom_port=$((9000 + CLUSTER_ID * 10 + i))
   raft_port=$((6100 + CLUSTER_ID * 10 + i))
-  echo "Watzmann $i (gRPC: $port, HTTP: $http_port, Prom: $prom_port, RAFT: $raft_port)"
-  ./${BUILD_DIR}/watzmann --config=$CONFIG_FILE --rpc_port=$port --web_port=$http_port --prom_port=$prom_port --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" &
+  log_dir="${LOG_BASE}/watzmann_$i"
+  mkdir -p "$log_dir"
+  echo "Watzmann $i (gRPC: $port, HTTP: $http_port, Prom: $prom_port, RAFT: $raft_port, Log: $log_dir)"
+  ./${BUILD_DIR}/watzmann --config=$CONFIG_FILE --rpc_port=$port --web_port=$http_port --prom_port=$prom_port --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" --log_dir="$log_dir" &
 done
 
 sleep 2
@@ -66,10 +69,11 @@ do
   web_port=$((8200 + CLUSTER_ID * 10 + i))
   prom_port=$((9100 + CLUSTER_ID * 10 + i))
   raft_port=$((6000 + CLUSTER_ID * 10 + i))
-  db_path="/tmp/watzdb_c${CLUSTER_ID}/shard_$i"
-  mkdir -p $db_path
-  echo "  Watzlet $i (gRPC: $port, HTTP: $web_port, Prom: $prom_port, RAFT: $raft_port)"
-  ./${BUILD_DIR}/watzlet --config=$CONFIG_FILE --rpc_port=$port --web_port=$web_port --prom_port=$prom_port --db_path=$db_path --shard_id=$i --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" --watzmann_addr="$WM_LEADER" --heartbeat_interval=5 &
+  db_path="${LOG_BASE}/shard_$i"
+  log_dir="${LOG_BASE}/watzlet_$i"
+  mkdir -p $db_path "$log_dir"
+  echo "  Watzlet $i (gRPC: $port, HTTP: $web_port, Prom: $prom_port, RAFT: $raft_port, Log: $log_dir)"
+  ./${BUILD_DIR}/watzlet --config=$CONFIG_FILE --rpc_port=$port --web_port=$web_port --prom_port=$prom_port --db_path=$db_path --shard_id=$i --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" --watzmann_addr="$WM_LEADER" --heartbeat_interval=5 --log_dir="$log_dir" &
 done
 
 echo "Starting 2 Watzup proxies for Cluster $CLUSTER_ID..."
@@ -78,8 +82,10 @@ do
   port=$((BASE_PORT + 71 + i))
   web_port=$((8100 + CLUSTER_ID * 10 + i))
   prom_port=$((9200 + CLUSTER_ID * 10 + i))
-  echo "  Watzup $i (gRPC: $port, HTTP: $web_port, Prom: $prom_port)"
-  ./${BUILD_DIR}/watzup --config=$CONFIG_FILE --rpc_port=$port --web_port=$web_port --prom_port=$prom_port --cluster_id=$CLUSTER_ID --heartbeat_interval=5 &
+  log_dir="${LOG_BASE}/watzup_$i"
+  mkdir -p "$log_dir"
+  echo "  Watzup $i (gRPC: $port, HTTP: $web_port, Prom: $prom_port, Log: $log_dir)"
+  ./${BUILD_DIR}/watzup --config=$CONFIG_FILE --rpc_port=$port --web_port=$web_port --prom_port=$prom_port --cluster_id=$CLUSTER_ID --heartbeat_interval=5 --log_dir="$log_dir" &
 done
 
 echo "Cluster $CLUSTER_ID up."

@@ -1,15 +1,30 @@
 #include "watzlet_service.h"
 #include "watzmann.grpc.pb.h"
 #include "services/common/metrics.h"
+#include "absl/log/log.h"
 #include <chrono>
 #include <thread>
 #include <unistd.h>
 
 namespace watzdb {
 
-WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, const std::string& watzmann_addr)
-    : db_(std::move(db)), shard_id_(shard_id), prefix_len_(prefix_len), num_shards_(num_shards), raft_instance_(raft), watzmann_addr_(watzmann_addr) {
-    if (!watzmann_addr_.empty()) {
+WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, const std::vector<std::string>& watzmann_endpoints)
+    : db_(std::move(db)), shard_id_(shard_id), prefix_len_(prefix_len), num_shards_(num_shards), raft_instance_(raft) {
+    
+    if (!watzmann_endpoints.empty()) {
+        std::string target;
+        for (size_t i = 0; i < watzmann_endpoints.size(); ++i) {
+            if (i > 0) target += ",";
+            target += watzmann_endpoints[i];
+        }
+        LOG(INFO) << "Watzlet connecting to Watzmann via target: " << target;
+        
+        grpc::ChannelArguments args;
+        args.SetLoadBalancingPolicyName("round_robin");
+        // No prefix, let gRPC handle it. Comma-separated list works for multiple addresses.
+        auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
+        watzmann_stub_ = Watzmann::NewStub(channel);
+        
         reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
     }
 }
@@ -311,9 +326,6 @@ void WatzletServiceImpl::TriggerReport() {
 }
 
 void WatzletServiceImpl::ReportToWatzmann() {
-    auto channel = grpc::CreateChannel(watzmann_addr_, grpc::InsecureChannelCredentials());
-    auto stub = Watzmann::NewStub(channel);
-
     while (!stop_reporting_.load()) {
         {
             std::unique_lock<std::mutex> lock(report_mutex_);
@@ -358,16 +370,20 @@ void WatzletServiceImpl::ReportToWatzmann() {
         
         char hostname[256];
         gethostname(hostname, sizeof(hostname));
-        std::string address = std::string(hostname) + ":" + std::to_string(rpc_port_);
+        std::string address = public_addr_;
+        if (address.empty()) {
+            address = std::string(hostname) + ":" + std::to_string(rpc_port_);
+        }
         request.set_address(address);
         request.set_web_port(web_port_);
         request.set_prom_port(prom_port_);
 
         watzdb::RegisterResponse response;
-        auto s = stub->Register(&context, request, &response);
+        auto s = watzmann_stub_->Register(&context, request, &response);
         if (!s.ok()) {
-             // If NOT_LEADER, we might want to discover the new leader.
-             // But for now, just logging or retrying next time is okay.
+             LOG(ERROR) << "Failed to register with Watzmann at " << SystemInfo::Get().GetCommandLine() << ": " << s.error_message() << " (Target was likely " << (watzmann_stub_ ? "initialized" : "null") << ")";
+        } else {
+             VLOG(1) << "Registered with Watzmann: " << address << " status: " << response.status().code();
         }
     }
 }

@@ -18,10 +18,19 @@ WatzupProxyImpl::WatzupProxyImpl(const std::string& local_cluster_id, const Glob
     : local_cluster_id_(local_cluster_id), config_(config) {
     for (const auto& cluster : config_.clusters()) {
         auto stubs = std::make_unique<ClusterStubs>();
-        for (const auto& endpoint : cluster.watzmann_endpoints()) {
-            auto channel = grpc::CreateChannel(endpoint, grpc::InsecureChannelCredentials());
-            stubs->watzmann_stubs.push_back(Watzmann::NewStub(channel));
+        
+        std::string target;
+        for (int i = 0; i < cluster.watzmann_endpoints_size(); ++i) {
+            if (i > 0) target += ",";
+            target += cluster.watzmann_endpoints(i);
         }
+        LOG(INFO) << "Watzup connecting to Watzmann for cluster " << cluster.cluster_id() << " via target: " << target;
+        
+        grpc::ChannelArguments args;
+        args.SetLoadBalancingPolicyName("round_robin");
+        auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
+        stubs->watzmann_stub = Watzmann::NewStub(channel);
+        
         clusters_[cluster.cluster_id()] = std::move(stubs);
     }
     reporting_thread_ = std::thread(&WatzupProxyImpl::ReportToWatzmann, this);
@@ -55,31 +64,25 @@ LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, const std::str
         return resp;
     }
 
-    auto& stubs = clusters_[cluster_id]->watzmann_stubs;
-    if (stubs.empty()) {
+    auto& stub = clusters_[cluster_id]->watzmann_stub;
+    if (!stub) {
         resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
-        resp.mutable_status()->set_message("No Watzmann stubs for cluster: " + cluster_id);
+        resp.mutable_status()->set_message("No Watzmann stub for cluster: " + cluster_id);
         return resp;
     }
 
     LookupRequest req;
     req.set_key(key);
 
-    // Try Watzmann instances
-    for (size_t i = 0; i < stubs.size(); ++i) {
-        grpc::ClientContext context;
-        context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
-        auto s = stubs[i]->Lookup(&context, req, &resp);
-        if (s.ok() && resp.status().code() != Status::NOT_LEADER) {
-            return resp;
-        }
+    grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+    auto s = stub->Lookup(&context, req, &resp);
+    if (s.ok()) {
+        return resp;
     }
     
-    if (resp.status().code() == Status::OK && resp.shard_id() == -1) {
-        // This might happen if all Watzmann failed but returned OK with default values? 
-        // Actually gRPC status.ok() is checked above.
-        // Let's just check if we got a valid response.
-    }
+    resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+    resp.mutable_status()->set_message("Watzmann Lookup failed: " + s.error_message());
     return resp;
 }
 
@@ -457,26 +460,30 @@ void WatzupProxyImpl::ReportToWatzmann() {
 
         char hostname[256];
         gethostname(hostname, sizeof(hostname));
-        std::string watzup_id = std::string(hostname) + ":" + std::to_string(rpc_port_);
+        std::string address = public_addr_;
+        if (address.empty()) {
+            address = absl::StrFormat("%s:%d", hostname, rpc_port_);
+        }
+        std::string watzup_id = address;
 
         RegisterWatzupRequest req;
         req.set_watzup_id(watzup_id);
-        req.set_address(absl::StrFormat("%s:%d", hostname, rpc_port_));
+        req.set_address(address);
         req.set_web_port(web_port_);
         req.set_prom_port(prom_port_);
         req.set_cluster_id(local_cluster_id_);
 
         auto it = clusters_.find(local_cluster_id_);
         if (it != clusters_.end()) {
-            auto& stubs = it->second->watzmann_stubs;
-            for (size_t i = 0; i < stubs.size(); ++i) {
-                grpc::ClientContext context;
-                context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
-                RegisterWatzupResponse resp;
-                auto s = stubs[i]->RegisterWatzup(&context, req, &resp);
-                if (s.ok() && resp.status().code() == Status::OK) {
-                    break;
-                }
+            auto& stub = it->second->watzmann_stub;
+            grpc::ClientContext context;
+            context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            RegisterWatzupResponse resp;
+            auto s = stub->RegisterWatzup(&context, req, &resp);
+            if (s.ok() && resp.status().code() == Status::OK) {
+                VLOG(1) << "Registered Watzup with Watzmann: " << address;
+            } else {
+                LOG(ERROR) << "Failed to register Watzup with Watzmann: " << (s.ok() ? resp.status().message() : s.error_message()) << " (Target was cluster " << local_cluster_id_ << ")";
             }
         }
     }

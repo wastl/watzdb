@@ -58,7 +58,7 @@ protected:
             rocksdb::DB::Open(options, db_path, &db_raw);
             db_paths.push_back(db_path);
 
-            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, num_watzlets, nullptr, "");
+            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, num_watzlets, nullptr, cluster.watzmann_endpoints);
             // For simplicity, cluster 1 shard i is leader, others are followers
             service->SetLeaderForTests(cluster_idx == 0);
             

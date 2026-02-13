@@ -3,6 +3,7 @@
 
 #include <libnuraft/nuraft.hxx>
 #include <libnuraft/asio_service.hxx>
+#include "absl/log/log.h"
 #include "raft.pb.h"
 #include "watzmann_service.h"
 #include <prometheus/registry.h>
@@ -29,6 +30,7 @@ public:
     void set_service(WatzmannServiceImpl* service) { service_ = service; }
 
     nuraft::ptr<nuraft::buffer> commit(const nuraft::ulong log_idx, nuraft::buffer& data) override {
+        VLOG(1) << "WatzmannStateMachine committing log_idx=" << log_idx;
         RaftLogEntry entry;
         if (!entry.ParseFromArray(data.data(), data.size())) {
             std::cerr << "Failed to parse raft log entry" << std::endl;
@@ -107,6 +109,7 @@ public:
     nuraft::ulong append(nuraft::ptr<nuraft::log_entry>& entry) override {
         std::lock_guard<std::mutex> l(logs_lock_);
         nuraft::ulong idx = logs_.rbegin()->first + 1;
+        VLOG(2) << "WatzmannLogStore appending index=" << idx << " term=" << entry->get_term();
         logs_[idx] = entry;
         return idx;
     }

@@ -5,6 +5,7 @@
 #include <string>
 #include <grpcpp/grpcpp.h>
 #include "watzlet.grpc.pb.h"
+#include "watzmann.grpc.pb.h"
 #include "raft.pb.h"
 #include "rocksdb/db.h"
 #include <prometheus/registry.h>
@@ -17,7 +18,7 @@ namespace watzdb {
 
 class WatzletServiceImpl final : public Watzlet::Service {
 public:
-    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, const std::string& watzmann_addr);
+    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, const std::vector<std::string>& watzmann_endpoints);
     ~WatzletServiceImpl();
 
     // Test-only helper to bypass RAFT leader requirement in unit/integration tests
@@ -40,6 +41,7 @@ public:
     void SetWebPort(int32_t port) { web_port_ = port; }
     void SetPromPort(int32_t port) { prom_port_ = port; }
     void SetRpcPort(int32_t port) { rpc_port_ = port; }
+    void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
 
 private:
     grpc::Status PutInternal(grpc::ServerContext* context, const PutRequest* request, PutResponse* response);
@@ -51,6 +53,7 @@ private:
     int32_t rpc_port_ = 0;
     int32_t web_port_ = 0;
     int32_t prom_port_ = 0;
+    std::string public_addr_;
     int32_t prefix_len_;
     int32_t num_shards_;
     nuraft::ptr<nuraft::raft_server> raft_instance_;
@@ -59,7 +62,7 @@ private:
     prometheus::Family<prometheus::Summary>* rpc_latency_;
     prometheus::Family<prometheus::Counter>* rpc_error_counter_;
     
-    std::string watzmann_addr_;
+    std::unique_ptr<Watzmann::Stub> watzmann_stub_;
     std::atomic<bool> stop_reporting_{false};
     std::atomic<bool> report_immediately_{false};
     std::condition_variable report_cv_;

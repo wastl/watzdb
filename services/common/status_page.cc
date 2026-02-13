@@ -98,6 +98,15 @@ std::string StatusPage::GetStatusHtml(const std::string& title, const google::pr
            << "<td>" << conn.state << "</td></tr>";
     }
     ss << "</tbody></table></div></div></div>";
+
+    // Threads
+    ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">Threads</p></header>"
+       << "<div class=\"card-content\"><div class=\"content\">"
+       << "<table class=\"table is-fullwidth\"><thead><tr><th>TID</th><th>Name</th></tr></thead><tbody>";
+    for (const auto& thread : sys.GetThreadInfo()) {
+        ss << "<tr><td>" << thread.tid << "</td><td>" << thread.name << "</td></tr>";
+    }
+    ss << "</tbody></table></div></div></div>";
     
     ss << GetFooter();
     return ss.str();

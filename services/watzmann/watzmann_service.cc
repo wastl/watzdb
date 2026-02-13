@@ -1,6 +1,7 @@
 #include "watzmann_service.h"
 #include "raft.pb.h"
 #include "services/common/metrics.h"
+#include "absl/log/log.h"
 #include <chrono>
 #include <thread>
 
@@ -19,6 +20,7 @@ grpc::Status WatzmannServiceImpl::Register(grpc::ServerContext* context, const R
     
     if (raft_instance_) {
         if (!raft_instance_->is_leader()) {
+            VLOG(1) << "Watzmann ignoring Register request: not leader";
             response->mutable_status()->set_code(Status::NOT_LEADER);
             return grpc::Status::OK;
         }
@@ -64,6 +66,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
     
     if (raft_instance_) {
         if (!raft_instance_->is_leader()) {
+            VLOG(1) << "Watzmann ignoring RegisterWatzup request: not leader";
             response->mutable_status()->set_code(Status::NOT_LEADER);
             return grpc::Status::OK;
         }

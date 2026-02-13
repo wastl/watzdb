@@ -9,6 +9,7 @@ namespace watzdb {
 
 WatzupServer::WatzupServer(const WatzupConfig& config, const GlobalConfig& global_config)
     : config_(config), global_config_(global_config) {
+    LOG(INFO) << "Starting WatzupServer for cluster " << config_.cluster_id();
     SystemInfo::Get().AddListeningPort("RPC", config_.rpc_port());
     SystemInfo::Get().AddListeningPort("Web", config_.web_port());
     if (config_.prom_port() > 0) {
@@ -29,6 +30,9 @@ WatzupServer::WatzupServer(const WatzupConfig& config, const GlobalConfig& globa
     service_->SetPromPort(config_.prom_port());
     if (config_.heartbeat_interval_sec() > 0) {
         service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
+    }
+    if (!config_.public_addr().empty()) {
+        service_->SetPublicAddr(config_.public_addr());
     }
     service_->TriggerReport();
 }
@@ -57,6 +61,7 @@ void WatzupServer::Run() {
     grpc_server_ = builder.BuildAndStart();
     LOG(INFO) << "Watzup Proxy (gRPC) listening on " << server_address;
 
+    LOG(INFO) << "Starting Watzup HTTP server on port " << config_.web_port();
     StartHttpServer();
 
     grpc_server_->Wait();

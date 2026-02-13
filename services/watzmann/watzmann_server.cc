@@ -10,6 +10,7 @@
 namespace watzdb {
 
 WatzmannServer::WatzmannServer(const WatzmannConfig& config) : config_(config) {
+    LOG(INFO) << "Starting WatzmannServer with server_id=" << config_.server_id() << " raft_endpoint=" << config_.raft_endpoint();
     SystemInfo::Get().AddListeningPort("RPC", config_.rpc_port());
     SystemInfo::Get().AddListeningPort("Web", config_.web_port());
     SystemInfo::Get().AddListeningPort("Prometheus", config_.prom_port());
@@ -25,19 +26,28 @@ WatzmannServer::WatzmannServer(const WatzmannConfig& config) : config_(config) {
 
     Metrics::Get().Initialize(registry_);
 
+    LOG(INFO) << "Initializing RAFT for WatzmannServer";
     // RAFT initialization
     sm_ = nuraft::cs_new<WatzmannStateMachine>(nullptr, registry_.get());
     smgr_ = nuraft::cs_new<WatzmannStateManager>(config_.server_id(), config_.raft_endpoint());
 
     nuraft::raft_params params;
-    params.heart_beat_interval_ = 200;
-    params.election_timeout_lower_bound_ = 400;
-    params.election_timeout_upper_bound_ = 800;
+    params.heart_beat_interval_ = 500;
+    params.election_timeout_lower_bound_ = 1000;
+    params.election_timeout_upper_bound_ = 2000;
 
     nuraft::ptr<nuraft::logger> null_logger;
     nuraft::asio_service::options asio_opts;
+    asio_opts.thread_pool_size_ = 4;
+    asio_opts.worker_start_ = [](uint32_t) {
+        // Explicitly do nothing to prevent nuraft from setting high priority
+        // which can cause "Fatal glibc error: tpp.c:83"
+    };
+    asio_opts.worker_stop_ = [](uint32_t) {
+    };
     nuraft::ptr<nuraft::asio_service> asio_svc = nuraft::cs_new<nuraft::asio_service>(asio_opts, null_logger);
-
+    
+    LOG(INFO) << "Creating RAFT context";
     nuraft::ptr<nuraft::context> ctx = nuraft::cs_new<nuraft::context>(
         (nuraft::ptr<nuraft::state_mgr>&)smgr_,
         (nuraft::ptr<nuraft::state_machine>&)sm_,
@@ -47,7 +57,9 @@ WatzmannServer::WatzmannServer(const WatzmannConfig& config) : config_(config) {
         (nuraft::ptr<nuraft::delayed_task_scheduler>&)asio_svc,
         params);
 
+    LOG(INFO) << "Creating RAFT server instance";
     raft_instance_ = nuraft::cs_new<nuraft::raft_server>(ctx.get());
+    LOG(INFO) << "RAFT server created for WatzmannServer";
 
     int num_shards = 5; // Default or from global config (passed via prefix_len hack for now or just hardcoded)
     service_ = std::make_unique<WatzmannServiceImpl>(config_.prefix_len(), num_shards, raft_instance_);
@@ -89,6 +101,7 @@ void WatzmannServer::Run() {
     grpc_server_ = builder.BuildAndStart();
     LOG(INFO) << "Watzmann (gRPC) listening on " << server_address;
 
+    LOG(INFO) << "Starting Watzmann HTTP server on port " << config_.web_port();
     StartHttpServer();
 
     grpc_server_->Wait();

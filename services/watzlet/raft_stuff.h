@@ -2,6 +2,7 @@
 #define WATZDB_RAFT_STUFF_H
 
 #include <libnuraft/nuraft.hxx>
+#include "absl/log/log.h"
 #include "rocksdb/db.h"
 #include "raft.pb.h"
 #include <prometheus/registry.h>
@@ -28,6 +29,7 @@ public:
     }
 
     nuraft::ptr<nuraft::buffer> commit(const nuraft::ulong log_idx, nuraft::buffer& data) override {
+        VLOG(1) << "WatzdbStateMachine committing log_idx=" << log_idx;
         RaftLogEntry entry;
         if (!entry.ParseFromArray(data.data(), data.size())) {
             std::cerr << "Failed to parse raft log entry" << std::endl;
@@ -132,6 +134,7 @@ public:
     nuraft::ulong append(nuraft::ptr<nuraft::log_entry>& entry) override {
         std::lock_guard<std::mutex> l(logs_lock_);
         nuraft::ulong idx = logs_.rbegin()->first + 1;
+        VLOG(2) << "WatzdbLogStore appending index=" << idx << " term=" << entry->get_term();
         logs_[idx] = entry;
         return idx;
     }
