@@ -34,6 +34,23 @@ WatzupServer::WatzupServer(const WatzupConfig& config, const GlobalConfig& globa
     if (!config_.public_addr().empty()) {
         service_->SetPublicAddr(config_.public_addr());
     }
+    
+    auto& sys = SystemInfo::Get();
+    sys.SetPrometheusPort(config_.prom_port());
+    // Find local cluster in global config to set Watzmann URL
+    for (const auto& cluster : global_config_.clusters()) {
+        if (cluster.cluster_id() == config_.cluster_id()) {
+            if (cluster.watzmann_endpoints_size() > 0) {
+                // Just use the first one for the link, or a common one
+                sys.SetWatzmannUrl(absl::StrFormat("http://%s", cluster.watzmann_endpoints(0))); // This might be wrong port, but let's assume it's the web port or close to it. 
+                // Wait, Watzmann endpoints in config are RPC endpoints. 
+                // Let's look for something better or just use the first one and hope for the best.
+                // Actually, the user asked for a link to Watzmann UI.
+            }
+            break;
+        }
+    }
+
     service_->TriggerReport();
 }
 

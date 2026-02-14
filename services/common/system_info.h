@@ -59,6 +59,29 @@ public:
 
     void AddListeningPort(const std::string& label, int port);
 
+    void SetLogFile(const std::string& path) { log_file_ = path; }
+    std::string GetLogFile() const { return log_file_; }
+
+    void SetDbPath(const std::string& path) { db_path_ = path; }
+    std::string GetDbPath() const { return db_path_; }
+
+    void SetRaftLogPath(const std::string& path) { raft_log_path_ = path; }
+    std::string GetRaftLogPath() const { return raft_log_path_; }
+
+    void SetPrometheusPort(int port) { prom_port_ = port; }
+    int GetPrometheusPort() const { return prom_port_; }
+
+    void SetWatzmannUrl(const std::string& url) { watzmann_url_ = url; }
+    std::string GetWatzmannUrl() const { return watzmann_url_; }
+
+    void SetRaftLeader(const std::string& addr) { raft_leader_ = addr; }
+    std::string GetRaftLeader() const { return raft_leader_; }
+
+    void AddRaftParticipant(const std::string& raft_addr, const std::string& web_url = "") {
+        raft_participants_[raft_addr] = web_url;
+    }
+    std::map<std::string, std::string> GetRaftParticipants() const { return raft_participants_; }
+
 private:
     SystemInfo();
     
@@ -66,6 +89,14 @@ private:
     std::vector<std::string> args_;
     mutable std::mutex mutex_;
     std::map<int, std::string> listening_ports_;
+
+    std::string log_file_;
+    std::string db_path_;
+    std::string raft_log_path_;
+    int prom_port_ = 0;
+    std::string watzmann_url_;
+    std::string raft_leader_;
+    std::map<std::string, std::string> raft_participants_;
 };
 
 } // namespace watzdb

@@ -46,6 +46,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<FileLogSink> sink;
     if (!absl::GetFlag(FLAGS_log_dir).empty()) {
         std::string log_file = absl::StrFormat("%s/watzlet.log", absl::GetFlag(FLAGS_log_dir));
+        watzdb::SystemInfo::Get().SetLogFile(log_file);
         sink = std::make_unique<FileLogSink>(log_file);
         absl::AddLogSink(sink.get());
         absl::SetStderrThreshold(absl::LogSeverityAtLeast::kInfo);

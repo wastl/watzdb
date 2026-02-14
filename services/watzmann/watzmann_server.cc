@@ -14,6 +14,7 @@ WatzmannServer::WatzmannServer(const WatzmannConfig& config) : config_(config) {
     SystemInfo::Get().AddListeningPort("RPC", config_.rpc_port());
     SystemInfo::Get().AddListeningPort("Web", config_.web_port());
     SystemInfo::Get().AddListeningPort("Prometheus", config_.prom_port());
+    SystemInfo::Get().SetPrometheusPort(config_.prom_port());
     size_t colon = config_.raft_endpoint().find(':');
     if (colon != std::string::npos) {
         SystemInfo::Get().AddListeningPort("RAFT", std::stoi(config_.raft_endpoint().substr(colon + 1)));
@@ -60,6 +61,12 @@ WatzmannServer::WatzmannServer(const WatzmannConfig& config) : config_(config) {
     LOG(INFO) << "Creating RAFT server instance";
     raft_instance_ = nuraft::cs_new<nuraft::raft_server>(ctx.get());
     LOG(INFO) << "RAFT server created for WatzmannServer";
+
+    // Add RAFT participants to SystemInfo
+    auto raft_config = smgr_->load_config();
+    for (const auto& srv : raft_config->get_servers()) {
+        SystemInfo::Get().AddRaftParticipant(srv->get_endpoint());
+    }
 
     int num_shards = 5; // Default or from global config (passed via prefix_len hack for now or just hardcoded)
     service_ = std::make_unique<WatzmannServiceImpl>(config_.prefix_len(), num_shards, raft_instance_);

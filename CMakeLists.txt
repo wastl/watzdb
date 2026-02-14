@@ -180,6 +180,7 @@ macro(add_watz_test name src)
 endmacro()
 
 add_watz_test(exec_cluster_test tests/integration/exec_cluster_test.cc)
+add_watz_test(robust_turnup_test tests/integration/robust_turnup_test.cc)
 add_watz_test(watzlet_test tests/unit/watzlet_test.cc)
 add_watz_test(single_cluster_test tests/integration/single_cluster_test.cc)
 add_watz_test(multi_cluster_test tests/integration/multi_cluster_test.cc)

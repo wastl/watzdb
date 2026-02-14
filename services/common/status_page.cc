@@ -62,8 +62,11 @@ std::string StatusPage::GetStatusHtml(const std::string& title, const google::pr
        << "<ul>"
        << "<li><strong>Binary:</strong> " << sys.GetBinaryPath() << "</li>"
        << "<li><strong>Command Line:</strong> <code>" << sys.GetCommandLine() << "</code></li>"
-       << "<li><strong>Uptime:</strong> " << proc.uptime << "</li>"
-       << "</ul>"
+       << "<li><strong>Uptime:</strong> " << proc.uptime << "</li>";
+    if (!sys.GetWatzmannUrl().empty()) {
+        ss << "<li><strong>Watzmann UI:</strong> <a href=\"" << sys.GetWatzmannUrl() << "\">" << sys.GetWatzmannUrl() << "</a></li>";
+    }
+    ss << "</ul>"
        << "<h5>Config Proto</h5>"
        << "<pre>";
     std::string config_str;
@@ -80,11 +83,57 @@ std::string StatusPage::GetStatusHtml(const std::string& title, const google::pr
        << "<li><strong>Memory RSS:</strong> " << proc.mem_rss / 1024 / 1024 << " MB</li>"
        << "<li><strong>Memory VSS:</strong> " << proc.mem_vss / 1024 / 1024 << " MB</li>"
        << "</ul></div></div></div>";
+
+    // Storage Info
+    ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">Storage</p></header>"
+       << "<div class=\"card-content\"><div class=\"content\">"
+       << "<ul>";
+    if (!sys.GetLogFile().empty()) {
+        ss << "<li><strong>Log File:</strong> <code>" << sys.GetLogFile() << "</code></li>";
+    }
+    if (!sys.GetDbPath().empty()) {
+        ss << "<li><strong>Database (RocksDB):</strong> <code>" << sys.GetDbPath() << "</code></li>";
+    }
+    if (!sys.GetRaftLogPath().empty()) {
+        ss << "<li><strong>RAFT Log:</strong> <code>" << sys.GetRaftLogPath() << "</code></li>";
+    }
+    ss << "</ul></div></div></div>";
+
+    // Monitoring Info
+    ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">Monitoring</p></header>"
+       << "<div class=\"card-content\"><div class=\"content\">"
+       << "<ul>";
+    if (sys.GetPrometheusPort() > 0) {
+        ss << "<li><strong>Prometheus Metrics:</strong> <a href=\"http://localhost:" << sys.GetPrometheusPort() << "/metrics\">localhost:" << sys.GetPrometheusPort() << "/metrics</a></li>";
+    }
+    ss << "</ul></div></div></div>";
        
     // Network Info
-    ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">Network Information</p></header>"
-       << "<div class=\"card-content\"><div class=\"content\">"
-       << "<h5>Listening Ports</h5>"
+    ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">Networking</p></header>"
+       << "<div class=\"card-content\"><div class=\"content\">";
+
+    auto raft_participants = sys.GetRaftParticipants();
+    if (!raft_participants.empty()) {
+        std::string leader = sys.GetRaftLeader();
+        ss << "<h5>RAFT Cluster Participants</h5><ul>";
+        for (const auto& pair : raft_participants) {
+            const std::string& p = pair.first;
+            const std::string& url = pair.second;
+            ss << "<li>";
+            if (!url.empty()) {
+                ss << "<a href=\"" << url << "\">" << p << "</a>";
+            } else {
+                ss << p;
+            }
+            if (p == leader) {
+                ss << " <span class=\"tag is-success\">LEADER</span>";
+            }
+            ss << "</li>";
+        }
+        ss << "</ul>";
+    }
+
+    ss << "<h5>Listening Ports</h5>"
        << "<table class=\"table is-fullwidth\"><thead><tr><th>Label</th><th>Address</th><th>Port</th></tr></thead><tbody>";
     for (const auto& iface : sys.GetListeningPorts()) {
         ss << "<tr><td>" << iface.label << "</td><td>" << iface.address << "</td><td>" << iface.port << "</td></tr>";

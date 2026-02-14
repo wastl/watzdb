@@ -20,6 +20,7 @@ WatzupProxyImpl::WatzupProxyImpl(const std::string& local_cluster_id, const Glob
         auto stubs = std::make_unique<ClusterStubs>();
         
         std::string target;
+        if (cluster.watzmann_endpoints_size() > 1) target = "dns:///";
         for (int i = 0; i < cluster.watzmann_endpoints_size(); ++i) {
             if (i > 0) target += ",";
             target += cluster.watzmann_endpoints(i);
@@ -447,17 +448,10 @@ void WatzupProxyImpl::TriggerReport() {
 }
 
 void WatzupProxyImpl::ReportToWatzmann() {
+    int retry_delay_ms = 100;
+    const int max_retry_delay_ms = 5000;
+
     while (!stop_reporting_.load()) {
-        {
-            std::unique_lock<std::mutex> lock(report_mutex_);
-            report_cv_.wait_for(lock, std::chrono::seconds(heartbeat_interval_sec_), [this] {
-                return stop_reporting_.load() || report_immediately_.load();
-            });
-            report_immediately_.store(false);
-        }
-
-        if (stop_reporting_.load()) break;
-
         char hostname[256];
         gethostname(hostname, sizeof(hostname));
         std::string address = public_addr_;
@@ -473,6 +467,7 @@ void WatzupProxyImpl::ReportToWatzmann() {
         req.set_prom_port(prom_port_);
         req.set_cluster_id(local_cluster_id_);
 
+        bool success = false;
         auto it = clusters_.find(local_cluster_id_);
         if (it != clusters_.end()) {
             auto& stub = it->second->watzmann_stub;
@@ -480,11 +475,33 @@ void WatzupProxyImpl::ReportToWatzmann() {
             context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
             RegisterWatzupResponse resp;
             auto s = stub->RegisterWatzup(&context, req, &resp);
-            if (s.ok() && resp.status().code() == Status::OK) {
+            success = s.ok() && resp.status().code() == Status::OK;
+            if (success) {
                 VLOG(1) << "Registered Watzup with Watzmann: " << address;
+                retry_delay_ms = 100;
             } else {
-                LOG(ERROR) << "Failed to register Watzup with Watzmann: " << (s.ok() ? resp.status().message() : s.error_message()) << " (Target was cluster " << local_cluster_id_ << ")";
+                std::string error_msg = s.ok() ? resp.status().message() : s.error_message();
+                if (s.ok() && resp.status().code() == Status::NOT_LEADER) {
+                    VLOG(1) << "Watzmann instance was not leader for Watzup registration, will retry.";
+                } else {
+                    LOG(ERROR) << "Failed to register Watzup with Watzmann: " << error_msg << " (Target was cluster " << local_cluster_id_ << ")";
+                }
             }
+        }
+
+        {
+            std::unique_lock<std::mutex> lock(report_mutex_);
+            auto wait_duration = success ? std::chrono::seconds(heartbeat_interval_sec_) : std::chrono::milliseconds(retry_delay_ms);
+            report_cv_.wait_for(lock, wait_duration, [this] {
+                return stop_reporting_.load() || report_immediately_.load();
+            });
+            report_immediately_.store(false);
+        }
+
+        if (stop_reporting_.load()) break;
+
+        if (!success) {
+            retry_delay_ms = std::min(max_retry_delay_ms, retry_delay_ms * 2);
         }
     }
 }

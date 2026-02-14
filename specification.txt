@@ -196,3 +196,29 @@ Status pages:
 - Please only list the network connections of the current process in the status page.
 - Please add a list of all threads owned by the current process to the status page.
 - Please add a metric showing the current number of threads to the prometheus metrics.
+
+---
+I'm still getting the following error when trying to run the launch_cluster.sh script:
+E0214 01:01:53.388998  367072 watzup_service.cc:499] Failed to register Watzup with Watzmann: errors resolving localhost:50161,localhost:50162,localhost:50163: [field:hostname lookup error:address lookup failed for localhost:50161,localhost:50162,localhost:50163: Misformatted domain name] (Target was cluster 1)
+E0214 01:01:53.390169  367116 watzup_service.cc:499] Failed to register Watzup with Watzmann: errors resolving localhost:50161,localhost:50162,localhost:50163: [field:hostname lookup error:address lookup failed for localhost:50161,localhost:50162,localhost:50163: Misformatted domain name] (Target was cluster 1)
+Something must be wrong with parsing the DNS names. Maybe the parser doesn't understand the comma-separated list of multiple targets?
+
+Please also update Status pages:
+
+- add link to watzmann UI
+
+New section "Storage"
+- add location of log files
+- add location of database (watzlet tasks)
+- add location of raft log (watzlet and watzmann tasks)
+
+- New Section "Networking"
+- add link to other participants in raft cluster (watzlet and watzmann tasks)
+- move other networking information to this section (open ports, open connections of this task)
+
+New section "Monitoring":
+- add link to prometheus metrics
+
+---
+In the status page for raft participants, please also show the current leader and turn the entry into a link to the
+status page of the respective task.

@@ -13,6 +13,7 @@ WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t 
     
     if (!watzmann_endpoints.empty()) {
         std::string target;
+        if (watzmann_endpoints.size() > 1) target = "dns:///";
         for (size_t i = 0; i < watzmann_endpoints.size(); ++i) {
             if (i > 0) target += ",";
             target += watzmann_endpoints[i];
@@ -326,17 +327,10 @@ void WatzletServiceImpl::TriggerReport() {
 }
 
 void WatzletServiceImpl::ReportToWatzmann() {
+    int retry_delay_ms = 100;
+    const int max_retry_delay_ms = 5000;
+
     while (!stop_reporting_.load()) {
-        {
-            std::unique_lock<std::mutex> lock(report_mutex_);
-            report_cv_.wait_for(lock, std::chrono::seconds(heartbeat_interval_sec_), [this] { 
-                return stop_reporting_.load() || report_immediately_.load(); 
-            });
-            report_immediately_.store(false);
-        }
-
-        if (stop_reporting_.load()) break;
-
         bool current_leader = IsLeader();
         
         // If we are not leader and we were not leader before, we can skip reporting to reduce load
@@ -380,10 +374,31 @@ void WatzletServiceImpl::ReportToWatzmann() {
 
         watzdb::RegisterResponse response;
         auto s = watzmann_stub_->Register(&context, request, &response);
-        if (!s.ok()) {
-             LOG(ERROR) << "Failed to register with Watzmann at " << SystemInfo::Get().GetCommandLine() << ": " << s.error_message() << " (Target was likely " << (watzmann_stub_ ? "initialized" : "null") << ")";
+        
+        bool success = s.ok() && response.status().code() == Status::OK;
+        if (success) {
+            VLOG(1) << "Registered with Watzmann: " << address << " status: " << response.status().code();
+            retry_delay_ms = 100; // Reset delay on success
         } else {
-             VLOG(1) << "Registered with Watzmann: " << address << " status: " << response.status().code();
+            std::string error_msg = s.ok() ? response.status().message() : s.error_message();
+            if (s.ok() && response.status().code() == Status::NOT_LEADER) {
+                VLOG(1) << "Watzmann instance was not leader, will retry.";
+            } else {
+                LOG(ERROR) << "Failed to register with Watzmann: " << error_msg;
+            }
+        }
+
+        {
+            std::unique_lock<std::mutex> lock(report_mutex_);
+            auto wait_duration = success ? std::chrono::seconds(heartbeat_interval_sec_) : std::chrono::milliseconds(retry_delay_ms);
+            report_cv_.wait_for(lock, wait_duration, [this] { 
+                return stop_reporting_.load() || report_immediately_.load(); 
+            });
+            report_immediately_.store(false);
+        }
+
+        if (!success) {
+            retry_delay_ms = std::min(max_retry_delay_ms, retry_delay_ms * 2);
         }
     }
 }

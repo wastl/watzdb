@@ -9,13 +9,16 @@ namespace watzdb {
 
 WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
     LOG(INFO) << "Starting WatzletServer with shard_id=" << config_.shard_id() << " server_id=" << config_.server_id() << " raft_endpoint=" << config_.raft_endpoint();
-    SystemInfo::Get().AddListeningPort("RPC", config_.rpc_port());
-    SystemInfo::Get().AddListeningPort("Web", config_.web_port());
-    SystemInfo::Get().AddListeningPort("Prometheus", config_.prom_port());
+    auto& sys = SystemInfo::Get();
+    sys.AddListeningPort("RPC", config_.rpc_port());
+    sys.AddListeningPort("Web", config_.web_port());
+    sys.AddListeningPort("Prometheus", config_.prom_port());
+    sys.SetPrometheusPort(config_.prom_port());
+    sys.SetDbPath(config_.db_path());
     // Parse port from RAFT endpoint
     size_t colon = config_.raft_endpoint().find(':');
     if (colon != std::string::npos) {
-        SystemInfo::Get().AddListeningPort("RAFT", std::stoi(config_.raft_endpoint().substr(colon + 1)));
+        sys.AddListeningPort("RAFT", std::stoi(config_.raft_endpoint().substr(colon + 1)));
     }
 
     // Prometheus setup
@@ -38,6 +41,7 @@ WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
 
     LOG(INFO) << "Initializing RAFT for WatzletServer";
     // RAFT initialization
+    sys.SetRaftLogPath(absl::StrFormat("raft_log_%d", config_.server_id()));
     sm_ = nuraft::cs_new<WatzdbStateMachine>(db_.get(), registry_.get());
     smgr_ = nuraft::cs_new<WatzdbStateManager>(config_.server_id(), config_.raft_endpoint());
 
@@ -70,6 +74,12 @@ WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
     LOG(INFO) << "Creating RAFT server instance";
     raft_instance_ = nuraft::cs_new<nuraft::raft_server>(ctx.get());
     LOG(INFO) << "RAFT server created for WatzletServer";
+
+    // Add RAFT participants to SystemInfo
+    auto raft_config = smgr_->load_config();
+    for (const auto& srv : raft_config->get_servers()) {
+        sys.AddRaftParticipant(srv->get_endpoint());
+    }
 
     std::vector<std::string> watzmann_endpoints;
     if (config_.watzmann_endpoints_size() > 0) {
