@@ -84,7 +84,7 @@ public:
     std::map<std::string, std::string> GetRaftParticipants() const { return raft_participants_; }
 
     void SetShutdownCallback(std::function<void()> cb) { shutdown_cb_ = cb; }
-    void Shutdown() { if (shutdown_cb_) shutdown_cb_(); }
+    void Shutdown();
 
 private:
     SystemInfo();

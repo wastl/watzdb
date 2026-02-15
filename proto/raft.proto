@@ -19,6 +19,6 @@ message RaftLogEntry {
   DeleteRequest delete = 3;
   DeleteRangeRequest delete_range = 4;
   WriteBatchRequest write_batch = 5;
-  RegisterRequest register_request = 6;
+  RegisterWatzletRequest register_request = 6;
   RegisterWatzupRequest register_watzup_request = 7;
 }

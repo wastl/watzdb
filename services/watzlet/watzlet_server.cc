@@ -113,7 +113,7 @@ WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
                 wm_endpoints.push_back(item);
             }
         }
-        service_ = std::make_unique<WatzletServiceImpl>(std::move(db_), config_.shard_id(), config_.prefix_len(), 5, std::make_shared<RaftServerWrapper>(raft_instance_), wm_endpoints);
+        service_ = std::make_unique<WatzletServiceImpl>(std::move(db_), config_.shard_id(), config_.prefix_len(), 5, std::make_shared<RaftServerWrapper>(raft_instance_), wm_endpoints, config_.cluster_id());
         service_->SetRpcPort(config_.rpc_port());
         service_->SetWebPort(config_.web_port());
         service_->SetPromPort(config_.prom_port());
@@ -139,9 +139,9 @@ WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
                 auto config = smgr_ ? smgr_->load_config() : nullptr;
                 if (config) {
                     for (auto& srv : config->get_servers()) {
+                        SystemInfo::Get().AddRaftParticipant(srv->get_endpoint());
                         if (srv->get_id() == leader_id) {
                             SystemInfo::Get().SetRaftLeader(srv->get_endpoint());
-                            break;
                         }
                     }
                 }

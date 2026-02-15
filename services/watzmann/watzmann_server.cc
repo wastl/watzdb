@@ -98,9 +98,9 @@ WatzmannServer::WatzmannServer(const WatzmannConfig& config) : config_(config) {
                 auto config = smgr_ ? smgr_->load_config() : nullptr;
                 if (config) {
                     for (auto& srv : config->get_servers()) {
+                        SystemInfo::Get().AddRaftParticipant(srv->get_endpoint());
                         if (srv->get_id() == leader_id) {
                             SystemInfo::Get().SetRaftLeader(srv->get_endpoint());
-                            break;
                         }
                     }
                 }
@@ -213,8 +213,8 @@ void WatzmannServer::SetupRoutes() {
                 if (!first) json += ",";
                 first = false;
                 auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
-                json += absl::StrFormat(R"({"shard_id":%d, "address":"%s", "is_leader":%s, "num_keys":%ld, "data_size":%ld, "last_seen_seconds_ago":%d})",
-                    info.id, info.address, info.is_leader ? "true" : "false", info.num_keys, info.data_size, (int32_t)diff);
+                json += absl::StrFormat(R"({"shard_id":%d, "address":"%s", "is_leader":%s, "num_keys":%lld, "data_size":%lld, "last_seen_seconds_ago":%lld})",
+                    info.id, info.address, info.is_leader ? "true" : "false", (long long)info.num_keys, (long long)info.data_size, (long long)diff);
             }
             json += "], \"watzups\":[";
             first = true;
@@ -222,8 +222,8 @@ void WatzmannServer::SetupRoutes() {
                 if (!first) json += ",";
                 first = false;
                 auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
-                json += absl::StrFormat(R"({"id":"%s", "address":"%s", "last_seen_seconds_ago":%d})",
-                    info.id, info.address, (int32_t)diff);
+                json += absl::StrFormat(R"({"id":%d, "address":"%s", "last_seen_seconds_ago":%lld})",
+                    info.id, info.address, (long long)diff);
             }
             json += "]}";
             res.set_content(json, "application/json");
@@ -254,8 +254,8 @@ void WatzmannServer::SetupRoutes() {
                     web_addr = web_addr.substr(0, colon + 1) + std::to_string(info.web_port);
                 }
                 
-                cluster_html += absl::StrFormat("<tr><td>%d</td><td>%s</td><td>%s</td><td>%ld</td><td>%ld</td><td>%d seconds ago</td><td>%s</td><td><a href='http://%s/status'>Status</a></td></tr>",
-                    info.id, info.address, info.is_leader ? "<b>Leader</b>" : "Follower", info.num_keys, info.data_size, diff, status, web_addr);
+                cluster_html += absl::StrFormat("<tr><td>%d</td><td>%s</td><td>%s</td><td>%lld</td><td>%lld</td><td>%lld seconds ago</td><td>%s</td><td><a href='http://%s/status'>Status</a></td></tr>",
+                    info.id, info.address, info.is_leader ? "<b>Leader</b>" : "Follower", (long long)info.num_keys, (long long)info.data_size, (long long)diff, status, web_addr);
             }
             cluster_html += "</tbody></table>";
 
@@ -278,8 +278,8 @@ void WatzmannServer::SetupRoutes() {
                     web_addr = web_addr.substr(0, colon + 1) + std::to_string(info.web_port);
                 }
 
-                cluster_html += absl::StrFormat("<tr><td>%s</td><td>%s</td><td>%d seconds ago</td><td>%s</td><td><a href='http://%s/status'>Status</a></td></tr>",
-                    info.id, info.address, diff, status, web_addr);
+                cluster_html += absl::StrFormat("<tr><td>%d</td><td>%s</td><td>%lld seconds ago</td><td>%s</td><td><a href='http://%s/status'>Status</a></td></tr>",
+                    info.id, info.address, (long long)diff, status, web_addr);
             }
             cluster_html += "</tbody></table>";
             

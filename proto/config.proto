@@ -31,6 +31,7 @@ message WatzletConfig {
   repeated string watzmann_endpoints = 12;
   int32 heartbeat_interval_sec = 10;
   string public_addr = 11;
+  string cluster_id = 13;
 }
 
 message WatzupConfig {

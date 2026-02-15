@@ -26,7 +26,7 @@ protected:
         auto mock_stub = std::make_unique<MockWatzmannStub>();
         mock_watzmann = mock_stub.get();
         
-        service = std::make_unique<WatzletServiceImpl>(std::move(db), 1, 3, 5, mock_raft, std::move(mock_stub));
+        service = std::make_unique<WatzletServiceImpl>(std::move(db), 1, 3, 5, mock_raft, std::move(mock_stub), "1");
         service->SetPublicAddr("127.0.0.1");
         service->SetRpcPort(5001);
     }
@@ -45,10 +45,10 @@ protected:
 
 TEST_F(WatzletMockTest, RegisterCall) {
     ON_CALL(*mock_raft, is_leader()).WillByDefault(Return(true));
-    RegisterResponse resp;
+    RegisterWatzletResponse resp;
     resp.mutable_status()->set_code(Status::OK);
 
-    EXPECT_CALL(*mock_watzmann, Register(_, _, _))
+    EXPECT_CALL(*mock_watzmann, RegisterWatzlet(_, _, _))
         .WillRepeatedly(DoAll(SetArgPointee<2>(resp), Return(grpc::Status::OK)));
 
     service->SetLeaderForTests(true);

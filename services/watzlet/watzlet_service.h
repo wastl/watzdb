@@ -19,8 +19,8 @@ namespace watzdb {
 
 class WatzletServiceImpl final : public Watzlet::Service {
 public:
-    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, const std::vector<std::string>& watzmann_endpoints);
-    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, std::unique_ptr<Watzmann::StubInterface> watzmann_stub);
+    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, const std::vector<std::string>& watzmann_endpoints, const std::string& cluster_id);
+    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, const std::string& cluster_id);
     ~WatzletServiceImpl();
 
     // Test-only helper to bypass RAFT leader requirement in unit/integration tests
@@ -49,9 +49,11 @@ private:
     grpc::Status PutInternal(grpc::ServerContext* context, const PutRequest* request, PutResponse* response);
 
     void ReportToWatzmann();
+    void SetClusterId(const std::string& cluster_id) { cluster_id_ = cluster_id; }
 
     std::unique_ptr<rocksdb::DB> db_;
     int32_t shard_id_;
+    std::string cluster_id_;
     int32_t rpc_port_ = 0;
     int32_t web_port_ = 0;
     int32_t prom_port_ = 0;

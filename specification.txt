@@ -238,3 +238,36 @@ dependencies to other services.
 - Please verify that the basic database operations (Get, Put, Delete, Scan) work on watzlet tasks.
 - Please verify that watzmann service properly handles registry of services by testing the Register RPC and
   Lookup RPC.
+---
+Status pages for watzlet and watzmann tasks should show the current leader of the RAFT cluster and all other
+participants in the RAFT cluster. It currently only shows the current task. Please fix this.
+
+---
+Let's consistently use the status code 9 (FAILED_PRECONDITION) for updates to a watzmann or watzlet task that is not
+LEADER (reads are still allowed). We're currently returning OK for these updates with an internal status payload,
+which is confusing.
+
+Let's use status code 11 (OUT_OF_RANGE) for watzlet tasks if a key is updated or requested that doesn't fall into the
+key range managed by the shard.
+
+
+----
+Let's build a sample client application that allows to access a WatzDB database. It should be a blog implemented in
+Java using the Java client. All information is stored in a single database using key/value pairs. Keys are designed as
+follows:
+
+Prefix for blog posts:
+- first 4 bytes are the year of the post
+- next 2 bytes are the month of the post
+- next 2 bytes are the day of the post
+- next 2 bytes are the unique ID of the post
+
+Suffixes:
+- title
+- content
+- author
+
+Implement some simple Web UIs using Bulma CSS to allow users to create and show blog posts, as well as to list all
+posts.
+
+

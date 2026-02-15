@@ -7,6 +7,7 @@
 #include <mutex>
 #include <grpcpp/grpcpp.h>
 #include "watzmann.grpc.pb.h"
+#include "watzmann.pb.h"
 #include <prometheus/registry.h>
 #include <prometheus/counter.h>
 #include <libnuraft/nuraft.hxx>
@@ -28,7 +29,7 @@ struct WatzletInfo {
 };
 
 struct WatzupInfo {
-    std::string id;
+    int32_t id;
     std::string address;
     int32_t web_port;
     int32_t prom_port;
@@ -39,7 +40,7 @@ class WatzmannServiceImpl final : public Watzmann::Service {
 public:
     WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft);
 
-    grpc::Status Register(grpc::ServerContext* context, const RegisterRequest* request, RegisterResponse* response) override;
+    grpc::Status RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) override;
     grpc::Status RegisterWatzup(grpc::ServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) override;
     grpc::Status Lookup(grpc::ServerContext* context, const LookupRequest* request, LookupResponse* response) override;
 
@@ -47,7 +48,7 @@ public:
     std::map<std::string, WatzupInfo> GetWatzups();
 
     // RAFT callback
-    void ApplyRegister(const RegisterRequest& request);
+    void ApplyRegister(const RegisterWatzletRequest& request);
     void ApplyRegisterWatzup(const RegisterWatzupRequest& request);
 
     bool IsLeader();

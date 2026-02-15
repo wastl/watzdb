@@ -7,7 +7,7 @@
 
 CLUSTER_ID=${1:-1}
 BASE_PORT=${2:-$((50000 + CLUSTER_ID * 100))}
-BUILD_DIR="cmake-build-release"
+BUILD_DIR="cmake-build-debug"
 LOG_BASE="/tmp/watzdb_c${CLUSTER_ID}"
 
 # Generate GlobalConfig textproto

@@ -12,102 +12,160 @@ WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards,
 }
 
 void WatzmannServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req, const google::protobuf::Message* res) {
-    Metrics::Get().RecordRpc("Watzmann", method, status, latency_ms, req, res);
+    Metrics::Get().RecordRpc("Watzmann", method, status, latency_ms, nullptr, nullptr);
 }
 
-grpc::Status WatzmannServiceImpl::Register(grpc::ServerContext* context, const RegisterRequest* request, RegisterResponse* response) {
+grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) {
     auto start = std::chrono::steady_clock::now();
+    LOG(INFO) << "Watzmann: RegisterWatzlet request from " << request->address();
     
-    if (raft_instance_) {
-        if (!raft_instance_->is_leader()) {
-            VLOG(1) << "Watzmann ignoring Register request: not leader";
-            response->mutable_status()->set_code(Status::NOT_LEADER);
-            return grpc::Status::OK;
-        }
-
-        RaftLogEntry entry;
-        entry.set_type(RaftLogEntry::REGISTER);
-        *entry.mutable_register_request() = *request;
-
-        std::string serialized;
-        entry.SerializeToString(&serialized);
-        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
-        buf->put(serialized);
-        auto result = raft_instance_->append_entries({buf});
-
-        if (result->get_accepted()) {
-            while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    try {
+        if (raft_instance_) {
+            if (!raft_instance_->is_leader()) {
+                VLOG(1) << "Watzmann ignoring RegisterWatzlet request: not leader";
+                response->mutable_status()->set_code(Status::NOT_LEADER);
+                return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
             }
-            if (result->get_result_code() == nuraft::cmd_result_code::OK) {
-                response->mutable_status()->set_code(Status::OK);
-            } else {
+
+            RaftLogEntry entry;
+            entry.set_type(RaftLogEntry::REGISTER);
+            entry.mutable_register_request()->CopyFrom(*request);
+
+            std::string serialized;
+            if (!entry.SerializeToString(&serialized)) {
+                LOG(ERROR) << "Watzmann: Failed to serialize RegisterWatzlet request";
                 response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-                response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+                response->mutable_status()->set_message("Serialization failed");
+                return grpc::Status::OK;
+            }
+
+            nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
+            buf->put(serialized);
+            auto result = raft_instance_->append_entries({buf});
+
+            if (!result) {
+                LOG(ERROR) << "Watzmann: RAFT append_entries returned null result";
+                response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                response->mutable_status()->set_message("RAFT internal error");
+                return grpc::Status::OK;
+            }
+
+            if (result->get_accepted()) {
+                while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+                if (result->get_result_code() == nuraft::cmd_result_code::OK) {
+                    response->mutable_status()->set_code(Status::OK);
+                    LOG(INFO) << "Watzmann: RegisterWatzlet successful for " << request->address();
+                } else {
+                    LOG(ERROR) << "Watzmann: RAFT error " << result->get_result_code() << " for RegisterWatzlet";
+                    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                    response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+                }
+            } else {
+                LOG(ERROR) << "Watzmann: RAFT request not accepted for RegisterWatzlet";
+                response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                response->mutable_status()->set_message("RAFT request not accepted");
             }
         } else {
-            response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-            response->mutable_status()->set_message("RAFT request not accepted");
+            ApplyRegister(*request);
+            response->mutable_status()->set_code(Status::OK);
         }
-    } else {
-        ApplyRegister(*request);
-        response->mutable_status()->set_code(Status::OK);
+    } catch (const std::exception& e) {
+        LOG(ERROR) << "Watzmann: Exception in RegisterWatzlet: " << e.what();
+        return grpc::Status(grpc::StatusCode::INTERNAL, e.what());
+    } catch (...) {
+        LOG(ERROR) << "Watzmann: Unknown exception in RegisterWatzlet";
+        return grpc::Status(grpc::StatusCode::INTERNAL, "Unknown exception");
     }
 
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    RecordMetrics("Register", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
+    try {
+        RecordMetrics("RegisterWatzlet", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
+    } catch (...) {
+        LOG(WARNING) << "Watzmann: Failed to record metrics for RegisterWatzlet";
+    }
 
     return grpc::Status::OK;
 }
 
 grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) {
     auto start = std::chrono::steady_clock::now();
+    LOG(INFO) << "Watzmann: RegisterWatzup request from " << request->address();
     
-    if (raft_instance_) {
-        if (!raft_instance_->is_leader()) {
-            VLOG(1) << "Watzmann ignoring RegisterWatzup request: not leader";
-            response->mutable_status()->set_code(Status::NOT_LEADER);
-            return grpc::Status::OK;
-        }
-
-        RaftLogEntry entry;
-        entry.set_type(RaftLogEntry::REGISTER_WATZUP);
-        *entry.mutable_register_watzup_request() = *request;
-
-        std::string serialized;
-        entry.SerializeToString(&serialized);
-        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
-        buf->put(serialized);
-        auto result = raft_instance_->append_entries({buf});
-
-        if (result->get_accepted()) {
-            while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    try {
+        if (raft_instance_) {
+            if (!raft_instance_->is_leader()) {
+                VLOG(1) << "Watzmann ignoring RegisterWatzup request: not leader";
+                response->mutable_status()->set_code(Status::NOT_LEADER);
+                return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
             }
-            if (result->get_result_code() == nuraft::cmd_result_code::OK) {
-                response->mutable_status()->set_code(Status::OK);
-            } else {
+
+            RaftLogEntry entry;
+            entry.set_type(RaftLogEntry::REGISTER_WATZUP);
+            entry.mutable_register_watzup_request()->CopyFrom(*request);
+
+            std::string serialized;
+            if (!entry.SerializeToString(&serialized)) {
+                LOG(ERROR) << "Watzmann: Failed to serialize RegisterWatzup request";
                 response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-                response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+                response->mutable_status()->set_message("Serialization failed");
+                return grpc::Status::OK;
+            }
+
+            nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
+            buf->put(serialized);
+            auto result = raft_instance_->append_entries({buf});
+
+            if (!result) {
+                LOG(ERROR) << "Watzmann: RAFT append_entries returned null result";
+                response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                response->mutable_status()->set_message("RAFT internal error");
+                return grpc::Status::OK;
+            }
+
+            if (result->get_accepted()) {
+                while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                }
+                if (result->get_result_code() == nuraft::cmd_result_code::OK) {
+                    response->mutable_status()->set_code(Status::OK);
+                    LOG(INFO) << "Watzmann: RegisterWatzup successful for " << request->address();
+                } else {
+                    LOG(ERROR) << "Watzmann: RAFT error " << result->get_result_code() << " for RegisterWatzup";
+                    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                    response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+                }
+            } else {
+                LOG(ERROR) << "Watzmann: RAFT request not accepted for RegisterWatzup";
+                response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                response->mutable_status()->set_message("RAFT request not accepted");
             }
         } else {
-            response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-            response->mutable_status()->set_message("RAFT request not accepted");
+            ApplyRegisterWatzup(*request);
+            response->mutable_status()->set_code(Status::OK);
         }
-    } else {
-        ApplyRegisterWatzup(*request);
-        response->mutable_status()->set_code(Status::OK);
+    } catch (const std::exception& e) {
+        LOG(ERROR) << "Watzmann: Exception in RegisterWatzup: " << e.what();
+        return grpc::Status(grpc::StatusCode::INTERNAL, e.what());
+    } catch (...) {
+        LOG(ERROR) << "Watzmann: Unknown exception in RegisterWatzup";
+        return grpc::Status(grpc::StatusCode::INTERNAL, "Unknown exception");
     }
 
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    RecordMetrics("RegisterWatzup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
+    try {
+        RecordMetrics("RegisterWatzup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
+    } catch (...) {
+        LOG(WARNING) << "Watzmann: Failed to record metrics for RegisterWatzup";
+    }
 
     return grpc::Status::OK;
 }
 
-void WatzmannServiceImpl::ApplyRegister(const RegisterRequest& request) {
+void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
     std::lock_guard<std::mutex> lock(mutex_);
     WatzletInfo& info = watzlets_[request.address()];
     info.id = request.watzlet_id();
@@ -127,7 +185,7 @@ void WatzmannServiceImpl::ApplyRegister(const RegisterRequest& request) {
 
 void WatzmannServiceImpl::ApplyRegisterWatzup(const RegisterWatzupRequest& request) {
     std::lock_guard<std::mutex> lock(mutex_);
-    WatzupInfo& info = watzups_[request.watzup_id()];
+    WatzupInfo& info = watzups_[std::to_string(request.watzup_id())];
     info.id = request.watzup_id();
     info.address = request.address();
     info.web_port = request.web_port();

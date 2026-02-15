@@ -466,10 +466,9 @@ void WatzupProxyImpl::ReportToWatzmann() {
         if (address.empty()) {
             address = absl::StrFormat("%s:%d", hostname, rpc_port_);
         }
-        std::string watzup_id = address;
-
+        
         RegisterWatzupRequest req;
-        req.set_watzup_id(watzup_id);
+        req.set_watzup_id(watzup_id_);
         req.set_address(address);
         req.set_web_port(web_port_);
         req.set_prom_port(prom_port_);
@@ -489,10 +488,16 @@ void WatzupProxyImpl::ReportToWatzmann() {
                 retry_delay_ms = 100;
             } else {
                 std::string error_msg = s.ok() ? resp.status().message() : s.error_message();
-                if (s.ok() && resp.status().code() == Status::NOT_LEADER) {
+                if ((s.ok() && resp.status().code() == Status::NOT_LEADER) || 
+                    s.error_code() == grpc::StatusCode::FAILED_PRECONDITION) {
                     VLOG(1) << "Watzmann instance was not leader for Watzup registration, will retry.";
                 } else {
-                    LOG(ERROR) << "Failed to register Watzup with Watzmann: " << error_msg << " (Target was cluster " << local_cluster_id_ << ")";
+                    LOG(ERROR) << "Failed to register Watzup with Watzmann: " << error_msg 
+                               << " | gRPC Status: " << s.error_code() << ": " << s.error_message()
+                               << " | Response Status: " << resp.status().code() << ": " << resp.status().message()
+                               << " | Request: { watzup_id: " << req.watzup_id()
+                               << ", cluster_id: \"" << req.cluster_id() << "\""
+                               << ", address: \"" << req.address() << "\" }";
                 }
             }
         }

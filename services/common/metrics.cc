@@ -60,7 +60,7 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
     if (status == "OK") {
         VLOG(1) << "RPC " << service << "." << method << " succeeded in " << latency_ms << "ms";
     } else {
-        LOG(ERROR) << "RPC " << service << "." << method << " failed with status " << status << " in " << latency_ms << "ms";
+        VLOG(1) << "RPC " << service << "." << method << " failed with status " << status << " in " << latency_ms << "ms";
     }
 
     {
@@ -94,8 +94,28 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
     std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", std::localtime(&now_c));
     info.start_time = buf;
 
-    if (request) google::protobuf::TextFormat::PrintToString(*request, &info.request_text);
-    if (response) google::protobuf::TextFormat::PrintToString(*response, &info.response_text);
+    if (request) {
+        try {
+            if (!google::protobuf::TextFormat::PrintToString(*request, &info.request_text)) {
+                info.request_text = "[Failed to serialize request to text]";
+            }
+        } catch (const std::exception& e) {
+            info.request_text = std::string("[Exception during serialization: ") + e.what() + "]";
+        } catch (...) {
+            info.request_text = "[Unknown exception during serialization]";
+        }
+    }
+    if (response) {
+        try {
+            if (!google::protobuf::TextFormat::PrintToString(*response, &info.response_text)) {
+                info.response_text = "[Failed to serialize response to text]";
+            }
+        } catch (const std::exception& e) {
+            info.response_text = std::string("[Exception during serialization: ") + e.what() + "]";
+        } catch (...) {
+            info.response_text = "[Unknown exception during serialization]";
+        }
+    }
 
     last_requests_.push_front(info);
     if (last_requests_.size() > 5) {

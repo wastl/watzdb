@@ -41,6 +41,7 @@ public:
     void SetWebPort(int32_t port) { web_port_ = port; }
     void SetPromPort(int32_t port) { prom_port_ = port; }
     void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
+    void SetWatzupId(int32_t id) { watzup_id_ = id; }
 
     // Inject stubs for testing
     void SetWatzmannStub(const std::string& cluster_id, std::unique_ptr<Watzmann::StubInterface> stub) {
@@ -73,6 +74,7 @@ private:
     int32_t web_port_ = 0;
     int32_t prom_port_ = 0;
     std::string public_addr_;
+    int32_t watzup_id_ = 0;
     GlobalConfig config_;
     std::map<std::string, std::unique_ptr<ClusterStubs>> clusters_;
 

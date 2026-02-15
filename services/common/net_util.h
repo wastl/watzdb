@@ -34,7 +34,11 @@ inline std::string ResolveToIp(const std::string& host_port) {
 
     char ip_str[INET_ADDRSTRLEN];
     struct sockaddr_in* addr = (struct sockaddr_in*)res->ai_addr;
-    inet_ntop(AF_INET, &addr->sin_addr, ip_str, sizeof(ip_str));
+    if (inet_ntop(AF_INET, &addr->sin_addr, ip_str, sizeof(ip_str)) == nullptr) {
+        VLOG(1) << "Failed to convert IP to string for host: " << host;
+        freeaddrinfo(res);
+        return host + port;
+    }
     freeaddrinfo(res);
 
     return std::string(ip_str) + port;

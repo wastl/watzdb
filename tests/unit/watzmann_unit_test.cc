@@ -22,15 +22,15 @@ protected:
 TEST_F(WatzmannUnitTest, RegisterAndLookupWatzlet) {
     ON_CALL(*mock_raft, is_leader()).WillByDefault(Return(true));
     grpc::ServerContext context;
-    RegisterRequest req;
+    RegisterWatzletRequest req;
     req.set_watzlet_id(1);
     req.set_address("127.0.0.1:5001");
     req.set_is_leader(true);
     req.set_num_keys(100);
     req.set_data_size(1000);
-    RegisterResponse resp;
+    RegisterWatzletResponse resp;
 
-    auto status = service->Register(&context, &req, &resp);
+    auto status = service->RegisterWatzlet(&context, &req, &resp);
     EXPECT_TRUE(status.ok());
     EXPECT_EQ(resp.status().code(), Status::OK);
 
@@ -64,7 +64,7 @@ TEST_F(WatzmannUnitTest, RegisterWatzup) {
     ON_CALL(*mock_raft, is_leader()).WillByDefault(Return(true));
     grpc::ServerContext context;
     RegisterWatzupRequest req;
-    req.set_watzup_id("up1");
+    req.set_watzup_id(1);
     req.set_address("127.0.0.1:6001");
     RegisterWatzupResponse resp;
 
@@ -74,30 +74,30 @@ TEST_F(WatzmannUnitTest, RegisterWatzup) {
     
     auto watzups = service->GetWatzups();
     EXPECT_EQ(watzups.size(), 1);
-    EXPECT_EQ(watzups["up1"].address, "127.0.0.1:6001");
+    EXPECT_EQ(watzups["1"].address, "127.0.0.1:6001");
 }
 
 TEST_F(WatzmannUnitTest, MultipleWatzlets) {
     ON_CALL(*mock_raft, is_leader()).WillByDefault(Return(true));
     // Register leader for shard 1
     {
-        RegisterRequest req;
+        RegisterWatzletRequest req;
         req.set_watzlet_id(1);
         req.set_address("addr1");
         req.set_is_leader(true);
-        RegisterResponse resp;
+        RegisterWatzletResponse resp;
         grpc::ServerContext ctx;
-        service->Register(&ctx, &req, &resp);
+        service->RegisterWatzlet(&ctx, &req, &resp);
     }
     // Register follower for shard 1
     {
-        RegisterRequest req;
+        RegisterWatzletRequest req;
         req.set_watzlet_id(1);
         req.set_address("addr2");
         req.set_is_leader(false);
-        RegisterResponse resp;
+        RegisterWatzletResponse resp;
         grpc::ServerContext ctx;
-        service->Register(&ctx, &req, &resp);
+        service->RegisterWatzlet(&ctx, &req, &resp);
     }
 
     auto get_shard = [&](const std::string& key) {
@@ -123,19 +123,19 @@ TEST_F(WatzmannUnitTest, NotLeaderFails) {
     EXPECT_CALL(*mock_raft, is_leader()).WillRepeatedly(Return(false));
 
     grpc::ServerContext context;
-    RegisterRequest req;
+    RegisterWatzletRequest req;
     req.set_address("addr1");
-    RegisterResponse resp;
+    RegisterWatzletResponse resp;
 
-    auto status = service->Register(&context, &req, &resp);
-    EXPECT_TRUE(status.ok());
+    auto status = service->RegisterWatzlet(&context, &req, &resp);
+    EXPECT_EQ(status.error_code(), grpc::StatusCode::FAILED_PRECONDITION);
     EXPECT_EQ(resp.status().code(), Status::NOT_LEADER);
 
     RegisterWatzupRequest wreq;
-    wreq.set_watzup_id("up1");
+    wreq.set_watzup_id(1);
     RegisterWatzupResponse wresp;
     status = service->RegisterWatzup(&context, &wreq, &wresp);
-    EXPECT_TRUE(status.ok());
+    EXPECT_EQ(status.error_code(), grpc::StatusCode::FAILED_PRECONDITION);
     EXPECT_EQ(wresp.status().code(), Status::NOT_LEADER);
 }
 

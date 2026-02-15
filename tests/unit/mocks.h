@@ -20,12 +20,12 @@ public:
 
 class MockWatzmannStub : public Watzmann::StubInterface {
 public:
-    MOCK_METHOD(::grpc::Status, Register, (::grpc::ClientContext* context, const ::watzdb::RegisterRequest& request, ::watzdb::RegisterResponse* response), (override));
+    MOCK_METHOD(::grpc::Status, RegisterWatzlet, (::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest& request, ::watzdb::RegisterWatzletResponse* response), (override));
     MOCK_METHOD(::grpc::Status, RegisterWatzup, (::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest& request, ::watzdb::RegisterWatzupResponse* response), (override));
     MOCK_METHOD(::grpc::Status, Lookup, (::grpc::ClientContext* context, const ::watzdb::LookupRequest& request, ::watzdb::LookupResponse* response), (override));
 
-    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterResponse>* AsyncRegisterRaw(::grpc::ClientContext* context, const ::watzdb::RegisterRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
-    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterResponse>* PrepareAsyncRegisterRaw(::grpc::ClientContext* context, const ::watzdb::RegisterRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
+    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzletResponse>* AsyncRegisterWatzletRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
+    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzletResponse>* PrepareAsyncRegisterWatzletRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzupResponse>* AsyncRegisterWatzupRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzupResponse>* PrepareAsyncRegisterWatzupRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::LookupResponse>* AsyncLookupRaw(::grpc::ClientContext* context, const ::watzdb::LookupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
@@ -33,8 +33,8 @@ public:
 
     class async_mock : public Watzmann::StubInterface::async_interface {
     public:
-        void Register(::grpc::ClientContext* context, const ::watzdb::RegisterRequest* request, ::watzdb::RegisterResponse* response, std::function<void(::grpc::Status)>) override {}
-        void Register(::grpc::ClientContext* context, const ::watzdb::RegisterRequest* request, ::watzdb::RegisterResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
+        void RegisterWatzlet(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest* request, ::watzdb::RegisterWatzletResponse* response, std::function<void(::grpc::Status)>) override {}
+        void RegisterWatzlet(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest* request, ::watzdb::RegisterWatzletResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
         void RegisterWatzup(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest* request, ::watzdb::RegisterWatzupResponse* response, std::function<void(::grpc::Status)>) override {}
         void RegisterWatzup(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest* request, ::watzdb::RegisterWatzupResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
         void Lookup(::grpc::ClientContext* context, const ::watzdb::LookupRequest* request, ::watzdb::LookupResponse* response, std::function<void(::grpc::Status)>) override {}

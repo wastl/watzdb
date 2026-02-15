@@ -32,6 +32,7 @@ WatzupServer::WatzupServer(const WatzupConfig& config, const GlobalConfig& globa
     service_->SetRpcPort(config_.rpc_port());
     service_->SetWebPort(config_.web_port());
     service_->SetPromPort(config_.prom_port());
+    service_->SetWatzupId(config_.rpc_port()); // Use rpc_port as unique ID within cluster for now
     if (config_.heartbeat_interval_sec() > 0) {
         service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
     }

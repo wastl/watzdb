@@ -33,14 +33,16 @@ public:
         VLOG(1) << "WatzmannStateMachine committing log_idx=" << log_idx;
         RaftLogEntry entry;
         if (!entry.ParseFromArray(data.data(), data.size())) {
-            std::cerr << "Failed to parse raft log entry" << std::endl;
+            LOG(ERROR) << "WatzmannStateMachine: Failed to parse raft log entry at index " << log_idx;
             return nullptr;
         }
 
         if (service_) {
             if (entry.type() == RaftLogEntry::REGISTER) {
+                VLOG(1) << "WatzmannStateMachine: Applying RegisterWatzlet for " << entry.register_request().address();
                 service_->ApplyRegister(entry.register_request());
             } else if (entry.type() == RaftLogEntry::REGISTER_WATZUP) {
+                VLOG(1) << "WatzmannStateMachine: Applying RegisterWatzup for " << entry.register_watzup_request().address();
                 service_->ApplyRegisterWatzup(entry.register_watzup_request());
             }
         } else {

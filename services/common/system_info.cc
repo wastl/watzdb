@@ -9,6 +9,10 @@
 #include <dirent.h>
 #include <arpa/inet.h>
 
+#include <thread>
+#include <atomic>
+#include "absl/log/log.h"
+
 namespace watzdb {
 
 SystemInfo& SystemInfo::Get() {
@@ -221,6 +225,37 @@ int SystemInfo::GetNumThreads() const {
         closedir(task_dir);
     }
     return count;
+}
+
+void SystemInfo::Shutdown() {
+    LOG(INFO) << "SystemInfo::Shutdown() called";
+    if (shutdown_cb_) {
+        std::atomic<bool> done{false};
+        std::thread t([this, &done]() {
+            shutdown_cb_();
+            done.store(true);
+        });
+        
+        // Give it 2 seconds to shut down gracefully
+        auto start = std::chrono::steady_clock::now();
+        while (std::chrono::steady_clock::now() - start < std::chrono::seconds(2)) {
+            if (done.load()) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+        
+        if (done.load()) {
+            LOG(INFO) << "Graceful shutdown completed";
+            t.join();
+        } else {
+            LOG(WARNING) << "Shutdown timed out, forcing exit";
+            t.detach();
+        }
+        _exit(0);
+    } else {
+        _exit(0);
+    }
 }
 
 } // namespace watzdb

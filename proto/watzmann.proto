@@ -4,7 +4,7 @@ package watzdb;
 
 import "common.proto";
 
-message RegisterRequest {
+message RegisterWatzletRequest {
   int32 watzlet_id = 1;
   string cluster_id = 2;
   string address = 3;
@@ -16,7 +16,7 @@ message RegisterRequest {
 }
 
 message RegisterWatzupRequest {
-  string watzup_id = 1;
+  int32 watzup_id = 1;
   string cluster_id = 2;
   string address = 3;
   int32 web_port = 4;
@@ -27,7 +27,7 @@ message RegisterWatzupResponse {
   Status status = 1;
 }
 
-message RegisterResponse {
+message RegisterWatzletResponse {
   Status status = 1;
 }
 
@@ -43,7 +43,7 @@ message LookupResponse {
 }
 
 service Watzmann {
-  rpc Register(RegisterRequest) returns (RegisterResponse);
+  rpc RegisterWatzlet(RegisterWatzletRequest) returns (RegisterWatzletResponse);
   rpc RegisterWatzup(RegisterWatzupRequest) returns (RegisterWatzupResponse);
   rpc Lookup(LookupRequest) returns (LookupResponse);
 }

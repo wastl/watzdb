@@ -20,7 +20,7 @@ protected:
         cluster->add_watzmann_endpoints("localhost:5001");
         cluster->set_num_shards(5);
         
-        service = std::make_unique<WatzupProxyImpl>("up1", config);
+        service = std::make_unique<WatzupProxyImpl>("cluster1", config);
         service->SetPublicAddr("127.0.0.1");
         service->SetRpcPort(6001);
         

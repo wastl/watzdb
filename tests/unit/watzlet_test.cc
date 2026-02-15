@@ -18,7 +18,7 @@ protected:
         db.reset(db_raw);
         
         registry = std::make_shared<prometheus::Registry>();
-        service = std::make_unique<WatzletServiceImpl>(std::move(db), 0, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{});
+        service = std::make_unique<WatzletServiceImpl>(std::move(db), 0, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{}, "1");
     }
 
     void TearDown() override {
@@ -76,7 +76,7 @@ TEST_F(WatzletTest, BasicPutGet) {
     greq2.set_key(wrong_key);
     GetResponse gresp2;
     auto s3 = service->Get(&ctx3, &greq2, &gresp2);
-    ASSERT_TRUE(s3.ok());
+    ASSERT_EQ(s3.error_code(), grpc::StatusCode::OUT_OF_RANGE);
     ASSERT_EQ(gresp2.status().code(), Status::WRONG_SHARD);
 
     // Test NOT_FOUND

@@ -103,6 +103,16 @@ int main(int argc, char** argv) {
     if (!absl::GetFlag(FLAGS_public_addr).empty()) {
         watzlet_config->set_public_addr(absl::GetFlag(FLAGS_public_addr));
     }
+    
+    // Extract cluster_id from GlobalConfig if not explicitly set in watzlet_config
+    if (watzlet_config->cluster_id().empty()) {
+        // Find the cluster that contains our shard_id? Or just take the first one?
+        // Usually, in these setups, if we are part of GlobalConfig, we might know which cluster we are.
+        // But for now, let's look at the clusters in GlobalConfig.
+        if (global_config.clusters_size() > 0) {
+            watzlet_config->set_cluster_id(global_config.clusters(0).cluster_id());
+        }
+    }
 
     watzdb::WatzletServer server(*watzlet_config);
     
