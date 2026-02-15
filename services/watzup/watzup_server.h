@@ -22,6 +22,8 @@ public:
     void Stop();
 
 private:
+    void SetupRoutes();
+    void HandleLogs(const httplib::Request& req, httplib::Response& res);
     void StartHttpServer();
 
     WatzupConfig config_;

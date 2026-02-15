@@ -142,6 +142,11 @@ grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const Loo
     auto start = std::chrono::steady_clock::now();
     
     // Hash key to determine shard
+    if (request->key().length() < (size_t)prefix_len_) {
+        response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+        response->mutable_status()->set_message("Key too short for prefix hashing");
+        return grpc::Status::OK;
+    }
     std::string prefix = request->key().substr(0, prefix_len_);
     size_t hash = std::hash<std::string>{}(prefix);
     

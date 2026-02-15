@@ -73,6 +73,9 @@ target_link_libraries(watzdb_common PUBLIC
     httplib::httplib
     absl::strings
     absl::log
+    absl::debugging_internal
+    absl::symbolize
+    absl::failure_signal_handler
 )
 
 # 7. Targets

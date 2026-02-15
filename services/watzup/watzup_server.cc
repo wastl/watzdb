@@ -18,10 +18,14 @@ WatzupServer::WatzupServer(const WatzupConfig& config, const GlobalConfig& globa
 
     // Prometheus setup
     if (config_.prom_port() > 0) {
-        exposer_ = std::make_unique<prometheus::Exposer>(absl::StrFormat("0.0.0.0:%d", config_.prom_port()));
-        registry_ = std::make_shared<prometheus::Registry>();
-        exposer_->RegisterCollectable(registry_);
-        Metrics::Get().Initialize(registry_);
+        try {
+            exposer_ = std::make_unique<prometheus::Exposer>(absl::StrFormat("0.0.0.0:%d", config_.prom_port()));
+            registry_ = std::make_shared<prometheus::Registry>();
+            exposer_->RegisterCollectable(registry_);
+            Metrics::Get().Initialize(registry_);
+        } catch (const std::exception& e) {
+            LOG(ERROR) << "Failed to start Prometheus Exposer on port " << config_.prom_port() << ": " << e.what();
+        }
     }
 
     service_ = std::make_unique<WatzupProxyImpl>(config_.cluster_id(), global_config_);
@@ -96,12 +100,15 @@ void WatzupServer::Stop() {
     }
 }
 
-void WatzupServer::StartHttpServer() {
+void WatzupServer::SetupRoutes() {
     http_svr_.Get("/status", [this](const httplib::Request&, httplib::Response& res) {
         res.set_content(StatusPage::GetStatusHtml("Watzup Status", config_), "text/html");
     });
     http_svr_.Get("/rpc", [this](const httplib::Request&, httplib::Response& res) {
         res.set_content(StatusPage::GetRpcHtml("Watzup RPCs", Metrics::Get().GetRpcStats(), Metrics::Get().GetLastRequests()), "text/html");
+    });
+    http_svr_.Get("/logs", [this](const httplib::Request& req, httplib::Response& res) {
+        HandleLogs(req, res);
     });
     http_svr_.Get("/config", [this](const httplib::Request& req, httplib::Response& res) {
         std::string cluster_html = "<html><head><link rel='stylesheet' href='https://cdn.jsdelivr.net/npm/bulma@1.0.2/css/bulma.min.css'></head><body>";
@@ -239,7 +246,25 @@ void WatzupServer::StartHttpServer() {
     http_svr_.Get("/", [](const httplib::Request&, httplib::Response& res) {
         res.set_redirect("/status");
     });
+}
 
+void WatzupServer::HandleLogs(const httplib::Request&, httplib::Response& res) {
+    auto log_file = SystemInfo::Get().GetLogFile();
+    if (log_file.empty()) {
+        res.set_content("Log file not configured", "text/plain");
+        return;
+    }
+    std::ifstream ifs(log_file);
+    if (!ifs.is_open()) {
+        res.set_content("Could not open log file: " + log_file, "text/plain");
+        return;
+    }
+    std::string content((std::istreambuf_iterator<char>(ifs)), (std::istreambuf_iterator<char>()));
+    res.set_content(StatusPage::GetLogsHtml("Watzup Logs", content), "text/html");
+}
+
+void WatzupServer::StartHttpServer() {
+    SetupRoutes();
     http_thread_ = std::thread([this]() {
         int port = config_.web_port();
         LOG(INFO) << "Watzup Proxy (HTTP) listening on port " << port;

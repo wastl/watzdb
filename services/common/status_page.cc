@@ -89,7 +89,7 @@ std::string StatusPage::GetStatusHtml(const std::string& title, const google::pr
        << "<div class=\"card-content\"><div class=\"content\">"
        << "<ul>";
     if (!sys.GetLogFile().empty()) {
-        ss << "<li><strong>Log File:</strong> <code>" << sys.GetLogFile() << "</code></li>";
+        ss << "<li><strong>Log File:</strong> <code>" << sys.GetLogFile() << "</code> [<a href=\"/logs\">View Logs</a>]</li>";
     }
     if (!sys.GetDbPath().empty()) {
         ss << "<li><strong>Database (RocksDB):</strong> <code>" << sys.GetDbPath() << "</code></li>";
@@ -187,6 +187,16 @@ std::string StatusPage::GetRpcHtml(const std::string& title, const std::vector<R
     }
     ss << "</div></div></div>";
     
+    ss << GetFooter();
+    return ss.str();
+}
+
+std::string StatusPage::GetLogsHtml(const std::string& title, const std::string& log_content) {
+    std::stringstream ss;
+    ss << GetHeader(title);
+    ss << "<div class=\"card\"><header class=\"card-header\"><p class=\"card-header-title\">Application Logs</p></header>"
+       << "<div class=\"card-content\"><pre style=\"white-space: pre-wrap; word-wrap: break-word; background-color: #f5f5f5; padding: 10px; border-radius: 4px; font-family: monospace;\">"
+       << log_content << "</pre></div></div>";
     ss << GetFooter();
     return ss.str();
 }

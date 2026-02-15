@@ -90,7 +90,7 @@ public:
     void create_snapshot(nuraft::snapshot& s, nuraft::async_result<bool>::handler_type& when_done) override {}
 
     void on_role_change(nuraft::srv_role role) {
-        if (role_change_counter_) {
+        if (this && role_change_counter_) {
             std::string role_str = "unknown";
             if (role == nuraft::srv_role::leader) {
                 role_str = "leader";
@@ -119,6 +119,7 @@ public:
 
     nuraft::ulong next_slot() const override {
         std::lock_guard<std::mutex> l(logs_lock_);
+        if (logs_.empty()) return 1;
         return logs_.rbegin()->first + 1;
     }
 
@@ -128,13 +129,14 @@ public:
 
     nuraft::ptr<nuraft::log_entry> last_entry() const override {
         std::lock_guard<std::mutex> l(logs_lock_);
+        if (logs_.empty()) return nuraft::cs_new<nuraft::log_entry>(0, nuraft::buffer::alloc(0));
         return logs_.rbegin()->second;
     }
 
     nuraft::ulong append(nuraft::ptr<nuraft::log_entry>& entry) override {
         std::lock_guard<std::mutex> l(logs_lock_);
-        nuraft::ulong idx = logs_.rbegin()->first + 1;
-        VLOG(2) << "WatzdbLogStore appending index=" << idx << " term=" << entry->get_term();
+        nuraft::ulong idx = logs_.empty() ? 1 : logs_.rbegin()->first + 1;
+        // VLOG(2) << "WatzdbLogStore appending index=" << idx << " term=" << entry->get_term();
         logs_[idx] = entry;
         return idx;
     }
@@ -194,9 +196,16 @@ public:
     WatzdbStateManager(int srv_id, const std::string& endpoint)
         : srv_id_(srv_id), endpoint_(endpoint) {
         my_config_ = nuraft::cs_new<nuraft::cluster_config>();
+        my_state_ = nuraft::cs_new<nuraft::srv_state>();
+    }
+
+    nuraft::ptr<nuraft::log_store> load_log_store() override {
+        if (!log_store_) log_store_ = nuraft::cs_new<WatzdbLogStore>();
+        return log_store_;
     }
 
     nuraft::ptr<nuraft::cluster_config> load_config() override {
+        std::lock_guard<std::mutex> l(config_lock_);
         if (my_config_->get_servers().empty()) {
             // Return a config with only this server as a default if none loaded
             auto initial_config = nuraft::cs_new<nuraft::cluster_config>();
@@ -207,21 +216,20 @@ public:
     }
 
     void save_config(const nuraft::cluster_config& config) override {
+        std::lock_guard<std::mutex> l(config_lock_);
         nuraft::ptr<nuraft::buffer> buf = config.serialize();
         my_config_ = nuraft::cluster_config::deserialize(*buf);
     }
 
     void save_state(const nuraft::srv_state& state) override {
+        std::lock_guard<std::mutex> l(config_lock_);
         nuraft::ptr<nuraft::buffer> buf = state.serialize();
         my_state_ = nuraft::srv_state::deserialize(*buf);
     }
 
     nuraft::ptr<nuraft::srv_state> read_state() override {
+        std::lock_guard<std::mutex> l(config_lock_);
         return my_state_;
-    }
-
-    nuraft::ptr<nuraft::log_store> load_log_store() override {
-        return nuraft::cs_new<WatzdbLogStore>();
     }
 
     nuraft::int32 server_id() override {
@@ -235,6 +243,8 @@ private:
     std::string endpoint_;
     nuraft::ptr<nuraft::cluster_config> my_config_;
     nuraft::ptr<nuraft::srv_state> my_state_;
+    nuraft::ptr<nuraft::log_store> log_store_;
+    mutable std::mutex config_lock_;
 };
 
 } // namespace watzdb

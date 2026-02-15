@@ -31,6 +31,7 @@ public:
     static std::string GetStatusHtml(const std::string& title, const google::protobuf::Message& config);
     static std::string GetRpcHtml(const std::string& title, const std::vector<RpcStats>& stats, const std::vector<RpcRequestInfo>& last_requests);
     static std::string GetNavbar(const std::string& current_page);
+    static std::string GetLogsHtml(const std::string& title, const std::string& log_content);
 
 private:
     static std::string GetHeader(const std::string& title);

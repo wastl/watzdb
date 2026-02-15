@@ -5,6 +5,7 @@
 #include <chrono>
 #include <thread>
 #include <unistd.h>
+#include "services/common/net_util.h"
 
 namespace watzdb {
 
@@ -13,16 +14,18 @@ WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t 
     
     if (!watzmann_endpoints.empty()) {
         std::string target;
-        if (watzmann_endpoints.size() > 1) target = "dns:///";
-        for (size_t i = 0; i < watzmann_endpoints.size(); ++i) {
-            if (i > 0) target += ",";
-            target += watzmann_endpoints[i];
+        if (watzmann_endpoints.size() > 1) {
+            target = FormatMultiTarget(watzmann_endpoints);
+        } else {
+            target = ResolveToIp(watzmann_endpoints[0]);
+        }
+        if (!target.empty() && target.find(':') != std::string::npos && target.find("ipv4:") == std::string::npos) {
+            target = "ipv4:" + target;
         }
         LOG(INFO) << "Watzlet connecting to Watzmann via target: " << target;
         
         grpc::ChannelArguments args;
         args.SetLoadBalancingPolicyName("round_robin");
-        // No prefix, let gRPC handle it. Comma-separated list works for multiple addresses.
         auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
         watzmann_stub_ = Watzmann::NewStub(channel);
         
@@ -84,8 +87,10 @@ grpc::Status WatzletServiceImpl::PutInternal(grpc::ServerContext* context, const
         auto result = raft_instance_->append_entries({buf});
         if (result->get_accepted()) {
             // Wait for consensus
-            while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
+            int timeout_ms = 5000;
+            while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET && timeout_ms > 0) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                timeout_ms -= 10;
             }
             if (result->get_result_code() == nuraft::cmd_result_code::OK) {
                 response->mutable_status()->set_code(Status::OK);
@@ -367,6 +372,10 @@ void WatzletServiceImpl::ReportToWatzmann() {
         std::string address = public_addr_;
         if (address.empty()) {
             address = std::string(hostname) + ":" + std::to_string(rpc_port_);
+        }
+        // Ensure address is resolved to IP if it's localhost
+        if (address.find("localhost") != std::string::npos) {
+            address = ResolveToIp(address);
         }
         request.set_address(address);
         request.set_web_port(web_port_);

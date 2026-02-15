@@ -1,5 +1,6 @@
 #include <iostream>
 #include <fstream>
+#include <csignal>
 #include <google/protobuf/text_format.h>
 #include "absl/flags/flag.h"
 #include "absl/flags/parse.h"
@@ -10,6 +11,8 @@
 #include "absl/log/log_sink_registry.h"
 #include "absl/log/log_entry.h"
 #include "absl/strings/str_format.h"
+#include "absl/debugging/failure_signal_handler.h"
+#include "absl/debugging/symbolize.h"
 #include "services/common/system_info.h"
 #include "watzlet_server.h"
 
@@ -40,6 +43,8 @@ private:
 };
 
 int main(int argc, char** argv) {
+    absl::InitializeSymbolizer(argv[0]);
+    absl::InstallFailureSignalHandler(absl::FailureSignalHandlerOptions());
     absl::ParseCommandLine(argc, argv);
     watzdb::SystemInfo::Get().Initialize(argc, argv);
     
@@ -100,6 +105,21 @@ int main(int argc, char** argv) {
     }
 
     watzdb::WatzletServer server(*watzlet_config);
+    
+    watzdb::SystemInfo::Get().SetShutdownCallback([&server]() {
+        LOG(INFO) << "Shutdown signal received, stopping Watzlet...";
+        server.Stop();
+    });
+    
+    std::signal(SIGINT, [](int) { 
+        LOG(INFO) << "Caught SIGINT";
+        watzdb::SystemInfo::Get().Shutdown(); 
+    });
+    std::signal(SIGTERM, [](int) { 
+        LOG(INFO) << "Caught SIGTERM";
+        watzdb::SystemInfo::Get().Shutdown(); 
+    });
+
     server.Run();
 
     return 0;

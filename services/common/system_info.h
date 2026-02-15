@@ -1,6 +1,7 @@
 #ifndef WATZDB_SERVICES_COMMON_SYSTEM_INFO_H
 #define WATZDB_SERVICES_COMMON_SYSTEM_INFO_H
 
+#include <functional>
 #include <string>
 #include <vector>
 #include <chrono>
@@ -82,6 +83,9 @@ public:
     }
     std::map<std::string, std::string> GetRaftParticipants() const { return raft_participants_; }
 
+    void SetShutdownCallback(std::function<void()> cb) { shutdown_cb_ = cb; }
+    void Shutdown() { if (shutdown_cb_) shutdown_cb_(); }
+
 private:
     SystemInfo();
     
@@ -97,6 +101,7 @@ private:
     std::string watzmann_url_;
     std::string raft_leader_;
     std::map<std::string, std::string> raft_participants_;
+    std::function<void()> shutdown_cb_;
 };
 
 } // namespace watzdb

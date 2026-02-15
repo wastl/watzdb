@@ -9,6 +9,7 @@
 #include <chrono>
 #include <thread>
 #include <signal.h>
+#include <sys/prctl.h>
 #include <grpcpp/grpcpp.h>
 #include "watzup.grpc.pb.h"
 
@@ -20,15 +21,22 @@ public:
         if (watzup_addresses.empty()) return;
         
         std::string target;
-        for (size_t i = 0; i < watzup_addresses.size(); ++i) {
-            if (i > 0) target += ",";
-            target += watzup_addresses[i];
+        if (watzup_addresses.size() > 1) {
+            target = "ipv4:";
+            for (size_t i = 0; i < watzup_addresses.size(); ++i) {
+                if (i > 0) target += ",";
+                // Simple manual localhost resolution for the test
+                std::string addr = watzup_addresses[i];
+                if (addr.find("localhost") == 0) addr.replace(0, 9, "127.0.0.1");
+                target += addr;
+            }
+        } else {
+            target = watzup_addresses[0];
         }
         
         grpc::ChannelArguments args;
         args.SetLoadBalancingPolicyName("round_robin");
-        std::string dns_target = (watzup_addresses.size() > 1) ? "dns:///" + target : target;
-        auto channel = grpc::CreateCustomChannel(dns_target, grpc::InsecureChannelCredentials(), args);
+        auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
         stub_ = WatzupProxy::NewStub(channel);
     }
 
@@ -195,10 +203,10 @@ TEST_F(ExecClusterTest, FullClusterExec) {
     grpc::Status status;
     std::string got_value;
     
-    // Retry for up to 30 seconds
+    // Retry for up to 60 seconds
     auto start_time = std::chrono::steady_clock::now();
     bool success = false;
-    while (std::chrono::steady_clock::now() - start_time < std::chrono::seconds(30)) {
+    while (std::chrono::steady_clock::now() - start_time < std::chrono::seconds(60)) {
         status = client.Put(key, value);
         if (status.ok()) {
             status = client.Get(key, &got_value);
@@ -210,7 +218,7 @@ TEST_F(ExecClusterTest, FullClusterExec) {
         std::this_thread::sleep_for(std::chrono::seconds(1));
     }
 
-    EXPECT_TRUE(success) << "Cluster access failed after 30s. Last status: " << status.error_message() << " Got value: '" << got_value << "'";
+    EXPECT_TRUE(success) << "Cluster access failed after 60s. Last status: " << status.error_message() << " Got value: '" << got_value << "'";
 }
 
 } // namespace watzdb

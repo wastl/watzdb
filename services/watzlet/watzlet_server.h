@@ -24,6 +24,8 @@ public:
     void Stop();
 
 private:
+    void SetupRoutes();
+    void HandleLogs(const httplib::Request& req, httplib::Response& res);
     WatzletConfig config_;
     std::unique_ptr<prometheus::Exposer> exposer_;
     std::shared_ptr<prometheus::Registry> registry_;
@@ -36,6 +38,9 @@ private:
     
     std::unique_ptr<WatzletServiceImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;
+    
+    nuraft::ptr<nuraft::asio_service> asio_svc_;
+    nuraft::ptr<nuraft::context> ctx_;
     
     httplib::Server http_svr_;
     std::thread http_thread_;

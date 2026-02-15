@@ -222,3 +222,19 @@ New section "Monitoring":
 ---
 In the status page for raft participants, please also show the current leader and turn the entry into a link to the
 status page of the respective task.
+
+---
+In the status page, please link to the logfile so it can be viewed in the browser. Please find a suitable tool to
+display the logfile in the browser.
+
+When terminating a cluster with CTRL-C, tasks crash with segmentation faults. Can you make sure they shut down cleanly?
+
+----
+Please implement comprehensive unit tests for watzlet, watzup and watzmann services separately by mocking out the
+dependencies to other services.
+- Please verify that watzlet and watzup tasks properly call Register on the mocked out watzmann service.
+- Please verify that watzup service properly forwards requests to the correct (mocked) watzlet task based on a
+  (mocked) prefix lookup.
+- Please verify that the basic database operations (Get, Put, Delete, Scan) work on watzlet tasks.
+- Please verify that watzmann service properly handles registry of services by testing the Register RPC and
+  Lookup RPC.

@@ -7,6 +7,7 @@
 #include <chrono>
 #include <unistd.h>
 #include <thread>
+#include "services/common/net_util.h"
 
 namespace watzdb {
 
@@ -19,11 +20,18 @@ WatzupProxyImpl::WatzupProxyImpl(const std::string& local_cluster_id, const Glob
     for (const auto& cluster : config_.clusters()) {
         auto stubs = std::make_unique<ClusterStubs>();
         
+        std::vector<std::string> endpoints;
+        for (const auto& ep : cluster.watzmann_endpoints()) {
+            endpoints.push_back(ep);
+        }
         std::string target;
-        if (cluster.watzmann_endpoints_size() > 1) target = "dns:///";
-        for (int i = 0; i < cluster.watzmann_endpoints_size(); ++i) {
-            if (i > 0) target += ",";
-            target += cluster.watzmann_endpoints(i);
+        if (endpoints.size() > 1) {
+            target = FormatMultiTarget(endpoints);
+        } else if (endpoints.size() == 1) {
+            target = ResolveToIp(endpoints[0]);
+        }
+        if (!target.empty() && target.find(':') != std::string::npos && target.find("ipv4:") == std::string::npos) {
+            target = "ipv4:" + target;
         }
         LOG(INFO) << "Watzup connecting to Watzmann for cluster " << cluster.cluster_id() << " via target: " << target;
         
