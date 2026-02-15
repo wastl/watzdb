@@ -11,11 +11,13 @@
 #include <prometheus/counter.h>
 #include <libnuraft/nuraft.hxx>
 #include <atomic>
+#include "services/common/raft_interface.h"
 
 namespace watzdb {
 
 struct WatzletInfo {
-    int32_t id;
+    int32_t id; // shard id
+    std::string unique_id; // unique identifier (address)
     std::string address;
     int32_t web_port;
     int32_t prom_port;
@@ -35,13 +37,13 @@ struct WatzupInfo {
 
 class WatzmannServiceImpl final : public Watzmann::Service {
 public:
-    WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft);
+    WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft);
 
     grpc::Status Register(grpc::ServerContext* context, const RegisterRequest* request, RegisterResponse* response) override;
     grpc::Status RegisterWatzup(grpc::ServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) override;
     grpc::Status Lookup(grpc::ServerContext* context, const LookupRequest* request, LookupResponse* response) override;
 
-    std::map<int32_t, WatzletInfo> GetWatzlets();
+    std::map<std::string, WatzletInfo> GetWatzlets();
     std::map<std::string, WatzupInfo> GetWatzups();
 
     // RAFT callback
@@ -55,9 +57,9 @@ private:
 
     int32_t prefix_len_;
     int32_t num_shards_;
-    nuraft::ptr<nuraft::raft_server> raft_instance_;
+    std::shared_ptr<RaftInterface> raft_instance_;
     std::mutex mutex_;
-    std::map<int32_t, WatzletInfo> watzlets_;
+    std::map<std::string, WatzletInfo> watzlets_;
     std::map<std::string, WatzupInfo> watzups_;
     std::map<int32_t, std::string> leaders_;
 };

@@ -9,7 +9,7 @@
 
 namespace watzdb {
 
-WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, const std::vector<std::string>& watzmann_endpoints)
+WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, const std::vector<std::string>& watzmann_endpoints)
     : db_(std::move(db)), shard_id_(shard_id), prefix_len_(prefix_len), num_shards_(num_shards), raft_instance_(raft) {
     
     if (!watzmann_endpoints.empty()) {
@@ -29,6 +29,13 @@ WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t 
         auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
         watzmann_stub_ = Watzmann::NewStub(channel);
         
+        reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
+    }
+}
+
+WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, std::unique_ptr<Watzmann::StubInterface> watzmann_stub)
+    : db_(std::move(db)), shard_id_(shard_id), prefix_len_(prefix_len), num_shards_(num_shards), raft_instance_(raft), watzmann_stub_(std::move(watzmann_stub)) {
+    if (watzmann_stub_) {
         reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
     }
 }

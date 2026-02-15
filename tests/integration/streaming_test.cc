@@ -17,7 +17,7 @@ protected:
         rocksdb::DB::Open(options, db_path, &db_raw);
         db.reset(db_raw);
         
-        service = std::make_unique<WatzletServiceImpl>(std::move(db), 0, 3, 5, nuraft::ptr<nuraft::raft_server>(), nullptr, "");
+        service = std::make_unique<WatzletServiceImpl>(std::move(db), 0, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{});
         service->SetLeaderForTests(true);
 
         grpc::ServerBuilder builder;

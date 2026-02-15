@@ -122,7 +122,7 @@ WatzmannServer::WatzmannServer(const WatzmannConfig& config) : config_(config) {
     }
 
     int num_shards = 5; // Default or from global config (passed via prefix_len hack for now or just hardcoded)
-    service_ = std::make_unique<WatzmannServiceImpl>(config_.prefix_len(), num_shards, raft_instance_);
+    service_ = std::make_unique<WatzmannServiceImpl>(config_.prefix_len(), num_shards, std::make_shared<RaftServerWrapper>(raft_instance_));
     
     if (sm_) {
         sm_->set_service(service_.get());

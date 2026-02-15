@@ -56,7 +56,7 @@ WatzupProxyImpl::~WatzupProxyImpl() {
     }
 }
 
-Watzlet::Stub* WatzupProxyImpl::GetWatzletStub(const std::string& address, ClusterStubs& stubs) {
+Watzlet::StubInterface* WatzupProxyImpl::GetWatzletStub(const std::string& address, ClusterStubs& stubs) {
     std::lock_guard<std::mutex> lock(stubs.mutex);
     if (stubs.watzlet_stubs.find(address) == stubs.watzlet_stubs.end()) {
         auto channel = grpc::CreateChannel(address, grpc::InsecureChannelCredentials());

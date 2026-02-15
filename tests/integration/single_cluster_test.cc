@@ -35,7 +35,7 @@ protected:
             // For integration test, we might want to mock raft or use a real one.
             // Using nullptr for raft_instance means it won't be a leader, so we can't test writes easily
             // unless we mock it.
-            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, nuraft::ptr<nuraft::raft_server>(), std::vector<std::string>{"127.0.0.1:50061"});
+            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{"127.0.0.1:50061"});
             
             grpc::ServerBuilder b;
             std::string addr = "127.0.0.1:" + std::to_string(50051 + i);

@@ -1,0 +1,86 @@
+#include <gtest/gtest.h>
+#include <gmock/gmock.h>
+#include "services/watzlet/watzlet_service.h"
+#include "mocks.h"
+#include "rocksdb/db.h"
+#include <filesystem>
+
+namespace watzdb {
+
+using ::testing::_;
+using ::testing::Return;
+using ::testing::DoAll;
+using ::testing::SetArgPointee;
+
+class WatzletMockTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        db_path = "/tmp/watzlet_mock_test_db_" + std::to_string(rand());
+        rocksdb::Options options;
+        options.create_if_missing = true;
+        rocksdb::DB* db_raw;
+        rocksdb::DB::Open(options, db_path, &db_raw);
+        db.reset(db_raw);
+        
+        mock_raft = std::make_shared<MockRaftServer>();
+        auto mock_stub = std::make_unique<MockWatzmannStub>();
+        mock_watzmann = mock_stub.get();
+        
+        service = std::make_unique<WatzletServiceImpl>(std::move(db), 1, 3, 5, mock_raft, std::move(mock_stub));
+        service->SetPublicAddr("127.0.0.1");
+        service->SetRpcPort(5001);
+    }
+
+    void TearDown() override {
+        service.reset();
+        std::filesystem::remove_all(db_path);
+    }
+
+    std::string db_path;
+    std::unique_ptr<rocksdb::DB> db;
+    MockWatzmannStub* mock_watzmann;
+    std::shared_ptr<MockRaftServer> mock_raft;
+    std::unique_ptr<WatzletServiceImpl> service;
+};
+
+TEST_F(WatzletMockTest, RegisterCall) {
+    ON_CALL(*mock_raft, is_leader()).WillByDefault(Return(true));
+    RegisterResponse resp;
+    resp.mutable_status()->set_code(Status::OK);
+
+    EXPECT_CALL(*mock_watzmann, Register(_, _, _))
+        .WillRepeatedly(DoAll(SetArgPointee<2>(resp), Return(grpc::Status::OK)));
+
+    service->SetLeaderForTests(true);
+    service->TriggerReport();
+    
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+
+TEST_F(WatzletMockTest, RaftLeaderCheck) {
+    // When not leader, Put should return NOT_LEADER
+    EXPECT_CALL(*mock_raft, is_leader()).WillRepeatedly(Return(false));
+    
+    // Key that maps to shard 1
+    // prefix length 3, num_shards 5
+    std::string test_key = "aaa";
+    auto maps_to_shard = [&](const std::string& k){
+        std::string pref = k.substr(0, 3);
+        size_t h = std::hash<std::string>{}(pref);
+        return (int32_t)(h % 5) == 1;
+    };
+    while(!maps_to_shard(test_key)) {
+        test_key[0]++;
+    }
+
+    PutRequest preq;
+    preq.set_key(test_key);
+    preq.set_value("val1");
+    PutResponse presp;
+    grpc::ServerContext ctx;
+    
+    service->Put(&ctx, &preq, &presp);
+    EXPECT_EQ(presp.status().code(), Status::NOT_LEADER);
+}
+
+} // namespace watzdb

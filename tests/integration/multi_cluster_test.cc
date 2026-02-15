@@ -39,7 +39,7 @@ protected:
                 rocksdb::DB* db_raw;
                 rocksdb::DB::Open(options, db_path, &db_raw);
                 
-                auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, nuraft::ptr<nuraft::raft_server>(), "");
+                auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{});
                 
                 // For this test, let's mark shard i as leader in cluster 0
                 service->SetLeaderForTests(c == 0);

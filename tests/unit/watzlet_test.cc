@@ -18,7 +18,7 @@ protected:
         db.reset(db_raw);
         
         registry = std::make_shared<prometheus::Registry>();
-        service = std::make_unique<WatzletServiceImpl>(std::move(db), 0, 3, 5, nuraft::ptr<nuraft::raft_server>(), std::vector<std::string>{});
+        service = std::make_unique<WatzletServiceImpl>(std::move(db), 0, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{});
     }
 
     void TearDown() override {

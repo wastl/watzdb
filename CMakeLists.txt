@@ -172,6 +172,7 @@ macro(add_watz_test name src)
     add_executable(${name} ${src} ${TEST_COMMON_SRCS})
     target_link_libraries(${name} PRIVATE 
         GTest::gtest_main 
+        GTest::gmock
         watzdb_proto 
         watzdb_common
         rocksdb 
@@ -190,4 +191,7 @@ add_watz_test(multi_cluster_test tests/integration/multi_cluster_test.cc)
 add_watz_test(streaming_test tests/integration/streaming_test.cc)
 add_watz_test(watzmann_raft_test tests/integration/watzmann_raft_test.cc)
 add_watz_test(watzup_test tests/integration/watzup_test.cc)
+add_watz_test(watzmann_unit_test tests/unit/watzmann_unit_test.cc)
+add_watz_test(watzlet_unit_test tests/unit/watzlet_unit_test.cc)
+add_watz_test(watzup_unit_test tests/unit/watzup_unit_test.cc)
 add_watz_test(reliability_test tests/integration/reliability_test.cc)

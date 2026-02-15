@@ -13,12 +13,14 @@
 #include <prometheus/summary.h>
 #include <libnuraft/nuraft.hxx>
 #include <atomic>
+#include "services/common/raft_interface.h"
 
 namespace watzdb {
 
 class WatzletServiceImpl final : public Watzlet::Service {
 public:
-    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft, const std::vector<std::string>& watzmann_endpoints);
+    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, const std::vector<std::string>& watzmann_endpoints);
+    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, std::unique_ptr<Watzmann::StubInterface> watzmann_stub);
     ~WatzletServiceImpl();
 
     // Test-only helper to bypass RAFT leader requirement in unit/integration tests
@@ -56,13 +58,13 @@ private:
     std::string public_addr_;
     int32_t prefix_len_;
     int32_t num_shards_;
-    nuraft::ptr<nuraft::raft_server> raft_instance_;
+    std::shared_ptr<RaftInterface> raft_instance_;
     std::atomic<bool> force_leader_for_tests_{false};
     prometheus::Family<prometheus::Counter>* rpc_counter_;
     prometheus::Family<prometheus::Summary>* rpc_latency_;
     prometheus::Family<prometheus::Counter>* rpc_error_counter_;
     
-    std::unique_ptr<Watzmann::Stub> watzmann_stub_;
+    std::unique_ptr<Watzmann::StubInterface> watzmann_stub_;
     std::atomic<bool> stop_reporting_{false};
     std::atomic<bool> report_immediately_{false};
     std::condition_variable report_cv_;

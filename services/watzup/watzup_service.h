@@ -42,15 +42,28 @@ public:
     void SetPromPort(int32_t port) { prom_port_ = port; }
     void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
 
+    // Inject stubs for testing
+    void SetWatzmannStub(const std::string& cluster_id, std::unique_ptr<Watzmann::StubInterface> stub) {
+        if (clusters_.count(cluster_id)) {
+            clusters_[cluster_id]->watzmann_stub = std::move(stub);
+        }
+    }
+    void SetWatzletStub(const std::string& cluster_id, const std::string& address, std::unique_ptr<Watzlet::StubInterface> stub) {
+        if (clusters_.count(cluster_id)) {
+            std::lock_guard<std::mutex> lock(clusters_[cluster_id]->mutex);
+            clusters_[cluster_id]->watzlet_stubs[address] = std::move(stub);
+        }
+    }
+
 private:
     struct ClusterStubs {
-        std::unique_ptr<Watzmann::Stub> watzmann_stub;
+        std::unique_ptr<Watzmann::StubInterface> watzmann_stub;
         // Map from address to stub
-        std::map<std::string, std::unique_ptr<Watzlet::Stub>> watzlet_stubs;
+        std::map<std::string, std::unique_ptr<Watzlet::StubInterface>> watzlet_stubs;
         std::mutex mutex;
     };
 
-    Watzlet::Stub* GetWatzletStub(const std::string& address, ClusterStubs& stubs);
+    Watzlet::StubInterface* GetWatzletStub(const std::string& address, ClusterStubs& stubs);
     LookupResponse LookupKey(const std::string& key, const std::string& cluster_id);
     
     void ReportToWatzmann();

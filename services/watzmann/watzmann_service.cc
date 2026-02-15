@@ -7,7 +7,7 @@
 
 namespace watzdb {
 
-WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, nuraft::ptr<nuraft::raft_server> raft) 
+WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft) 
     : prefix_len_(prefix_len), num_shards_(num_shards), raft_instance_(raft) {
 }
 
@@ -109,8 +109,9 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
 
 void WatzmannServiceImpl::ApplyRegister(const RegisterRequest& request) {
     std::lock_guard<std::mutex> lock(mutex_);
-    WatzletInfo& info = watzlets_[request.watzlet_id()];
+    WatzletInfo& info = watzlets_[request.address()];
     info.id = request.watzlet_id();
+    info.unique_id = request.address();
     info.address = request.address();
     info.web_port = request.web_port();
     info.prom_port = request.prom_port();
@@ -188,7 +189,7 @@ grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const Loo
     return grpc::Status::OK;
 }
 
-std::map<int32_t, WatzletInfo> WatzmannServiceImpl::GetWatzlets() {
+std::map<std::string, WatzletInfo> WatzmannServiceImpl::GetWatzlets() {
     std::lock_guard<std::mutex> lock(mutex_);
     return watzlets_;
 }

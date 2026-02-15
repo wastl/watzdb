@@ -40,7 +40,7 @@ TEST_F(ReliabilityTest, WatzletRestartReliability) {
     rocksdb::DB::Open(options, db_path, &db_raw);
 
     {
-        auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), 0, 3, 5, nullptr, "127.0.0.1:50061");
+        auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), 0, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{"127.0.0.1:50061"});
         service->SetRpcPort(50051);
         service->SetHeartbeatInterval(1); // 1 second heartbeat
         
@@ -66,7 +66,7 @@ TEST_F(ReliabilityTest, WatzletRestartReliability) {
     // Restart
     rocksdb::DB::Open(options, db_path, &db_raw);
     {
-        auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), 0, 3, 5, nullptr, "127.0.0.1:50061");
+        auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), 0, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{"127.0.0.1:50061"});
         service->SetRpcPort(50051);
         service->SetHeartbeatInterval(1);
         
