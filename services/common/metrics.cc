@@ -56,7 +56,7 @@ void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
 }
 
 void Metrics::RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms,
-                         const google::protobuf::Message* request, const google::protobuf::Message* response) {
+                         const google::protobuf::Message* request, const google::protobuf::Message* response, bool incoming) {
     if (status == "OK") {
         VLOG(1) << "RPC " << service << "." << method << " succeeded in " << latency_ms << "ms";
     } else {
@@ -66,13 +66,19 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
     {
         std::lock_guard<std::mutex> lock(registry_mutex_);
         if (rpc_count_family_) {
-            rpc_count_family_->Add({{"service", service}, {"method", method}}).Increment();
-            if (status != "OK") {
-                rpc_error_family_->Add({{"service", service}, {"method", method}}).Increment();
+            try {
+                rpc_count_family_->Add({{"service", service}, {"method", method}}).Increment();
+                if (status != "OK") {
+                    rpc_error_family_->Add({{"service", service}, {"method", method}}).Increment();
+                }
+                rpc_latency_family_->Add({{"service", service}, {"method", method}}, 
+                                          prometheus::Histogram::BucketBoundaries{0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0})
+                                          .Observe(latency_ms);
+            } catch (const std::exception& e) {
+                LOG(WARNING) << "Metrics: Exception in prometheus recording: " << e.what();
+            } catch (...) {
+                LOG(WARNING) << "Metrics: Unknown exception in prometheus recording";
             }
-            rpc_latency_family_->Add({{"service", service}, {"method", method}}, 
-                                      prometheus::Histogram::BucketBoundaries{0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0})
-                                      .Observe(latency_ms);
         }
     }
 
@@ -96,7 +102,9 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
 
     if (request) {
         try {
-            if (!google::protobuf::TextFormat::PrintToString(*request, &info.request_text)) {
+            google::protobuf::TextFormat::Printer printer;
+            printer.SetSingleLineMode(true);
+            if (!printer.PrintToString(*request, &info.request_text)) {
                 info.request_text = "[Failed to serialize request to text]";
             }
         } catch (const std::exception& e) {
@@ -107,7 +115,9 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
     }
     if (response) {
         try {
-            if (!google::protobuf::TextFormat::PrintToString(*response, &info.response_text)) {
+            google::protobuf::TextFormat::Printer printer;
+            printer.SetSingleLineMode(true);
+            if (!printer.PrintToString(*response, &info.response_text)) {
                 info.response_text = "[Failed to serialize response to text]";
             }
         } catch (const std::exception& e) {
@@ -117,9 +127,16 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
         }
     }
 
-    last_requests_.push_front(info);
-    if (last_requests_.size() > 5) {
-        last_requests_.pop_back();
+    if (incoming) {
+        incoming_requests_.push_front(info);
+        if (incoming_requests_.size() > 5) {
+            incoming_requests_.pop_back();
+        }
+    } else {
+        outgoing_requests_.push_front(info);
+        if (outgoing_requests_.size() > 5) {
+            outgoing_requests_.pop_back();
+        }
     }
 }
 
@@ -144,9 +161,14 @@ std::vector<RpcStats> Metrics::GetRpcStats() const {
     return result;
 }
 
-std::vector<RpcRequestInfo> Metrics::GetLastRequests() const {
+std::vector<RpcRequestInfo> Metrics::GetIncomingRequests() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    return std::vector<RpcRequestInfo>(last_requests_.begin(), last_requests_.end());
+    return std::vector<RpcRequestInfo>(incoming_requests_.begin(), incoming_requests_.end());
+}
+
+std::vector<RpcRequestInfo> Metrics::GetOutgoingRequests() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return std::vector<RpcRequestInfo>(outgoing_requests_.begin(), outgoing_requests_.end());
 }
 
 } // namespace watzdb

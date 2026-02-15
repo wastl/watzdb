@@ -43,6 +43,7 @@ public:
     grpc::Status RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) override;
     grpc::Status RegisterWatzup(grpc::ServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) override;
     grpc::Status Lookup(grpc::ServerContext* context, const LookupRequest* request, LookupResponse* response) override;
+    grpc::Status JoinCluster(grpc::ServerContext* context, const WatzmannJoinClusterRequest* request, WatzmannJoinClusterResponse* response) override;
 
     std::map<std::string, WatzletInfo> GetWatzlets();
     std::map<std::string, WatzupInfo> GetWatzups();

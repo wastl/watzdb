@@ -48,7 +48,7 @@ WatzletServiceImpl::~WatzletServiceImpl() {
 }
 
 void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req, const google::protobuf::Message* res) {
-    Metrics::Get().RecordRpc("Watzlet", method, status, latency_ms, req, res);
+    Metrics::Get().RecordRpc("Watzlet", method, status, latency_ms, req, res, true);
 }
 
 bool WatzletServiceImpl::IsCorrectShard(const std::string& key) {
@@ -88,7 +88,7 @@ grpc::Status WatzletServiceImpl::PutInternal(grpc::ServerContext* context, const
         *entry.mutable_put() = *request;
         std::string serialized;
         entry.SerializeToString(&serialized);
-        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
+        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size() + 1);
         buf->put(serialized);
         
         auto result = raft_instance_->append_entries({buf});
@@ -155,7 +155,7 @@ grpc::Status WatzletServiceImpl::Delete(grpc::ServerContext* context, const Dele
         *entry.mutable_delete_() = *request;
         std::string serialized;
         entry.SerializeToString(&serialized);
-        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
+        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size() + 1);
         buf->put(serialized);
         auto result = raft_instance_->append_entries({buf});
         if (result->get_accepted()) {
@@ -195,7 +195,7 @@ grpc::Status WatzletServiceImpl::DeleteRange(grpc::ServerContext* context, const
         *entry.mutable_delete_range() = *request;
         std::string serialized;
         entry.SerializeToString(&serialized);
-        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
+        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size() + 1);
         buf->put(serialized);
         auto result = raft_instance_->append_entries({buf});
         if (result->get_accepted()) {
@@ -259,7 +259,7 @@ grpc::Status WatzletServiceImpl::WriteBatch(grpc::ServerContext* context, grpc::
         }
         std::string serialized;
         entry.SerializeToString(&serialized);
-        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
+        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size() + 1);
         buf->put(serialized);
         auto result = raft_instance_->append_entries({buf});
         if (result->get_accepted()) {
@@ -397,6 +397,9 @@ void WatzletServiceImpl::ReportToWatzmann() {
         auto s = watzmann_stub_->RegisterWatzlet(&context, request, &response);
         
         bool success = s.ok() && response.status().code() == Status::OK;
+        
+        Metrics::Get().RecordRpc("Watzmann", "RegisterWatzlet", success ? "OK" : "Error", 0.0, &request, &response, false);
+
         if (success) {
             VLOG(1) << "Registered with Watzmann: " << address << " status: " << response.status().code();
             retry_delay_ms = 100; // Reset delay on success

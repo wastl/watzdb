@@ -1,0 +1,49 @@
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">RPC Statistics</p></header>
+    <div class="card-content">
+        <div class="content">
+            <table class="table is-fullwidth">
+                <thead>
+                    <tr>
+                        <th>Service</th>
+                        <th>Method</th>
+                        <th>Calls</th>
+                        <th>Errors</th>
+                        <th>Avg Latency</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#STATS}}
+                    <tr>
+                        <td>{{SERVICE}}</td>
+                        <td>{{METHOD}}</td>
+                        <td>{{CALLS}}</td>
+                        <td>{{ERRORS}}</td>
+                        <td>{{LATENCY}} ms</td>
+                    </tr>
+                    {{/STATS}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Last 5 Incoming Requests</p></header>
+    <div class="card-content">
+        <div class="content">
+            {{#INCOMING}}
+            <div class="box">
+                <strong>{{SERVICE}}/{{METHOD}}</strong> - {{STATUS}} ({{LATENCY}} ms) at {{TIME}}<br/>
+                <details>
+                    <summary>Request/Response</summary>
+                    <div class="columns">
+                        <div class="column"><h6>Request</h6><pre>{{REQUEST}}</pre></div>
+                        <div class="column"><h6>Response</h6><pre>{{RESPONSE}}</pre></div>
+                    </div>
+                </details>
+            </div>
+            {{/INCOMING}}
+        </div>
+    </div>
+</div>

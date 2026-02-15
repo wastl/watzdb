@@ -6,6 +6,7 @@
 #include "absl/log/log.h"
 #include "raft.pb.h"
 #include "watzmann_service.h"
+#include "services/common/system_info.h"
 #include <prometheus/registry.h>
 #include <prometheus/counter.h>
 #include <iostream>
@@ -66,21 +67,38 @@ public:
     void create_snapshot(nuraft::snapshot& s, nuraft::async_result<bool>::handler_type& when_done) override {}
 
     void on_role_change(nuraft::srv_role role) {
+        std::string role_str = "unknown";
+        if (role == nuraft::srv_role::leader) {
+            role_str = "leader";
+            election_count_++;
+            SystemInfo::Get().AddRaftEvent("Became LEADER");
+        }
+        else if (role == nuraft::srv_role::follower) {
+            role_str = "follower";
+            SystemInfo::Get().AddRaftEvent("Became FOLLOWER");
+        }
+        else if (role == nuraft::srv_role::candidate) {
+            role_str = "candidate";
+            SystemInfo::Get().AddRaftEvent("Became CANDIDATE");
+        }
+
+        auto status = SystemInfo::Get().GetRaftStatus();
+        status.role = role_str;
+        status.election_count = election_count_;
+        SystemInfo::Get().UpdateRaftStatus(status);
+
         if (this && role_change_counter_) {
-            std::string role_str = "unknown";
-            if (role == nuraft::srv_role::leader) {
-                role_str = "leader";
-                if (election_counter_) election_counter_->Add({}).Increment();
-            }
-            else if (role == nuraft::srv_role::follower) role_str = "follower";
-            else if (role == nuraft::srv_role::candidate) role_str = "candidate";
             role_change_counter_->Add({{"new_role", role_str}}).Increment();
+            if (role == nuraft::srv_role::leader && election_counter_) {
+                election_counter_->Add({}).Increment();
+            }
         }
     }
 
 private:
     WatzmannServiceImpl* service_;
     std::atomic<uint64_t> last_committed_idx_{0};
+    std::atomic<int> election_count_{0};
     prometheus::Family<prometheus::Counter>* election_counter_{nullptr};
     prometheus::Family<prometheus::Counter>* role_change_counter_{nullptr};
 };
@@ -186,6 +204,18 @@ public:
         std::lock_guard<std::mutex> l(config_lock_);
         nuraft::ptr<nuraft::buffer> buf = config.serialize();
         my_config_ = nuraft::cluster_config::deserialize(*buf);
+
+        SystemInfo::Get().AddRaftEvent("RAFT Configuration updated");
+        for (const auto& srv : config.get_servers()) {
+            std::string raft_addr = srv->get_endpoint();
+            auto participants = SystemInfo::Get().GetRaftParticipants();
+            SystemInfo::RaftParticipant p;
+            if (participants.find(raft_addr) != participants.end()) {
+                p = participants[raft_addr];
+            }
+            p.raft_addr = raft_addr;
+            SystemInfo::Get().AddRaftParticipant(raft_addr, p);
+        }
     }
 
     void save_state(const nuraft::srv_state& state) override {

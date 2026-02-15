@@ -23,6 +23,7 @@ public:
     MOCK_METHOD(::grpc::Status, RegisterWatzlet, (::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest& request, ::watzdb::RegisterWatzletResponse* response), (override));
     MOCK_METHOD(::grpc::Status, RegisterWatzup, (::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest& request, ::watzdb::RegisterWatzupResponse* response), (override));
     MOCK_METHOD(::grpc::Status, Lookup, (::grpc::ClientContext* context, const ::watzdb::LookupRequest& request, ::watzdb::LookupResponse* response), (override));
+    MOCK_METHOD(::grpc::Status, JoinCluster, (::grpc::ClientContext* context, const ::watzdb::WatzmannJoinClusterRequest& request, ::watzdb::WatzmannJoinClusterResponse* response), (override));
 
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzletResponse>* AsyncRegisterWatzletRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzletResponse>* PrepareAsyncRegisterWatzletRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
@@ -30,6 +31,8 @@ public:
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzupResponse>* PrepareAsyncRegisterWatzupRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::LookupResponse>* AsyncLookupRaw(::grpc::ClientContext* context, const ::watzdb::LookupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::LookupResponse>* PrepareAsyncLookupRaw(::grpc::ClientContext* context, const ::watzdb::LookupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
+    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::WatzmannJoinClusterResponse>* AsyncJoinClusterRaw(::grpc::ClientContext* context, const ::watzdb::WatzmannJoinClusterRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
+    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::WatzmannJoinClusterResponse>* PrepareAsyncJoinClusterRaw(::grpc::ClientContext* context, const ::watzdb::WatzmannJoinClusterRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
 
     class async_mock : public Watzmann::StubInterface::async_interface {
     public:
@@ -39,6 +42,8 @@ public:
         void RegisterWatzup(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest* request, ::watzdb::RegisterWatzupResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
         void Lookup(::grpc::ClientContext* context, const ::watzdb::LookupRequest* request, ::watzdb::LookupResponse* response, std::function<void(::grpc::Status)>) override {}
         void Lookup(::grpc::ClientContext* context, const ::watzdb::LookupRequest* request, ::watzdb::LookupResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
+        void JoinCluster(::grpc::ClientContext* context, const ::watzdb::WatzmannJoinClusterRequest* request, ::watzdb::WatzmannJoinClusterResponse* response, std::function<void(::grpc::Status)>) override {}
+        void JoinCluster(::grpc::ClientContext* context, const ::watzdb::WatzmannJoinClusterRequest* request, ::watzdb::WatzmannJoinClusterResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
     };
     Watzmann::StubInterface::async_interface* async() override { return &async_stub_; }
 private:

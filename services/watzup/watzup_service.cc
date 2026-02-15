@@ -12,7 +12,7 @@
 namespace watzdb {
 
 static void RecordProxyRpc(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req, const google::protobuf::Message* res) {
-    Metrics::Get().RecordRpc("WatzupProxy", method, status, latency_ms, req, res);
+    Metrics::Get().RecordRpc("WatzupProxy", method, status, latency_ms, req, res, true);
 }
 
 WatzupProxyImpl::WatzupProxyImpl(const std::string& local_cluster_id, const GlobalConfig& config)
@@ -483,6 +483,9 @@ void WatzupProxyImpl::ReportToWatzmann() {
             RegisterWatzupResponse resp;
             auto s = stub->RegisterWatzup(&context, req, &resp);
             success = s.ok() && resp.status().code() == Status::OK;
+            
+            Metrics::Get().RecordRpc("Watzmann", "RegisterWatzup", success ? "OK" : "Error", 0.0, &req, &resp, false);
+
             if (success) {
                 VLOG(1) << "Registered Watzup with Watzmann: " << address;
                 retry_delay_ms = 100;

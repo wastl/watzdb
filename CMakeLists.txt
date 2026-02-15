@@ -57,26 +57,55 @@ find_package(Threads REQUIRED)
 # 5. Protobuf / gRPC Generation
 include(ProtoBuf)
 
+# 5.5 HTML to String generation
+file(GLOB TEMPLATE_FILES "templates/*.html")
+set(TEMPLATE_HEADERS "")
+foreach(TEMPLATE_FILE ${TEMPLATE_FILES})
+    get_filename_component(TEMPLATE_NAME ${TEMPLATE_FILE} NAME_WE)
+    set(HEADER_FILE "${CMAKE_CURRENT_BINARY_DIR}/templates/${TEMPLATE_NAME}.h")
+    list(APPEND TEMPLATE_HEADERS ${HEADER_FILE})
+    
+    add_custom_command(
+        OUTPUT ${HEADER_FILE}
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/templates"
+        COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/scripts/gen_template.py" "${TEMPLATE_FILE}" "${HEADER_FILE}" "${TEMPLATE_NAME}"
+        DEPENDS ${TEMPLATE_FILE} "${CMAKE_CURRENT_SOURCE_DIR}/scripts/gen_template.py"
+        COMMENT "Generating header for ${TEMPLATE_FILE}"
+    )
+endforeach()
+
+add_custom_target(generate_templates DEPENDS ${TEMPLATE_HEADERS})
+
 # 6. Include directories
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+include_directories(${CMAKE_CURRENT_BINARY_DIR})
 
 # Shared common logic
 add_library(watzdb_common STATIC
     services/common/system_info.cc
     services/common/status_page.cc
     services/common/metrics.cc
+    services/common/status/status_base.cc
+    services/common/status/system_module.cc
+    services/common/status/rpc_module.cc
+    services/common/status/raft_module.cc
+    services/common/status/cluster_module.cc
+    services/common/status/log_module.cc
+    services/common/status/watzup_module.cc
 )
 target_include_directories(watzdb_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_common PUBLIC
     watzdb_proto
     prometheus-cpp::pull
     httplib::httplib
+    ctemplate
     absl::strings
     absl::log
     absl::debugging_internal
     absl::symbolize
     absl::failure_signal_handler
 )
+add_dependencies(watzdb_common generate_templates)
 
 # 7. Targets
 # Watzlet
@@ -195,3 +224,17 @@ add_watz_test(watzmann_unit_test tests/unit/watzmann_unit_test.cc)
 add_watz_test(watzlet_unit_test tests/unit/watzlet_unit_test.cc)
 add_watz_test(watzup_unit_test tests/unit/watzup_unit_test.cc)
 add_watz_test(reliability_test tests/integration/reliability_test.cc)
+
+add_executable(watzmann_web_test tests/watzmann_web_test.cc services/watzmann/watzmann_server.cc services/watzmann/watzmann_service.cc)
+target_link_libraries(watzmann_web_test PRIVATE
+    GTest::gtest_main
+    GTest::gmock
+    watzdb_proto
+    watzdb_common
+    static_lib
+    prometheus-cpp::pull
+    absl::log
+    absl::strings
+)
+add_dependencies(watzmann_web_test watzdb_proto_gen)
+add_test(NAME watzmann_web_test COMMAND watzmann_web_test)

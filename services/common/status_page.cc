@@ -33,7 +33,10 @@ std::string StatusPage::GetNavbar(const std::string& current_page) {
     // Auto-detect service by binary name for extra links
     auto binary = SystemInfo::Get().GetBinaryPath();
     if (binary.find("watzmann") != std::string::npos) {
-        ss << "      <a class=\"navbar-item\" href=\"/cluster\">Cluster</a>";
+        ss << "      <a class=\"navbar-item\" href=\"/cluster\">Cluster</a>"
+           << "      <a class=\"navbar-item\" href=\"/raft\">Raft</a>";
+    } else if (binary.find("watzlet") != std::string::npos) {
+        ss << "      <a class=\"navbar-item\" href=\"/raft\">Raft</a>";
     } else if (binary.find("watzup") != std::string::npos) {
         ss << "      <a class=\"navbar-item\" href=\"/config\">Config</a>"
            << "      <a class=\"navbar-item\" href=\"/query\">Query</a>";
@@ -49,7 +52,7 @@ std::string StatusPage::GetFooter() {
     return "</div></section></body></html>";
 }
 
-std::string StatusPage::GetStatusHtml(const std::string& title, const google::protobuf::Message& config) {
+std::string StatusPage::GetStatusHtml(const std::string& title, const google::protobuf::Message& config, const std::string& extra_html) {
     std::stringstream ss;
     ss << GetHeader(title);
     
@@ -112,27 +115,6 @@ std::string StatusPage::GetStatusHtml(const std::string& title, const google::pr
     ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">Networking</p></header>"
        << "<div class=\"card-content\"><div class=\"content\">";
 
-    auto raft_participants = sys.GetRaftParticipants();
-    if (!raft_participants.empty()) {
-        std::string leader = sys.GetRaftLeader();
-        ss << "<h5>RAFT Cluster Participants</h5><ul>";
-        for (const auto& pair : raft_participants) {
-            const std::string& p = pair.first;
-            const std::string& url = pair.second;
-            ss << "<li>";
-            if (!url.empty()) {
-                ss << "<a href=\"" << url << "\">" << p << "</a>";
-            } else {
-                ss << p;
-            }
-            if (p == leader) {
-                ss << " <span class=\"tag is-success\">LEADER</span>";
-            }
-            ss << "</li>";
-        }
-        ss << "</ul>";
-    }
-
     ss << "<h5>Listening Ports</h5>"
        << "<table class=\"table is-fullwidth\"><thead><tr><th>Label</th><th>Address</th><th>Port</th></tr></thead><tbody>";
     for (const auto& iface : sys.GetListeningPorts()) {
@@ -157,11 +139,81 @@ std::string StatusPage::GetStatusHtml(const std::string& title, const google::pr
     }
     ss << "</tbody></table></div></div></div>";
     
+    if (!extra_html.empty()) {
+        ss << extra_html;
+    }
+    
     ss << GetFooter();
     return ss.str();
 }
 
-std::string StatusPage::GetRpcHtml(const std::string& title, const std::vector<RpcStats>& stats, const std::vector<RpcRequestInfo>& last_requests) {
+std::string StatusPage::GetRaftHtml(const std::string& title, const SystemInfo::RaftStatus& raft_status, const std::map<std::string, SystemInfo::RaftParticipant>& participants, const std::string& leader) {
+    std::stringstream ss;
+    ss << GetHeader(title);
+
+    ss << "<div class=\"columns\"><div class=\"column\">";
+
+    // RAFT Overview
+    ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">RAFT Overview</p></header>"
+       << "<div class=\"card-content\"><div class=\"content\">"
+       << "<ul>"
+       << "<li><strong>Role:</strong> " << (raft_status.role.empty() ? "Unknown" : raft_status.role) << "</li>"
+       << "<li><strong>Current Term:</strong> " << raft_status.term << "</li>"
+       << "<li><strong>Commit Index:</strong> " << raft_status.commit_index << "</li>"
+       << "<li><strong>Election Count:</strong> " << raft_status.election_count << "</li>"
+       << "</ul></div></div></div>";
+
+    // Participants
+    ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">RAFT Cluster Participants</p></header>"
+       << "<div class=\"card-content\"><div class=\"content\">"
+       << "<table class=\"table is-fullwidth is-striped\"><thead><tr><th>Address</th><th>Endpoints</th><th>Role</th></tr></thead><tbody>";
+    for (const auto& pair : participants) {
+        const std::string& raft_addr = pair.first;
+        const auto& p = pair.second;
+        ss << "<tr><td>";
+        if (!p.web_url.empty()) {
+            ss << "<a href=\"" << p.web_url << "\">" << raft_addr << "</a>";
+        } else {
+            ss << raft_addr;
+        }
+        ss << "</td><td>";
+        if (!p.rpc_addr.empty()) ss << "<span class=\"tag is-info is-light mr-1\">RPC: " << p.rpc_addr << "</span>";
+        if (!p.web_url.empty()) ss << "<a href=\"" << p.web_url << "\" class=\"tag is-link is-light mr-1\">Web UI</a>";
+        if (!p.prom_url.empty()) ss << "<a href=\"" << p.prom_url << "\" class=\"tag is-warning is-light mr-1\">Prometheus</a>";
+        ss << "</td><td>";
+        if (raft_addr == leader) {
+            ss << "<span class=\"tag is-success\">LEADER</span>";
+        } else {
+            ss << "Follower";
+        }
+        ss << "</td></tr>";
+    }
+    ss << "</tbody></table></div></div></div>";
+
+    ss << "</div><div class=\"column\">";
+
+    // Recent Events
+    ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">Recent RAFT Events</p></header>"
+       << "<div class=\"card-content\"><div class=\"content\">"
+       << "<table class=\"table is-fullwidth is-striped is-narrow\">"
+       << "<thead><tr><th>Time</th><th>Event</th></tr></thead><tbody>";
+    if (raft_status.events.empty()) {
+        ss << "<tr><td colspan=\"2\">No events recorded yet.</td></tr>";
+    } else {
+        // Show in reverse order (newest first)
+        for (auto it = raft_status.events.rbegin(); it != raft_status.events.rend(); ++it) {
+            ss << "<tr><td>" << it->time << "</td><td>" << it->event << "</td></tr>";
+        }
+    }
+    ss << "</tbody></table></div></div></div>";
+
+    ss << "</div></div>";
+
+    ss << GetFooter();
+    return ss.str();
+}
+
+std::string StatusPage::GetRpcHtml(const std::string& title, const std::vector<RpcStats>& stats, const std::vector<RpcRequestInfo>& incoming, const std::vector<RpcRequestInfo>& outgoing) {
     std::stringstream ss;
     ss << GetHeader(title);
     
@@ -174,18 +226,26 @@ std::string StatusPage::GetRpcHtml(const std::string& title, const std::vector<R
     }
     ss << "</tbody></table></div></div></div>";
     
-    ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">Last 5 Requests</p></header>"
-       << "<div class=\"card-content\"><div class=\"content\">";
-    for (size_t i = 0; i < last_requests.size(); ++i) {
-        const auto& r = last_requests[i];
-        ss << "<div class=\"box\">"
-           << "<strong>" << r.service << "/" << r.method << "</strong> - " << r.status << " (" << r.latency_ms << " ms) at " << r.start_time << "<br/>"
-           << "<details><summary>Request/Response</summary>"
-           << "<div class=\"columns\"><div class=\"column\"><h6>Request</h6><pre>" << r.request_text << "</pre></div>"
-           << "<div class=\"column\"><h6>Response</h6><pre>" << r.response_text << "</pre></div></div>"
-           << "</details></div>";
-    }
-    ss << "</div></div></div>";
+    auto render_requests = [&](const std::string& section_title, const std::vector<RpcRequestInfo>& requests) {
+        ss << "<div class=\"card mb-4\"><header class=\"card-header\"><p class=\"card-header-title\">" << section_title << "</p></header>"
+           << "<div class=\"card-content\"><div class=\"content\">";
+        if (requests.empty()) {
+            ss << "<p>No requests recorded yet.</p>";
+        }
+        for (size_t i = 0; i < requests.size(); ++i) {
+            const auto& r = requests[i];
+            ss << "<div class=\"box\">"
+               << "<strong>" << r.service << "/" << r.method << "</strong> - " << r.status << " (" << r.latency_ms << " ms) at " << r.start_time << "<br/>"
+               << "<details><summary>Request/Response</summary>"
+               << "<div class=\"columns\"><div class=\"column\"><h6>Request</h6><pre>" << r.request_text << "</pre></div>"
+               << "<div class=\"column\"><h6>Response</h6><pre>" << r.response_text << "</pre></div></div>"
+               << "</details></div>";
+        }
+        ss << "</div></div></div>";
+    };
+
+    render_requests("Last 5 Incoming Requests", incoming);
+    render_requests("Last 5 Outgoing Requests", outgoing);
     
     ss << GetFooter();
     return ss.str();

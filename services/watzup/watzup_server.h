@@ -10,6 +10,7 @@
 #include <prometheus/registry.h>
 #include "config.pb.h"
 #include "watzup_service.h"
+#include "services/common/status/status_base.h"
 
 namespace watzdb {
 
@@ -22,10 +23,6 @@ public:
     void Stop();
 
 private:
-    void SetupRoutes();
-    void HandleLogs(const httplib::Request& req, httplib::Response& res);
-    void StartHttpServer();
-
     WatzupConfig config_;
     GlobalConfig global_config_;
     
@@ -35,8 +32,8 @@ private:
     std::unique_ptr<WatzupProxyImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;
     
-    httplib::Server http_svr_;
-    std::thread http_thread_;
+    std::unique_ptr<StatusServerBase> status_server_;
+    
     std::atomic<bool> running_{false};
 };
 

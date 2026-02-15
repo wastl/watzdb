@@ -75,13 +75,70 @@ public:
     void SetWatzmannUrl(const std::string& url) { watzmann_url_ = url; }
     std::string GetWatzmannUrl() const { return watzmann_url_; }
 
-    void SetRaftLeader(const std::string& addr) { raft_leader_ = addr; }
-    std::string GetRaftLeader() const { return raft_leader_; }
-
-    void AddRaftParticipant(const std::string& raft_addr, const std::string& web_url = "") {
-        raft_participants_[raft_addr] = web_url;
+    void SetRaftLeader(const std::string& addr) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        raft_leader_ = addr;
     }
-    std::map<std::string, std::string> GetRaftParticipants() const { return raft_participants_; }
+    std::string GetRaftLeader() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return raft_leader_;
+    }
+
+    struct RaftParticipant {
+        std::string raft_addr;
+        std::string rpc_addr;
+        std::string web_url;
+        std::string prom_url;
+    };
+
+    void SetRaftParticipants(const std::map<std::string, RaftParticipant>& participants) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        raft_participants_ = participants;
+    }
+
+    void AddRaftParticipant(const std::string& raft_addr, const RaftParticipant& p) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        raft_participants_[raft_addr] = p;
+    }
+    std::map<std::string, RaftParticipant> GetRaftParticipants() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return raft_participants_;
+    }
+
+    struct RaftEvent {
+        std::string time;
+        std::string event;
+    };
+
+    struct RaftStatus {
+        int term = 0;
+        int commit_index = 0;
+        int election_count = 0;
+        std::string role;
+        std::vector<RaftEvent> events;
+    };
+
+    void UpdateRaftStatus(const RaftStatus& status) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        raft_status_ = status;
+    }
+
+    RaftStatus GetRaftStatus() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return raft_status_;
+    }
+
+    void AddRaftEvent(const std::string& event) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto now = std::chrono::system_clock::now();
+        auto in_time_t = std::chrono::system_clock::to_time_t(now);
+        std::stringstream ss;
+        ss << std::put_time(std::localtime(&in_time_t), "%Y-%m-%d %X");
+        raft_status_.events.push_back({ss.str(), event});
+        if (raft_status_.events.size() > 20) {
+            raft_status_.events.erase(raft_status_.events.begin());
+        }
+    }
 
     void SetShutdownCallback(std::function<void()> cb) { shutdown_cb_ = cb; }
     void Shutdown();
@@ -100,7 +157,8 @@ private:
     int prom_port_ = 0;
     std::string watzmann_url_;
     std::string raft_leader_;
-    std::map<std::string, std::string> raft_participants_;
+    std::map<std::string, RaftParticipant> raft_participants_;
+    RaftStatus raft_status_;
     std::function<void()> shutdown_cb_;
 };
 

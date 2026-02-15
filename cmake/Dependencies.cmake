@@ -70,3 +70,12 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(nuraft)
+
+# ========== ctemplate ==========
+FetchContent_Declare(
+    ctemplate
+    GIT_REPOSITORY https://github.com/OlafvdSpek/ctemplate.git
+    GIT_TAG ctemplate-2.4
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(ctemplate)

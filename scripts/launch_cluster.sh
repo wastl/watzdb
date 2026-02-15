@@ -55,9 +55,10 @@ do
   mkdir -p "$log_dir"
   echo "Watzmann $i (gRPC: $port, HTTP: $http_port, Prom: $prom_port, RAFT: $raft_port, Log: $log_dir)"
   ./${BUILD_DIR}/watzmann --config=$CONFIG_FILE --rpc_port=$port --web_port=$http_port --prom_port=$prom_port --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" --log_dir="$log_dir" &
+  sleep 2
 done
 
-sleep 2
+sleep 5
 
 # Watzmann leader address for tasks to report to (discovery now uses config, but let's keep it for compatibility if needed)
 WM_LEADER="localhost:$((BASE_PORT + 61))"
@@ -74,6 +75,7 @@ do
   mkdir -p $db_path "$log_dir"
   echo "  Watzlet $i (gRPC: $port, HTTP: $web_port, Prom: $prom_port, RAFT: $raft_port, Log: $log_dir)"
   ./${BUILD_DIR}/watzlet --config=$CONFIG_FILE --rpc_port=$port --web_port=$web_port --prom_port=$prom_port --db_path=$db_path --shard_id=$i --server_id=$((i+1)) --raft_endpoint="localhost:$raft_port" --watzmann_addr="$WM_LEADER" --heartbeat_interval=5 --log_dir="$log_dir" &
+  sleep 2
 done
 
 echo "Starting 2 Watzup proxies for Cluster $CLUSTER_ID..."

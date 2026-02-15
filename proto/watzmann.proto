@@ -42,8 +42,18 @@ message LookupResponse {
   repeated string follower_addresses = 4;
 }
 
+message WatzmannJoinClusterRequest {
+    int32 server_id = 1;
+    string endpoint = 2;
+}
+
+message WatzmannJoinClusterResponse {
+    Status status = 1;
+}
+
 service Watzmann {
   rpc RegisterWatzlet(RegisterWatzletRequest) returns (RegisterWatzletResponse);
   rpc RegisterWatzup(RegisterWatzupRequest) returns (RegisterWatzupResponse);
   rpc Lookup(LookupRequest) returns (LookupResponse);
+  rpc JoinCluster(WatzmannJoinClusterRequest) returns (WatzmannJoinClusterResponse);
 }

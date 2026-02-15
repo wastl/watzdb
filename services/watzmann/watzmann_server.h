@@ -10,7 +10,8 @@
 #include <prometheus/registry.h>
 #include "config.pb.h"
 #include "watzmann_service.h"
-#include "watzmann_raft.h"
+#include "services/common/status/status_base.h"
+#include "services/common/raft/raft_common.h"
 
 namespace watzdb {
 
@@ -23,26 +24,19 @@ public:
     void Stop();
 
 private:
-    void SetupRoutes();
-    void HandleLogs(const httplib::Request& req, httplib::Response& res);
     void StartHttpServer();
 
     WatzmannConfig config_;
     std::unique_ptr<prometheus::Exposer> exposer_;
     std::shared_ptr<prometheus::Registry> registry_;
     
-    nuraft::ptr<WatzmannStateMachine> sm_;
-    nuraft::ptr<WatzmannStateManager> smgr_;
-    nuraft::ptr<nuraft::raft_server> raft_instance_;
+    std::unique_ptr<RaftServerBase> raft_base_;
     
     std::unique_ptr<WatzmannServiceImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;
     
-    nuraft::ptr<nuraft::asio_service> asio_svc_;
-    nuraft::ptr<nuraft::context> ctx_;
+    std::unique_ptr<StatusServerBase> status_server_;
     
-    httplib::Server http_svr_;
-    std::thread http_thread_;
     std::atomic<bool> running_{false};
 };
 

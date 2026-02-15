@@ -1,0 +1,74 @@
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">RAFT Overview</p></header>
+    <div class="card-content">
+        <div class="content">
+            <ul>
+                <li><strong>Role:</strong> {{ROLE}}</li>
+                <li><strong>Current Term:</strong> {{TERM}}</li>
+                <li><strong>Commit Index:</strong> {{COMMIT_INDEX}}</li>
+                <li><strong>Election Count:</strong> {{ELECTION_COUNT}}</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">RAFT Cluster Participants</p></header>
+    <div class="card-content">
+        <div class="content">
+            <table class="table is-fullwidth is-striped">
+                <thead>
+                    <tr>
+                        <th>Address</th>
+                        <th>Endpoints</th>
+                        <th>Role</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#PARTICIPANTS}}
+                    <tr>
+                        <td>
+                            {{#WEB_URL_LINK}}
+                            <a href="{{WEB_URL}}">{{RAFT_ADDR}}</a>
+                            {{/WEB_URL_LINK}}
+                            {{^WEB_URL_LINK}}
+                            {{RAFT_ADDR}}
+                            {{/WEB_URL_LINK}}
+                        </td>
+                        <td>
+                            {{#RPC_ADDR}}<span class="tag is-info is-light mr-1">RPC: {{RPC_ADDR}}</span>{{/RPC_ADDR}}
+                            {{#WEB_URL}}<a href="{{WEB_URL}}" class="tag is-link is-light mr-1">Web UI</a>{{/WEB_URL}}
+                            {{#PROM_URL}}<a href="{{PROM_URL}}" class="tag is-warning is-light mr-1">Prometheus</a>{{/PROM_URL}}
+                        </td>
+                        <td>{{ROLE_TAG}}</td>
+                    </tr>
+                    {{/PARTICIPANTS}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Recent RAFT Events</p></header>
+    <div class="card-content">
+        <div class="content">
+            <table class="table is-fullwidth is-striped is-narrow">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Event</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#EVENTS}}
+                    <tr>
+                        <td>{{TIME}}</td>
+                        <td>{{EVENT}}</td>
+                    </tr>
+                    {{/EVENTS}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

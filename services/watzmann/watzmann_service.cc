@@ -12,7 +12,7 @@ WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards,
 }
 
 void WatzmannServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req, const google::protobuf::Message* res) {
-    Metrics::Get().RecordRpc("Watzmann", method, status, latency_ms, nullptr, nullptr);
+    Metrics::Get().RecordRpc("Watzmann", method, status, latency_ms, req, res);
 }
 
 grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) {
@@ -27,6 +27,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
                 return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
             }
 
+            LOG(INFO) << "Watzmann: RAFT leader, appending entry";
             RaftLogEntry entry;
             entry.set_type(RaftLogEntry::REGISTER);
             entry.mutable_register_request()->CopyFrom(*request);
@@ -39,7 +40,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
                 return grpc::Status::OK;
             }
 
-            nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
+            nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size() + 1);
             buf->put(serialized);
             auto result = raft_instance_->append_entries({buf});
 
@@ -51,6 +52,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
             }
 
             if (result->get_accepted()) {
+                LOG(INFO) << "Watzmann: RAFT request accepted, waiting for consensus...";
                 while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 }
@@ -114,7 +116,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
                 return grpc::Status::OK;
             }
 
-            nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size());
+            nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(serialized.size() + 1);
             buf->put(serialized);
             auto result = raft_instance_->append_entries({buf});
 
@@ -126,6 +128,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
             }
 
             if (result->get_accepted()) {
+                LOG(INFO) << "Watzmann: RAFT request accepted (Watzup), waiting for consensus...";
                 while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 }
@@ -166,6 +169,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
 }
 
 void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
+    LOG(INFO) << "Watzmann: Applying RegisterWatzlet for " << request.address() << " (shard " << request.watzlet_id() << ", leader=" << request.is_leader() << ")";
     std::lock_guard<std::mutex> lock(mutex_);
     WatzletInfo& info = watzlets_[request.address()];
     info.id = request.watzlet_id();
@@ -184,6 +188,7 @@ void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
 }
 
 void WatzmannServiceImpl::ApplyRegisterWatzup(const RegisterWatzupRequest& request) {
+    LOG(INFO) << "Watzmann: Applying RegisterWatzup for " << request.address() << " (id " << request.watzup_id() << ")";
     std::lock_guard<std::mutex> lock(mutex_);
     WatzupInfo& info = watzups_[std::to_string(request.watzup_id())];
     info.id = request.watzup_id();
@@ -255,6 +260,39 @@ std::map<std::string, WatzletInfo> WatzmannServiceImpl::GetWatzlets() {
 std::map<std::string, WatzupInfo> WatzmannServiceImpl::GetWatzups() {
     std::lock_guard<std::mutex> lock(mutex_);
     return watzups_;
+}
+
+grpc::Status WatzmannServiceImpl::JoinCluster(grpc::ServerContext* context, const WatzmannJoinClusterRequest* request, WatzmannJoinClusterResponse* response) {
+    if (!raft_instance_) {
+        response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+        response->mutable_status()->set_message("RAFT not enabled");
+        return grpc::Status::OK;
+    }
+
+    if (!raft_instance_->is_leader()) {
+        response->mutable_status()->set_code(Status::NOT_LEADER);
+        return grpc::Status::OK;
+    }
+
+    nuraft::srv_config srv(request->server_id(), request->endpoint());
+    auto result = raft_instance_->add_srv(srv);
+
+    if (result->get_accepted()) {
+        while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        if (result->get_result_code() == nuraft::cmd_result_code::OK) {
+            response->mutable_status()->set_code(Status::OK);
+        } else {
+            response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+            response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+        }
+    } else {
+        response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+        response->mutable_status()->set_message("Add server request rejected");
+    }
+
+    return grpc::Status::OK;
 }
 
 } // namespace watzdb

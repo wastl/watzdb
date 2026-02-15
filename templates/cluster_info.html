@@ -1,0 +1,65 @@
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Registered Watzlets</p></header>
+    <div class="card-content">
+        <div class="content">
+            <table class="table is-fullwidth is-striped">
+                <thead>
+                    <tr>
+                        <th>Shard ID</th>
+                        <th>Address</th>
+                        <th>Role</th>
+                        <th>Keys</th>
+                        <th>Size (B)</th>
+                        <th>Last Seen</th>
+                        <th>Status</th>
+                        <th>Link</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#WATZLETS}}
+                    <tr>
+                        <td>{{SHARD_ID}}</td>
+                        <td>{{ADDRESS}}</td>
+                        <td>{{ROLE}}</td>
+                        <td>{{KEYS}}</td>
+                        <td>{{SIZE}}</td>
+                        <td>{{LAST_SEEN}}</td>
+                        <td>{{STATUS_TAG}}</td>
+                        <td><a href="{{LINK}}">Status</a></td>
+                    </tr>
+                    {{/WATZLETS}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Registered Watzups</p></header>
+    <div class="card-content">
+        <div class="content">
+            <table class="table is-fullwidth is-striped">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Address</th>
+                        <th>Last Seen</th>
+                        <th>Status</th>
+                        <th>Link</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#WATZUPS}}
+                    <tr>
+                        <td>{{ID}}</td>
+                        <td>{{ADDRESS}}</td>
+                        <td>{{LAST_SEEN}}</td>
+                        <td>{{STATUS_TAG}}</td>
+                        <td><a href="{{LINK}}">Status</a></td>
+                    </tr>
+                    {{/WATZUPS}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

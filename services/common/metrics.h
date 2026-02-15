@@ -19,12 +19,13 @@ public:
     void Initialize(std::shared_ptr<prometheus::Registry> registry);
 
     void RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms, 
-                   const google::protobuf::Message* request = nullptr, const google::protobuf::Message* response = nullptr);
+                   const google::protobuf::Message* request = nullptr, const google::protobuf::Message* response = nullptr, bool incoming = true);
 
     void UpdateProcessMetrics();
 
     std::vector<RpcStats> GetRpcStats() const;
-    std::vector<RpcRequestInfo> GetLastRequests() const;
+    std::vector<RpcRequestInfo> GetIncomingRequests() const;
+    std::vector<RpcRequestInfo> GetOutgoingRequests() const;
 
 private:
     Metrics();
@@ -48,7 +49,8 @@ private:
 
     mutable std::mutex mutex_;
     std::map<std::pair<std::string, std::string>, MethodStats> stats_;
-    std::deque<RpcRequestInfo> last_requests_;
+    std::deque<RpcRequestInfo> incoming_requests_;
+    std::deque<RpcRequestInfo> outgoing_requests_;
 };
 
 } // namespace watzdb

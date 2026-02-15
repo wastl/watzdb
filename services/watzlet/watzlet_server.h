@@ -10,7 +10,8 @@
 #include <thread>
 #include "config.pb.h"
 #include "watzlet_service.h"
-#include "services/watzlet/raft_stuff.h"
+#include "services/common/status/status_base.h"
+#include "services/common/raft/raft_common.h"
 #include "rocksdb/db.h"
 
 namespace watzdb {
@@ -24,26 +25,17 @@ public:
     void Stop();
 
 private:
-    void SetupRoutes();
-    void HandleLogs(const httplib::Request& req, httplib::Response& res);
     WatzletConfig config_;
     std::unique_ptr<prometheus::Exposer> exposer_;
     std::shared_ptr<prometheus::Registry> registry_;
     
     std::unique_ptr<rocksdb::DB> db_;
     
-    nuraft::ptr<WatzdbStateMachine> sm_;
-    nuraft::ptr<WatzdbStateManager> smgr_;
-    nuraft::ptr<nuraft::raft_server> raft_instance_;
-    
+    std::unique_ptr<RaftServerBase> raft_base_;
     std::unique_ptr<WatzletServiceImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;
     
-    nuraft::ptr<nuraft::asio_service> asio_svc_;
-    nuraft::ptr<nuraft::context> ctx_;
-    
-    httplib::Server http_svr_;
-    std::thread http_thread_;
+    std::unique_ptr<StatusServerBase> status_server_;
     
     std::atomic<bool> running_{false};
 };
