@@ -5,7 +5,7 @@
 #include <grpcpp/grpcpp.h>
 #include "watzmann.grpc.pb.h"
 #include "watzlet.grpc.pb.h"
-#include "services/common/raft_interface.h"
+#include "services/common/raft/raft_interface.h"
 
 namespace watzdb {
 

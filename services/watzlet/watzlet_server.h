@@ -11,10 +11,44 @@
 #include "config.pb.h"
 #include "watzlet_service.h"
 #include "services/common/status/status_base.h"
-#include "services/common/raft/raft_common.h"
+#include "services/common/raft/raft_node.h"
 #include "rocksdb/db.h"
 
 namespace watzdb {
+
+class WatzletRaftNode : public raft::RaftNode {
+public:
+    WatzletRaftNode(const raft::RaftConfig& config, rocksdb::DB* db)
+        : raft::RaftNode(config), db_(db) {}
+
+    absl::Status ApplyEntry(const RaftLogEntry& entry) override {
+        if (!db_) return absl::FailedPreconditionError("DB not set");
+
+        rocksdb::WriteOptions wo;
+        rocksdb::Status s;
+        switch (entry.type()) {
+            case RaftLogEntry::PUT:
+                s = db_->Put(wo, entry.put().key(), entry.put().value());
+                break;
+            case RaftLogEntry::DELETE:
+                s = db_->Delete(wo, entry.delete_().key());
+                break;
+            case RaftLogEntry::DELETE_RANGE:
+                s = db_->DeleteRange(wo, db_->DefaultColumnFamily(), entry.delete_range().start_key(), entry.delete_range().end_key());
+                break;
+            default:
+                return absl::InvalidArgumentError("Unknown commit type");
+        }
+
+        if (!s.ok()) {
+            return absl::InternalError(s.ToString());
+        }
+        return absl::OkStatus();
+    }
+
+private:
+    rocksdb::DB* db_;
+};
 
 class WatzletServer {
 public:
@@ -31,7 +65,7 @@ private:
     
     std::unique_ptr<rocksdb::DB> db_;
     
-    std::unique_ptr<RaftServerBase> raft_base_;
+    std::unique_ptr<WatzletRaftNode> raft_node_;
     std::unique_ptr<WatzletServiceImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;
     

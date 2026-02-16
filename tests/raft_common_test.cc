@@ -1,0 +1,204 @@
+#include <gtest/gtest.h>
+#include "services/common/raft/raft_node.h"
+#include "raft.pb.h"
+#include <chrono>
+#include <thread>
+#include <vector>
+#include <memory>
+#include <filesystem>
+
+namespace watzdb::raft {
+
+class TestRaftNode : public RaftNode {
+public:
+    TestRaftNode(const RaftConfig& config) : RaftNode(config) {}
+
+    absl::Status ApplyEntry(const RaftLogEntry& entry) override {
+        std::lock_guard<std::mutex> lock(mu_);
+        applied_entries_.push_back(entry);
+        return absl::OkStatus();
+    }
+
+    std::vector<RaftLogEntry> GetAppliedEntries() {
+        std::lock_guard<std::mutex> lock(mu_);
+        return applied_entries_;
+    }
+
+private:
+    std::mutex mu_;
+    std::vector<RaftLogEntry> applied_entries_;
+};
+
+class RaftCommonTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        std::filesystem::remove_all("raft_test_data");
+        std::filesystem::create_directory("raft_test_data");
+    }
+
+    void TearDown() override {
+        for (auto& node : nodes_) {
+            if (node) node->Shutdown();
+        }
+        nodes_.clear();
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        std::filesystem::remove_all("raft_test_data");
+    }
+
+    std::vector<std::unique_ptr<TestRaftNode>> nodes_;
+
+    void CreateCluster(int num_nodes) {
+        int base_port = 11000;
+        // Start Node 1 first
+        RaftConfig cfg1;
+        cfg1.node_id = 1;
+        cfg1.endpoint = "127.0.0.1:" + std::to_string(base_port + 1);
+        cfg1.seed_endpoint = "";
+        cfg1.registry = std::make_shared<prometheus::Registry>();
+        cfg1.log_name = "Node1";
+        auto node1 = std::make_unique<TestRaftNode>(cfg1);
+        ASSERT_TRUE(node1->Initialize().ok());
+        nodes_.push_back(std::move(node1));
+
+        // Wait for Node 1 to become leader
+        bool node1_leader = false;
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            if (nodes_[0]->isLeader()) {
+                node1_leader = true;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+        ASSERT_TRUE(node1_leader) << "Node 1 failed to become leader";
+
+        // Start other nodes and add them
+        for (int i = 2; i <= num_nodes; ++i) {
+            RaftConfig cfg;
+            cfg.node_id = i;
+            cfg.endpoint = "127.0.0.1:" + std::to_string(base_port + i);
+            cfg.seed_endpoint = "127.0.0.1:" + std::to_string(base_port + 1);
+            cfg.registry = std::make_shared<prometheus::Registry>();
+            cfg.log_name = "Node" + std::to_string(i);
+            
+            auto node = std::make_unique<TestRaftNode>(cfg);
+            ASSERT_TRUE(node->Initialize().ok());
+            
+            nuraft::srv_config srv_cfg(i, cfg.endpoint);
+            auto result = nodes_[0]->GetRaftInstance()->add_srv(srv_cfg);
+            ASSERT_TRUE(result->get_accepted()) << "Failed to add Node " << i;
+            
+            nodes_.push_back(std::move(node));
+        }
+
+        // Wait for all nodes to see the full cluster config
+        bool cluster_synced = false;
+        for (int attempt = 0; attempt < 100; ++attempt) {
+            int synced_count = 0;
+            for (auto& node : nodes_) {
+                if (node->GetRaftInstance()->get_config()->get_servers().size() == (size_t)num_nodes) {
+                    synced_count++;
+                }
+            }
+            if (synced_count == num_nodes) {
+                cluster_synced = true;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+        ASSERT_TRUE(cluster_synced) << "Cluster config failed to sync to all nodes";
+    }
+
+    TestRaftNode* GetLeader() {
+        for (auto& node : nodes_) {
+            if (node && node->isLeader()) return node.get();
+        }
+        return nullptr;
+    }
+};
+
+TEST_F(RaftCommonTest, ReplicationConsistencyLeaderFailoverCatchup) {
+    CreateCluster(3);
+    auto leader = GetLeader();
+    ASSERT_NE(leader, nullptr);
+
+    RaftLogEntry entry;
+    entry.set_type(RaftLogEntry::PUT);
+    entry.mutable_put()->set_key("key1");
+    entry.mutable_put()->set_value("value1");
+
+    ASSERT_TRUE(leader->SendEntry(entry).ok());
+    
+    bool committed = false;
+    for (int i = 0; i < 50; ++i) {
+        bool all_synced = true;
+        for (auto& node : nodes_) {
+            if (node->GetAppliedEntries().empty()) { all_synced = false; break; }
+        }
+        if (all_synced) { committed = true; break; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    ASSERT_TRUE(committed);
+
+    auto first_node_entries = nodes_[0]->GetAppliedEntries();
+    for (size_t i = 1; i < nodes_.size(); ++i) {
+        auto other_entries = nodes_[i]->GetAppliedEntries();
+        ASSERT_EQ(first_node_entries.size(), other_entries.size());
+        for (size_t j = 0; j < first_node_entries.size(); ++j) {
+            ASSERT_EQ(first_node_entries[j].put().key(), other_entries[j].put().key());
+        }
+    }
+
+    int leader_id = leader->config_.node_id;
+    int leader_idx = -1;
+    for (int i = 0; i < (int)nodes_.size(); ++i) {
+        if (nodes_[i]->config_.node_id == leader_id) { leader_idx = i; break; }
+    }
+    auto stopped_node_cfg = nodes_[leader_idx]->config_;
+    nodes_[leader_idx]->Shutdown();
+    nodes_[leader_idx].reset();
+
+    TestRaftNode* new_leader = nullptr;
+    for (int i = 0; i < 100; ++i) {
+        new_leader = GetLeader();
+        if (new_leader && new_leader->config_.node_id != leader_id) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    ASSERT_NE(new_leader, nullptr);
+
+    RaftLogEntry entry2;
+    entry2.set_type(RaftLogEntry::PUT);
+    entry2.mutable_put()->set_key("key2");
+    entry2.mutable_put()->set_value("value2");
+    
+    // Try appending a few times if leadership hasn't fully transferred yet
+    bool sent = false;
+    for (int i = 0; i < 50; ++i) {
+        new_leader = GetLeader();
+        if (new_leader && new_leader->config_.node_id != leader_id) {
+            if (new_leader->SendEntry(entry2).ok()) {
+                sent = true;
+                break;
+            }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    ASSERT_TRUE(sent);
+
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+
+    nodes_[leader_idx] = std::make_unique<TestRaftNode>(stopped_node_cfg);
+    ASSERT_TRUE(nodes_[leader_idx]->Initialize().ok());
+    
+    bool caught_up = false;
+    for (int i = 0; i < 50; ++i) {
+        auto entries = nodes_[leader_idx]->GetAppliedEntries();
+        for (const auto& e : entries) {
+            if (e.put().key() == "key2") { caught_up = true; break; }
+        }
+        if (caught_up) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    ASSERT_TRUE(caught_up);
+}
+
+} // namespace watzdb::raft

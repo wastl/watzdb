@@ -13,7 +13,7 @@
 #include <libnuraft/nuraft.hxx>
 #include <atomic>
 #include <future>
-#include "services/common/raft_interface.h"
+#include "services/common/raft/raft_node.h"
 
 namespace watzdb {
 
@@ -39,7 +39,9 @@ struct WatzupInfo {
 
 class WatzmannServiceImpl final : public Watzmann::Service {
 public:
-    WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft);
+    WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards);
+
+    void SetRaftNode(raft::RaftNode* raft_node) { raft_node_ = raft_node; }
 
     grpc::Status RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) override;
     grpc::Status RegisterWatzup(grpc::ServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) override;
@@ -60,11 +62,11 @@ private:
 
     int32_t prefix_len_;
     int32_t num_shards_;
-    std::shared_ptr<RaftInterface> raft_instance_;
     std::mutex mutex_;
     std::map<std::string, WatzletInfo> watzlets_;
     std::map<std::string, WatzupInfo> watzups_;
     std::map<int32_t, std::string> leaders_;
+    raft::RaftNode* raft_node_ = nullptr;
 };
 
 } // namespace watzdb

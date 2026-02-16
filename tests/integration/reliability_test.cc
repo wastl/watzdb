@@ -13,7 +13,7 @@ class ReliabilityTest : public ::testing::Test {
 protected:
     void SetUp() override {
         // Setup 1 Watzmann master
-        watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr);
+        watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5);
         grpc::ServerBuilder w_builder;
         w_builder.AddListeningPort("127.0.0.1:50061", grpc::InsecureServerCredentials());
         w_builder.RegisterService(watzmann_service.get());
@@ -40,7 +40,7 @@ TEST_F(ReliabilityTest, WatzletRestartReliability) {
     rocksdb::DB::Open(options, db_path, &db_raw);
 
     {
-        auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), 0, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{"127.0.0.1:50061"});
+        auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), 0, 3, 5, std::vector<std::string>{"127.0.0.1:50061"}, "1");
         service->SetRpcPort(50051);
         service->SetHeartbeatInterval(1); // 1 second heartbeat
         
@@ -66,7 +66,7 @@ TEST_F(ReliabilityTest, WatzletRestartReliability) {
     // Restart
     rocksdb::DB::Open(options, db_path, &db_raw);
     {
-        auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), 0, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{"127.0.0.1:50061"});
+        auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), 0, 3, 5, std::vector<std::string>{"127.0.0.1:50061"}, "1");
         service->SetRpcPort(50051);
         service->SetHeartbeatInterval(1);
         

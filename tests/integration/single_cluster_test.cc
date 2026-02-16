@@ -13,7 +13,7 @@ protected:
     void SetUp() override {
         // Setup 1 Watzmann master
         watzmann_registry = std::make_shared<prometheus::Registry>();
-        watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr);
+        watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5);
         
         grpc::ServerBuilder w_builder;
         w_builder.AddListeningPort("127.0.0.1:50061", grpc::InsecureServerCredentials());
@@ -32,10 +32,7 @@ protected:
             auto registry = std::make_shared<prometheus::Registry>();
             watzlet_registries.push_back(registry);
             
-            // For integration test, we might want to mock raft or use a real one.
-            // Using nullptr for raft_instance means it won't be a leader, so we can't test writes easily
-            // unless we mock it.
-            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{"127.0.0.1:50061"});
+            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, std::vector<std::string>{"127.0.0.1:50061"}, "1");
             
             grpc::ServerBuilder b;
             std::string addr = "127.0.0.1:" + std::to_string(50051 + i);
@@ -71,14 +68,12 @@ TEST_F(SingleClusterIntegrationTest, ClusterStartupAndBasicPutGet) {
     watzlet_services[0]->SetLeaderForTests(true);
     for (int i = 0; i < 5; ++i) {
         grpc::ServerContext ctx;
-        RegisterRequest req;
+        RegisterWatzletRequest req;
         req.set_watzlet_id(i);
         req.set_address("127.0.0.1:" + std::to_string(50051 + i));
-        req.set_num_keys(0);
-        req.set_data_size(0);
         req.set_is_leader(i == 0);
-        RegisterResponse resp;
-        auto s = watzmann_service->Register(&ctx, &req, &resp);
+        RegisterWatzletResponse resp;
+        auto s = watzmann_service->RegisterWatzlet(&ctx, &req, &resp);
         ASSERT_TRUE(s.ok());
         ASSERT_EQ(resp.status().code(), Status::OK);
     }

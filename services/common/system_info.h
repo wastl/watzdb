@@ -10,6 +10,8 @@
 #include <mutex>
 #include <chrono>
 
+#include "services/common/raft/raft_status.h"
+
 namespace watzdb {
 
 struct ProcessInfo {
@@ -85,6 +87,8 @@ public:
     }
 
     struct RaftParticipant {
+        int id;
+        std::string endpoint;
         std::string raft_addr;
         std::string rpc_addr;
         std::string web_url;
@@ -104,19 +108,6 @@ public:
         std::lock_guard<std::mutex> lock(mutex_);
         return raft_participants_;
     }
-
-    struct RaftEvent {
-        std::string time;
-        std::string event;
-    };
-
-    struct RaftStatus {
-        int term = 0;
-        int commit_index = 0;
-        int election_count = 0;
-        std::string role;
-        std::vector<RaftEvent> events;
-    };
 
     void UpdateRaftStatus(const RaftStatus& status) {
         std::lock_guard<std::mutex> lock(mutex_);

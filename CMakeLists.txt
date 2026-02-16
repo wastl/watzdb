@@ -93,7 +93,12 @@ add_library(watzdb_common STATIC
     services/common/status/log_module.cc
     services/common/status/watzup_module.cc
     services/common/status/query_module.cc
-    services/common/raft/raft_common.cc
+    services/common/status/status_page.cc
+    services/common/raft/raft_node.cpp
+    services/common/raft/log_store.cc
+    services/common/raft/state_manager.cc
+    services/common/raft/state_machine.cc
+    services/common/raft/raft_server.cc
 )
 target_include_directories(watzdb_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_common PUBLIC
@@ -222,6 +227,7 @@ add_watz_test(multi_cluster_test tests/integration/multi_cluster_test.cc)
 add_watz_test(streaming_test tests/integration/streaming_test.cc)
 add_watz_test(watzmann_raft_test tests/integration/watzmann_raft_test.cc)
 add_watz_test(watzup_test tests/integration/watzup_test.cc)
+add_watz_test(watzmann_raft_unit_test tests/raft_common_test.cc)
 add_watz_test(watzmann_unit_test tests/unit/watzmann_unit_test.cc)
 add_watz_test(watzlet_unit_test tests/unit/watzlet_unit_test.cc)
 add_watz_test(watzup_unit_test tests/unit/watzup_unit_test.cc)

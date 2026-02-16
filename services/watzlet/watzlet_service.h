@@ -14,14 +14,14 @@
 #include <libnuraft/nuraft.hxx>
 #include <atomic>
 #include <future>
-#include "services/common/raft_interface.h"
+#include "services/common/raft/raft_node.h"
 
 namespace watzdb {
 
 class WatzletServiceImpl final : public Watzlet::Service {
 public:
-    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, const std::vector<std::string>& watzmann_endpoints, const std::string& cluster_id);
-    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::shared_ptr<RaftInterface> raft, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, const std::string& cluster_id);
+    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, const std::string& cluster_id);
+    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, const std::string& cluster_id);
     ~WatzletServiceImpl();
 
     // Test-only helper to bypass RAFT leader requirement in unit/integration tests
@@ -45,6 +45,8 @@ public:
     void SetPromPort(int32_t port) { prom_port_ = port; }
     void SetRpcPort(int32_t port) { rpc_port_ = port; }
     void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
+    void SetRaftNode(raft::RaftNode* raft_node) { raft_node_ = raft_node; }
+    rocksdb::DB* GetDb() { return db_.get(); }
 
 private:
     grpc::Status PutInternal(grpc::ServerContext* context, const PutRequest* request, PutResponse* response);
@@ -61,7 +63,6 @@ private:
     std::string public_addr_;
     int32_t prefix_len_;
     int32_t num_shards_;
-    std::shared_ptr<RaftInterface> raft_instance_;
     std::atomic<bool> force_leader_for_tests_{false};
     prometheus::Family<prometheus::Counter>* rpc_counter_;
     prometheus::Family<prometheus::Summary>* rpc_latency_;
@@ -75,6 +76,7 @@ private:
     std::thread reporting_thread_;
     int32_t heartbeat_interval_sec_ = 5;
     bool last_leader_state_{false};
+    raft::RaftNode* raft_node_ = nullptr;
 };
 
 } // namespace watzdb

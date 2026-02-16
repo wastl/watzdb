@@ -147,7 +147,7 @@ std::string StatusPage::GetStatusHtml(const std::string& title, const google::pr
     return ss.str();
 }
 
-std::string StatusPage::GetRaftHtml(const std::string& title, const SystemInfo::RaftStatus& raft_status, const std::map<std::string, SystemInfo::RaftParticipant>& participants, const std::string& leader) {
+std::string StatusPage::GetRaftHtml(const std::string& title, const RaftStatus& raft_status, const std::map<std::string, SystemInfo::RaftParticipant>& participants, const std::string& leader) {
     std::stringstream ss;
     ss << GetHeader(title);
 
