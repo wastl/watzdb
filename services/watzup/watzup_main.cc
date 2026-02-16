@@ -24,6 +24,7 @@ ABSL_FLAG(std::string, cluster_id, "1", "Local cluster ID");
 ABSL_FLAG(int32_t, heartbeat_interval, 5, "Heartbeat interval in seconds");
 ABSL_FLAG(std::string, public_addr, "", "Public address (host:port) to report");
 ABSL_FLAG(std::string, log_dir, "", "Directory to store log files");
+ABSL_FLAG(int32_t, watzup_id, 0, "Unique ID of this watzup proxy");
 
 class FileLogSink : public absl::LogSink {
 public:
@@ -84,6 +85,9 @@ int main(int argc, char** argv) {
     }
     if (!absl::GetFlag(FLAGS_public_addr).empty()) {
         watzup_config->set_public_addr(absl::GetFlag(FLAGS_public_addr));
+    }
+    if (absl::GetFlag(FLAGS_watzup_id) != 0 || watzup_config->watzup_id() == 0) {
+        watzup_config->set_watzup_id(absl::GetFlag(FLAGS_watzup_id));
     }
 
     watzdb::WatzupServer server(*watzup_config, global_config);

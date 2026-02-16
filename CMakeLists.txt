@@ -92,6 +92,8 @@ add_library(watzdb_common STATIC
     services/common/status/cluster_module.cc
     services/common/status/log_module.cc
     services/common/status/watzup_module.cc
+    services/common/status/query_module.cc
+    services/common/raft/raft_common.cc
 )
 target_include_directories(watzdb_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_common PUBLIC
@@ -198,7 +200,7 @@ set(TEST_COMMON_SRCS
 )
 
 macro(add_watz_test name src)
-    add_executable(${name} ${src} ${TEST_COMMON_SRCS})
+    add_executable(${name} ${src} ${TEST_COMMON_SRCS} services/watzmann/watzmann_server.cc services/watzlet/watzlet_server.cc services/watzup/watzup_server.cc)
     target_link_libraries(${name} PRIVATE 
         GTest::gtest_main 
         GTest::gmock
@@ -224,6 +226,7 @@ add_watz_test(watzmann_unit_test tests/unit/watzmann_unit_test.cc)
 add_watz_test(watzlet_unit_test tests/unit/watzlet_unit_test.cc)
 add_watz_test(watzup_unit_test tests/unit/watzup_unit_test.cc)
 add_watz_test(reliability_test tests/integration/reliability_test.cc)
+add_watz_test(watzmann_multi_node_test tests/integration/watzmann_multi_node_test.cc)
 
 add_executable(watzmann_web_test tests/watzmann_web_test.cc services/watzmann/watzmann_server.cc services/watzmann/watzmann_service.cc)
 target_link_libraries(watzmann_web_test PRIVATE

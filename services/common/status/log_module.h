@@ -10,6 +10,13 @@ public:
     std::string GetModuleName() const override;
     std::string GetModuleId() const override;
     std::string GetHtml() override;
+    void HandleRequest(const httplib::Request& req) override;
+
+private:
+    // Paging state derived from query params on each request
+    // page = 0 means newest (last) 100 lines; page = 1 next older 100, etc.
+    int page_ = 0;
+    static constexpr int kPageSize = 100;
 };
 
 } // namespace watzdb

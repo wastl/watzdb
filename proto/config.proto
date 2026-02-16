@@ -41,6 +41,7 @@ message WatzupConfig {
   string cluster_id = 4;
   int32 heartbeat_interval_sec = 5;
   string public_addr = 6;
+  int32 watzup_id = 7;
 }
 
 message GlobalConfig {

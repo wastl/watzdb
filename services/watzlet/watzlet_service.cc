@@ -52,8 +52,12 @@ void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::str
 }
 
 bool WatzletServiceImpl::IsCorrectShard(const std::string& key) {
-    if (key.length() < (size_t)prefix_len_) return false;
-    std::string prefix = key.substr(0, prefix_len_);
+    std::string prefix;
+    if (key.length() < (size_t)prefix_len_) {
+        prefix = key;
+    } else {
+        prefix = key.substr(0, prefix_len_);
+    }
     size_t hash = std::hash<std::string>{}(prefix);
     return (int32_t)(hash % num_shards_) == shard_id_;
 }
@@ -94,16 +98,23 @@ grpc::Status WatzletServiceImpl::PutInternal(grpc::ServerContext* context, const
         auto result = raft_instance_->append_entries({buf});
         if (result->get_accepted()) {
             // Wait for consensus
-            int timeout_ms = 5000;
-            while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET && timeout_ms > 0) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                timeout_ms -= 10;
-            }
-            if (result->get_result_code() == nuraft::cmd_result_code::OK) {
-                response->mutable_status()->set_code(Status::OK);
+            auto promise = std::make_shared<std::promise<nuraft::cmd_result_code>>();
+            auto future = promise->get_future();
+            result->when_ready([promise](nuraft::cmd_result<nuraft::ptr<nuraft::buffer>>& res, nuraft::ptr<std::exception>&) mutable {
+                promise->set_value(res.get_result_code());
+            });
+
+            if (future.wait_for(std::chrono::seconds(5)) == std::future_status::ready) {
+                auto code = future.get();
+                if (code == nuraft::cmd_result_code::OK) {
+                    response->mutable_status()->set_code(Status::OK);
+                } else {
+                    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                    response->mutable_status()->set_message("RAFT error: " + std::to_string(code));
+                }
             } else {
                 response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-                response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+                response->mutable_status()->set_message("RAFT timeout");
             }
         } else {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
@@ -159,14 +170,23 @@ grpc::Status WatzletServiceImpl::Delete(grpc::ServerContext* context, const Dele
         buf->put(serialized);
         auto result = raft_instance_->append_entries({buf});
         if (result->get_accepted()) {
-            while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            }
-            if (result->get_result_code() == nuraft::cmd_result_code::OK) {
-                response->mutable_status()->set_code(Status::OK);
+            auto promise = std::make_shared<std::promise<nuraft::cmd_result_code>>();
+            auto future = promise->get_future();
+            result->when_ready([promise](nuraft::cmd_result<nuraft::ptr<nuraft::buffer>>& res, nuraft::ptr<std::exception>&) mutable {
+                promise->set_value(res.get_result_code());
+            });
+
+            if (future.wait_for(std::chrono::seconds(5)) == std::future_status::ready) {
+                auto code = future.get();
+                if (code == nuraft::cmd_result_code::OK) {
+                    response->mutable_status()->set_code(Status::OK);
+                } else {
+                    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                    response->mutable_status()->set_message("RAFT error: " + std::to_string(code));
+                }
             } else {
                 response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-                response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+                response->mutable_status()->set_message("RAFT timeout");
             }
         } else {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
@@ -199,14 +219,23 @@ grpc::Status WatzletServiceImpl::DeleteRange(grpc::ServerContext* context, const
         buf->put(serialized);
         auto result = raft_instance_->append_entries({buf});
         if (result->get_accepted()) {
-            while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            }
-            if (result->get_result_code() == nuraft::cmd_result_code::OK) {
-                response->mutable_status()->set_code(Status::OK);
+            auto promise = std::make_shared<std::promise<nuraft::cmd_result_code>>();
+            auto future = promise->get_future();
+            result->when_ready([promise](nuraft::cmd_result<nuraft::ptr<nuraft::buffer>>& res, nuraft::ptr<std::exception>&) mutable {
+                promise->set_value(res.get_result_code());
+            });
+
+            if (future.wait_for(std::chrono::seconds(5)) == std::future_status::ready) {
+                auto code = future.get();
+                if (code == nuraft::cmd_result_code::OK) {
+                    response->mutable_status()->set_code(Status::OK);
+                } else {
+                    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                    response->mutable_status()->set_message("RAFT error: " + std::to_string(code));
+                }
             } else {
                 response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-                response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+                response->mutable_status()->set_message("RAFT timeout");
             }
         } else {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
@@ -263,14 +292,23 @@ grpc::Status WatzletServiceImpl::WriteBatch(grpc::ServerContext* context, grpc::
         buf->put(serialized);
         auto result = raft_instance_->append_entries({buf});
         if (result->get_accepted()) {
-            while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-            }
-            if (result->get_result_code() == nuraft::cmd_result_code::OK) {
-                response->mutable_status()->set_code(Status::OK);
+            auto promise = std::make_shared<std::promise<nuraft::cmd_result_code>>();
+            auto future = promise->get_future();
+            result->when_ready([promise](nuraft::cmd_result<nuraft::ptr<nuraft::buffer>>& res, nuraft::ptr<std::exception>&) mutable {
+                promise->set_value(res.get_result_code());
+            });
+
+            if (future.wait_for(std::chrono::seconds(10)) == std::future_status::ready) {
+                auto code = future.get();
+                if (code == nuraft::cmd_result_code::OK) {
+                    response->mutable_status()->set_code(Status::OK);
+                } else {
+                    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                    response->mutable_status()->set_message("RAFT error: " + std::to_string(code));
+                }
             } else {
                 response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-                response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
+                response->mutable_status()->set_message("RAFT timeout");
             }
         } else {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);

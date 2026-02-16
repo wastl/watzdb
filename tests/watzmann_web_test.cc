@@ -104,6 +104,16 @@ TEST_F(WatzmannWebTest, StatusAndClusterPages) {
     ASSERT_TRUE(res);
     EXPECT_EQ(res->body.find("localhost:50051"), std::string::npos);
     EXPECT_EQ(res->body.find("localhost:50071"), std::string::npos);
+    
+    // 6. Verify JSON output for /cluster
+    cli.set_default_headers({{"Accept", "application/json"}});
+    res = cli.Get("/cluster");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 200);
+    EXPECT_NE(res->body.find("\"shard_id\":0"), std::string::npos);
+    EXPECT_NE(res->body.find("\"address\":\"localhost:50051\""), std::string::npos);
+    EXPECT_NE(res->body.find("\"watzups\""), std::string::npos);
+    EXPECT_NE(res->body.find("\"address\":\"localhost:50071\""), std::string::npos);
 }
 
 } // namespace watzdb

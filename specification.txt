@@ -251,6 +251,17 @@ Let's use status code 11 (OUT_OF_RANGE) for watzlet tasks if a key is updated or
 key range managed by the shard.
 
 
+---
+Stuff is now missing from the status pages, and the information is still incorrect:
+- /clusters with header "Accept: application/json" still returns empty results, when watzlet and watzup tasks clearly
+  have registered successfully. Somewhere, the internal list of registrations must be lost or not updated.
+- /status no longer shows all the information we used to show before (location of log files and storage, networking,
+  monitoring, list of threads etc). Please bring this information back.
+- Let's also implement a module for the watzup tasks that allows to issue debug queries to the watzlet tasks (Put, Get,
+  Delete). Please show the request being sent, the lookup and response to watzmann, to which watzlet task it was
+  forwarded, and the result.
+
+
 ----
 Let's build a sample client application that allows to access a WatzDB database. It should be a blog implemented in
 Java using the Java client. All information is stored in a single database using key/value pairs. Keys are designed as

@@ -81,26 +81,29 @@ std::string ClusterStatusModule::GetJson() {
     auto watzups = service_->GetWatzups();
     auto now = std::chrono::system_clock::now();
 
-    std::string json = "{\"watzlets\":[";
+    LOG(INFO) << "Watzmann: Reporting " << watzlets.size() << " watzlets and " << watzups.size() << " watzups";
+
+    std::stringstream ss;
+    ss << "{\"watzlets\":[";
     bool first = true;
     for (const auto& [addr, info] : watzlets) {
-        if (!first) json += ",";
+        if (!first) ss << ",";
         first = false;
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
-        json += absl::StrFormat(R"({"shard_id":%d, "address":"%s", "is_leader":%s, "num_keys":%lld, "data_size":%lld, "last_seen_seconds_ago":%lld})",
+        ss << absl::StrFormat(R"({"shard_id":%d, "address":"%s", "is_leader":%s, "num_keys":%lld, "data_size":%lld, "last_seen_seconds_ago":%lld})",
             info.id, info.address, info.is_leader ? "true" : "false", (long long)info.num_keys, (long long)info.data_size, (long long)diff);
     }
-    json += "], \"watzups\":[";
+    ss << "], \"watzups\":[";
     first = true;
     for (const auto& [id_str, info] : watzups) {
-        if (!first) json += ",";
+        if (!first) ss << ",";
         first = false;
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
-        json += absl::StrFormat(R"({"id":%d, "address":"%s", "last_seen_seconds_ago":%lld})",
+        ss << absl::StrFormat(R"({"id":%d, "address":"%s", "last_seen_seconds_ago":%lld})",
             info.id, info.address, (long long)diff);
     }
-    json += "]}";
-    return json;
+    ss << "]}";
+    return ss.str();
 }
 
 } // namespace watzdb

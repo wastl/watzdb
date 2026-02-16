@@ -1,0 +1,47 @@
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Debug Query</p></header>
+    <div class="card-content">
+        <form action="/query" method="GET">
+            <div class="field has-addons">
+                <div class="control">
+                    <span class="select">
+                        <select name="op">
+                            <option value="GET" {{OP_GET_SELECTED}}>GET</option>
+                            <option value="PUT" {{OP_PUT_SELECTED}}>PUT</option>
+                            <option value="DELETE" {{OP_DELETE_SELECTED}}>DELETE</option>
+                        </select>
+                    </span>
+                </div>
+                <div class="control is-expanded">
+                    <input class="input" type="text" name="key" placeholder="Key" value="{{KEY}}">
+                </div>
+                <div class="control is-expanded">
+                    <input class="input" type="text" name="value" placeholder="Value (for PUT)" value="{{VALUE}}">
+                </div>
+                <div class="control">
+                    <button class="button is-link" type="submit">Execute</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{#HAS_RESULT}}
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Last Query Result</p></header>
+    <div class="card-content">
+        <div class="content">
+            <p><strong>Status:</strong> {{STATUS}}</p>
+            {{#VALUE_RESULT}}<p><strong>Value:</strong> <code>{{VALUE_RESULT}}</code></p>{{/VALUE_RESULT}}
+            <hr>
+            <h5>Forwarding Details</h5>
+            <ul>
+                <li><strong>Cluster:</strong> {{CLUSTER_ID}}</li>
+                <li><strong>Watzlet:</strong> {{WATZLET_ADDR}}</li>
+                <li><strong>Forwarded:</strong> {{FORWARDED}}</li>
+                <li><strong>Latency:</strong> {{LATENCY}} ms</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{{/HAS_RESULT}}

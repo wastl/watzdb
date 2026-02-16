@@ -27,8 +27,8 @@ private:
     void StartHttpServer();
 
     WatzmannConfig config_;
-    std::unique_ptr<prometheus::Exposer> exposer_;
     std::shared_ptr<prometheus::Registry> registry_;
+    std::unique_ptr<prometheus::Exposer> exposer_;
     
     std::unique_ptr<RaftServerBase> raft_base_;
     

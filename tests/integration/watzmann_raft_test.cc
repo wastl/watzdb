@@ -4,7 +4,6 @@
 #include <filesystem>
 #include <grpcpp/grpcpp.h>
 #include "services/watzmann/watzmann_service.h"
-#include "services/watzmann/watzmann_raft.h"
 
 namespace watzdb {
 

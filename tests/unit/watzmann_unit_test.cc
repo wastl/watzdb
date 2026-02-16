@@ -10,9 +10,8 @@ using ::testing::Return;
 class WatzmannUnitTest : public ::testing::Test {
 protected:
     void SetUp() override {
-        mock_raft = std::make_shared<MockRaftServer>();
-        // prefix_len=3, num_shards=5
-        service = std::make_unique<WatzmannServiceImpl>(3, 5, mock_raft);
+        // null raft means it will call ApplyRegister directly for testing
+        service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr);
     }
 
     std::shared_ptr<MockRaftServer> mock_raft;
@@ -20,7 +19,6 @@ protected:
 };
 
 TEST_F(WatzmannUnitTest, RegisterAndLookupWatzlet) {
-    ON_CALL(*mock_raft, is_leader()).WillByDefault(Return(true));
     grpc::ServerContext context;
     RegisterWatzletRequest req;
     req.set_watzlet_id(1);
@@ -60,8 +58,39 @@ TEST_F(WatzmannUnitTest, RegisterAndLookupWatzlet) {
     EXPECT_EQ(lresp.leader_address(), "127.0.0.1:5001");
 }
 
+TEST_F(WatzmannUnitTest, ShortKeyLookup) {
+    grpc::ServerContext context;
+    RegisterWatzletRequest req;
+    req.set_watzlet_id(2);
+    req.set_address("127.0.0.1:5002");
+    req.set_is_leader(true);
+    RegisterWatzletResponse resp;
+    service->RegisterWatzlet(&context, &req, &resp);
+
+    // Key shorter than prefix_len (3)
+    std::string short_key = "a";
+    auto get_shard = [&](const std::string& key) {
+        return (std::hash<std::string>{}(key) % 5);
+    };
+    
+    // Find a short key that hashes to shard 2
+    while (get_shard(short_key) != 2) {
+        short_key[0]++;
+    }
+
+    LookupRequest lreq;
+    lreq.set_key(short_key);
+    LookupResponse lresp;
+    grpc::ServerContext lcontext;
+    
+    auto status = service->Lookup(&lcontext, &lreq, &lresp);
+    EXPECT_TRUE(status.ok());
+    EXPECT_EQ(lresp.status().code(), Status::OK);
+    EXPECT_EQ(lresp.shard_id(), 2);
+    EXPECT_EQ(lresp.leader_address(), "127.0.0.1:5002");
+}
+
 TEST_F(WatzmannUnitTest, RegisterWatzup) {
-    ON_CALL(*mock_raft, is_leader()).WillByDefault(Return(true));
     grpc::ServerContext context;
     RegisterWatzupRequest req;
     req.set_watzup_id(1);
@@ -78,7 +107,6 @@ TEST_F(WatzmannUnitTest, RegisterWatzup) {
 }
 
 TEST_F(WatzmannUnitTest, MultipleWatzlets) {
-    ON_CALL(*mock_raft, is_leader()).WillByDefault(Return(true));
     // Register leader for shard 1
     {
         RegisterWatzletRequest req;
@@ -120,6 +148,9 @@ TEST_F(WatzmannUnitTest, MultipleWatzlets) {
 }
 
 TEST_F(WatzmannUnitTest, NotLeaderFails) {
+    mock_raft = std::make_shared<MockRaftServer>();
+    service = std::make_unique<WatzmannServiceImpl>(3, 5, mock_raft);
+
     EXPECT_CALL(*mock_raft, is_leader()).WillRepeatedly(Return(false));
 
     grpc::ServerContext context;

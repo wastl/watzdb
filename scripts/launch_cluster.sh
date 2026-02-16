@@ -87,7 +87,7 @@ do
   log_dir="${LOG_BASE}/watzup_$i"
   mkdir -p "$log_dir"
   echo "  Watzup $i (gRPC: $port, HTTP: $web_port, Prom: $prom_port, Log: $log_dir)"
-  ./${BUILD_DIR}/watzup --config=$CONFIG_FILE --rpc_port=$port --web_port=$web_port --prom_port=$prom_port --cluster_id=$CLUSTER_ID --heartbeat_interval=5 --log_dir="$log_dir" &
+  ./${BUILD_DIR}/watzup --config=$CONFIG_FILE --rpc_port=$port --web_port=$web_port --prom_port=$prom_port --cluster_id=$CLUSTER_ID --watzup_id=$i --heartbeat_interval=5 --log_dir="$log_dir" &
 done
 
 echo "Cluster $CLUSTER_ID up."

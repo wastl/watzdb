@@ -96,6 +96,7 @@ LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, const std::str
 }
 
 grpc::Status WatzupProxyImpl::Get(grpc::ServerContext* context, const WatzupGetRequest* request, WatzupGetResponse* response) {
+    LOG(INFO) << "Watzup: Get called for key: " << request->key();
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
     
@@ -149,16 +150,19 @@ grpc::Status WatzupProxyImpl::Get(grpc::ServerContext* context, const WatzupGetR
     }
 
     response->mutable_status()->set_code(Status::NOT_FOUND);
-    final_status = grpc::Status::OK;
+    response->mutable_status()->set_message("Key not found in any cluster");
+    final_status = grpc::Status(grpc::StatusCode::NOT_FOUND, "Key not found in any cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    LOG(INFO) << "Watzup: Get finished for key: " << request->key() << " with status: " << final_status.error_code() << " (" << final_status.error_message() << ")";
     RecordProxyRpc("Get", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
     return final_status;
 }
 
 grpc::Status WatzupProxyImpl::Put(grpc::ServerContext* context, const WatzupPutRequest* request, WatzupPutResponse* response) {
+    LOG(INFO) << "Watzup: Put called for key: " << request->key();
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
     // For writes, we must go to the leader.
@@ -174,6 +178,7 @@ grpc::Status WatzupProxyImpl::Put(grpc::ServerContext* context, const WatzupPutR
 
     for (const auto& cid : clusters_to_try) {
         LookupResponse lookup = LookupKey(request->key(), cid);
+        LOG(INFO) << "Watzup: Put: Lookup for key: " << request->key() << " in cluster: " << cid << " returned: " << lookup.DebugString();
         if (lookup.status().code() != Status::OK) continue;
         if (lookup.leader_address().empty()) continue;
 
@@ -200,16 +205,18 @@ grpc::Status WatzupProxyImpl::Put(grpc::ServerContext* context, const WatzupPutR
 
     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
     response->mutable_status()->set_message("Failed to perform Put in any cluster");
-    final_status = grpc::Status::OK;
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform Put in any cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    LOG(INFO) << "Watzup: Put finished for key: " << request->key() << " with status: " << final_status.error_code() << " (" << final_status.error_message() << ")";
     RecordProxyRpc("Put", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
     return final_status;
 }
 
 grpc::Status WatzupProxyImpl::Delete(grpc::ServerContext* context, const WatzupDeleteRequest* request, WatzupDeleteResponse* response) {
+    LOG(INFO) << "Watzup: Delete called for key: " << request->key();
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
     std::vector<std::string> clusters_to_try;
@@ -246,16 +253,19 @@ grpc::Status WatzupProxyImpl::Delete(grpc::ServerContext* context, const WatzupD
     }
 
     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-    final_status = grpc::Status::OK;
+    response->mutable_status()->set_message("Failed to perform Delete in any cluster");
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform Delete in any cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    LOG(INFO) << "Watzup: Delete finished for key: " << request->key() << " with status: " << final_status.error_code() << " (" << final_status.error_message() << ")";
     RecordProxyRpc("Delete", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
     return final_status;
 }
 
 grpc::Status WatzupProxyImpl::DeleteRange(grpc::ServerContext* context, const WatzupDeleteRangeRequest* request, WatzupDeleteRangeResponse* response) {
+    LOG(INFO) << "Watzup: DeleteRange called for range: [" << request->start_key() << ", " << request->end_key() << ")";
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
     // DeleteRange is tricky because it might span multiple shards.
@@ -296,16 +306,19 @@ grpc::Status WatzupProxyImpl::DeleteRange(grpc::ServerContext* context, const Wa
     }
 
     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-    final_status = grpc::Status::OK;
+    response->mutable_status()->set_message("Failed to perform DeleteRange in any cluster");
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform DeleteRange in any cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    LOG(INFO) << "Watzup: DeleteRange finished for range: [" << request->start_key() << ", " << request->end_key() << ") with status: " << final_status.error_code() << " (" << final_status.error_message() << ")";
     RecordProxyRpc("DeleteRange", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
     return final_status;
 }
 
 grpc::Status WatzupProxyImpl::Scan(grpc::ServerContext* context, const WatzupScanRequest* request, grpc::ServerWriter<WatzupScanResponse>* writer) {
+    LOG(INFO) << "Watzup: Scan called for range: [" << request->start_key() << ", " << request->end_key() << ") limit: " << request->limit();
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
     // Similar to DeleteRange, Scan might span shards.
@@ -360,16 +373,18 @@ grpc::Status WatzupProxyImpl::Scan(grpc::ServerContext* context, const WatzupSca
         }
     }
 
-    final_status = grpc::Status::OK;
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform Scan in any cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    LOG(INFO) << "Watzup: Scan finished for range: [" << request->start_key() << ", " << request->end_key() << ") with status: " << final_status.error_code() << " (" << final_status.error_message() << ")";
     RecordProxyRpc("Scan", final_status.ok() ? "OK" : "Error", latency_ms, request, nullptr);
     return final_status;
 }
 
 grpc::Status WatzupProxyImpl::WriteBatch(grpc::ServerContext* context, grpc::ServerReader<WatzupWriteBatchRequest>* reader, WatzupWriteBatchResponse* response) {
+    LOG(INFO) << "Watzup: WriteBatch called";
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
     // WriteBatch is even more complex if it spans multiple shards.
@@ -433,11 +448,13 @@ grpc::Status WatzupProxyImpl::WriteBatch(grpc::ServerContext* context, grpc::Ser
     }
 
     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-    final_status = grpc::Status::OK;
+    response->mutable_status()->set_message("Failed to perform WriteBatch in any cluster");
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform WriteBatch in any cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    LOG(INFO) << "Watzup: WriteBatch finished with status: " << final_status.error_code() << " (" << final_status.error_message() << ")";
     RecordProxyRpc("WriteBatch", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, nullptr, response);
     return final_status;
 }

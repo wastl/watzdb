@@ -49,6 +49,8 @@ void StatusServerBase::SetupRoutes() {
         http_svr_.Get(path.c_str(), [this, mod](const httplib::Request& req, httplib::Response& res) {
             SystemInfo::Get().GetProcessInfo(); // Trigger update
             
+            mod->HandleRequest(req);
+
             bool json_requested = false;
             if (req.has_header("Accept")) {
                 if (req.get_header_value("Accept").find("application/json") != std::string::npos) {
@@ -61,13 +63,13 @@ void StatusServerBase::SetupRoutes() {
                 res.set_content(mod->GetJson(), "application/json");
             } else {
                 mod->UpdateData();
-                res.set_content(RenderPage(mod->GetModuleId()), "text/html");
+                res.set_content(RenderPage(mod->GetModuleId(), req), "text/html");
             }
         });
     }
 }
 
-std::string StatusServerBase::RenderPage(const std::string& current_module_id) {
+std::string StatusServerBase::RenderPage(const std::string& current_module_id, const httplib::Request& req) {
     ctemplate::TemplateDictionary dict("base_dict");
     dict.SetValue("TITLE", title_);
     

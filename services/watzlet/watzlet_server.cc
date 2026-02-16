@@ -8,23 +8,22 @@
 #include "services/common/status/raft_module.h"
 #include "services/common/status/rpc_module.h"
 #include "services/common/status/log_module.h"
+#include "services/common/raft/raft_common.h"
 
 namespace watzdb {
 
-class WatzletStateMachineProxy : public nuraft::state_machine {
+class WatzletStateMachineProxy : public GenericStateMachine {
 public:
-    WatzletStateMachineProxy(rocksdb::DB* db, prometheus::Registry* reg) : db_(db) {
-        if (reg) {
-            auto& family = prometheus::BuildCounter().Name("watzdb_raft_elections_total").Help("Total RAFT leadership elections").Register(*reg);
-            election_counter_ = &family;
-            auto& role_family = prometheus::BuildCounter().Name("watzdb_raft_role_changes_total").Help("RAFT role changes").Register(*reg);
-            role_change_counter_ = &role_family;
-        }
-    }
+    WatzletStateMachineProxy(rocksdb::DB* db, std::shared_ptr<prometheus::Registry> reg) : GenericStateMachine(reg, "Watzlet"), db_(db) {}
 
     nuraft::ptr<nuraft::buffer> commit(const nuraft::ulong log_idx, nuraft::buffer& data) override {
         RaftLogEntry entry;
-        if (!entry.ParseFromArray(data.data(), data.size())) return nullptr;
+        if (data.size() == 0) return nullptr;
+        if (!entry.ParseFromArray(data.data(), data.size() - 1)) {
+            LOG(ERROR) << "Watzlet: Failed to parse RaftLogEntry at index " << log_idx << " from buffer of size " << data.size();
+            return nullptr;
+        }
+
         rocksdb::WriteOptions wo;
         rocksdb::Status s;
         switch (entry.type()) {
@@ -43,20 +42,9 @@ public:
         last_committed_idx_ = log_idx;
         return nullptr;
     }
-    nuraft::ptr<nuraft::buffer> pre_commit(const nuraft::ulong log_idx, nuraft::buffer& data) override { return nullptr; }
-    void rollback(const nuraft::ulong log_idx, nuraft::buffer& data) override {}
-    void save_snapshot_data(nuraft::snapshot& s, const nuraft::ulong offset, nuraft::buffer& data) override {}
-    bool apply_snapshot(nuraft::snapshot& s) override { return true; }
-    int read_snapshot_data(nuraft::snapshot& s, const nuraft::ulong offset, nuraft::buffer& data) override { return 0; }
-    nuraft::ptr<nuraft::snapshot> last_snapshot() override { return nullptr; }
-    nuraft::ulong last_commit_index() override { return last_committed_idx_; }
-    void create_snapshot(nuraft::snapshot& s, nuraft::async_result<bool>::handler_type& when_done) override {}
 
 private:
     rocksdb::DB* db_;
-    std::atomic<uint64_t> last_committed_idx_{0};
-    prometheus::Family<prometheus::Counter>* election_counter_{nullptr};
-    prometheus::Family<prometheus::Counter>* role_change_counter_{nullptr};
 };
 
 WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
@@ -82,9 +70,18 @@ WatzletServer::WatzletServer(const WatzletConfig& config) : config_(config) {
     if (!rocksdb::DB::Open(options, config_.db_path(), &db_raw).ok()) LOG(FATAL) << "Failed to open RocksDB";
     db_.reset(db_raw);
 
-    auto sm_proxy = nuraft::cs_new<WatzletStateMachineProxy>(db_.get(), registry_.get());
+    auto sm_proxy = nuraft::cs_new<WatzletStateMachineProxy>(db_.get(), registry_);
     if (config_.raft_endpoint() != "none" && !config_.raft_endpoint().empty()) {
-        raft_base_ = std::make_unique<RaftServerBase>(config_.server_id(), config_.raft_endpoint(), sm_proxy, registry_.get(), "Watzlet");
+        std::string seed_endpoint;
+        if (config_.server_id() > 1) {
+            size_t colon = config_.raft_endpoint().find(':');
+            if (colon != std::string::npos) {
+                std::string host = config_.raft_endpoint().substr(0, colon);
+                int port = std::stoi(config_.raft_endpoint().substr(colon + 1));
+                seed_endpoint = host + ":" + std::to_string(port - (config_.server_id() - 1));
+            }
+        }
+        raft_base_ = std::make_unique<RaftServerBase>(config_.server_id(), config_.raft_endpoint(), sm_proxy, registry_, "Watzlet", seed_endpoint);
     }
 
     std::shared_ptr<RaftInterface> raft;
@@ -158,12 +155,27 @@ void WatzletServer::Run() {
 }
 
 void WatzletServer::Stop() {
-    if (!running_) return;
-    running_ = false;
+    bool expected = true;
+    if (!running_.compare_exchange_strong(expected, false)) return;
+    
+    LOG(INFO) << "WatzletServer stopping...";
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    if (raft_base_) raft_base_.reset();
-    if (grpc_server_) grpc_server_->Shutdown();
-    if (status_server_) status_server_->Stop();
+    
+    if (grpc_server_) {
+        LOG(INFO) << "Shutting down gRPC server...";
+        grpc_server_->Shutdown();
+    }
+    
+    if (raft_base_) {
+        LOG(INFO) << "Shutting down RAFT...";
+        raft_base_.reset();
+    }
+    
+    if (status_server_) {
+        LOG(INFO) << "Stopping status server...";
+        status_server_->Stop();
+    }
+    LOG(INFO) << "WatzletServer stopped.";
 }
 
 } // namespace watzdb

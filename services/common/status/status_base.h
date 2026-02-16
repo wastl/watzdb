@@ -21,6 +21,7 @@ public:
     virtual std::string GetHtml() = 0;
     virtual std::string GetJson() { return "{}"; }
     virtual void UpdateData() {}
+    virtual void HandleRequest(const httplib::Request& req) {}
 };
 
 class StatusServerBase {
@@ -34,7 +35,7 @@ public:
 
 protected:
     void SetupRoutes();
-    std::string RenderPage(const std::string& current_module_id);
+    std::string RenderPage(const std::string& current_module_id, const httplib::Request& req);
     
     std::string title_;
     int web_port_;

@@ -12,6 +12,7 @@
 #include <prometheus/counter.h>
 #include <libnuraft/nuraft.hxx>
 #include <atomic>
+#include <future>
 #include "services/common/raft_interface.h"
 
 namespace watzdb {

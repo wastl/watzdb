@@ -5,6 +5,7 @@
 #include "services/common/metrics.h"
 #include "services/common/status/system_module.h"
 #include "services/common/status/watzup_module.h"
+#include "services/common/status/query_module.h"
 #include "services/common/status/rpc_module.h"
 #include "services/common/status/log_module.h"
 
@@ -33,7 +34,7 @@ WatzupServer::WatzupServer(const WatzupConfig& config, const GlobalConfig& globa
     service_->SetRpcPort(config_.rpc_port());
     service_->SetWebPort(config_.web_port());
     service_->SetPromPort(config_.prom_port());
-    service_->SetWatzupId(config_.rpc_port());
+    service_->SetWatzupId(config_.watzup_id());
     if (config_.heartbeat_interval_sec() > 0) service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
     if (!config_.public_addr().empty()) service_->SetPublicAddr(config_.public_addr());
     
@@ -50,6 +51,7 @@ WatzupServer::WatzupServer(const WatzupConfig& config, const GlobalConfig& globa
     status_server_ = std::make_unique<StatusServerBase>("Watzup Status", config_.web_port(), config_);
     status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
     status_server_->AddModule(std::make_shared<WatzupStatusModule>(config_.cluster_id(), wm_url));
+    status_server_->AddModule(std::make_shared<QueryStatusModule>(service_.get()));
     status_server_->AddModule(std::make_shared<RpcStatusModule>());
     status_server_->AddModule(std::make_shared<LogStatusModule>());
 
