@@ -1,0 +1,26 @@
+#include <gtest/gtest.h>
+#include "services/common/raft/state_machine.h"
+#include <prometheus/registry.h>
+
+namespace watzdb::raft {
+
+class StateMachineTest : public ::testing::Test {
+protected:
+    std::shared_ptr<prometheus::Registry> registry = std::make_shared<prometheus::Registry>();
+};
+
+TEST_F(StateMachineTest, BasicOps) {
+    StateMachine sm(registry, "test_sm");
+    
+    EXPECT_EQ(sm.last_commit_index(), 0);
+    EXPECT_EQ(sm.last_snapshot(), nullptr);
+}
+
+TEST_F(StateMachineTest, RoleChange) {
+    StateMachine sm(registry, "test_sm");
+    
+    sm.on_role_change(nuraft::srv_role::leader);
+    sm.on_role_change(nuraft::srv_role::follower);
+}
+
+} // namespace watzdb::raft

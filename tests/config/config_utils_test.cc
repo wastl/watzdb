@@ -1,0 +1,115 @@
+#include <gtest/gtest.h>
+#include "services/common/config/config_utils.h"
+#include "config.pb.h"
+
+namespace watzdb {
+
+class ConfigUtilsTest : public ::testing::Test {
+protected:
+    GlobalConfig CreateSampleConfig() {
+        GlobalConfig config;
+        config.set_prefix_len(2);
+        
+        auto* cluster = config.add_clusters();
+        
+        auto* watzmann = cluster->add_watzmann();
+        watzmann->mutable_rpc()->set_port(50001);
+        
+        auto* watzlet = cluster->add_watzlet();
+        watzlet->mutable_rpc()->set_port(50101);
+        
+        auto* watzup = cluster->add_watzup();
+        watzup->mutable_rpc()->set_port(50201);
+        
+        return config;
+    }
+};
+
+TEST_F(ConfigUtilsTest, ValidateConfigValid) {
+    GlobalConfig config = CreateSampleConfig();
+    EXPECT_TRUE(ConfigUtils::ValidateConfig(config).ok());
+}
+
+TEST_F(ConfigUtilsTest, ValidateConfigInvalidPrefix) {
+    GlobalConfig config = CreateSampleConfig();
+    config.set_prefix_len(0);
+    EXPECT_FALSE(ConfigUtils::ValidateConfig(config).ok());
+}
+
+TEST_F(ConfigUtilsTest, ValidateConfigNoClusters) {
+    GlobalConfig config;
+    config.set_prefix_len(2);
+    EXPECT_FALSE(ConfigUtils::ValidateConfig(config).ok());
+}
+
+TEST_F(ConfigUtilsTest, ValidateConfigNoWatzmann) {
+    GlobalConfig config = CreateSampleConfig();
+    config.mutable_clusters(0)->clear_watzmann();
+    EXPECT_FALSE(ConfigUtils::ValidateConfig(config).ok());
+}
+
+TEST_F(ConfigUtilsTest, ValidateConfigNoWatzlet) {
+    GlobalConfig config = CreateSampleConfig();
+    config.mutable_clusters(0)->clear_watzlet();
+    EXPECT_FALSE(ConfigUtils::ValidateConfig(config).ok());
+}
+
+TEST_F(ConfigUtilsTest, GetWatzmannEndpoints) {
+    GlobalConfig config = CreateSampleConfig();
+    auto endpoints = ConfigUtils::GetWatzmannEndpoints(config.clusters(0));
+    ASSERT_EQ(endpoints.size(), 1);
+    EXPECT_EQ(endpoints[0], "localhost:50001");
+}
+
+TEST_F(ConfigUtilsTest, GetClusterConfig) {
+    GlobalConfig config = CreateSampleConfig();
+    auto status = ConfigUtils::GetClusterConfig(config, 0);
+    EXPECT_TRUE(status.ok());
+    
+    status = ConfigUtils::GetClusterConfig(config, 1);
+    EXPECT_FALSE(status.ok());
+}
+
+TEST_F(ConfigUtilsTest, GetWatzmannConfig) {
+    GlobalConfig config = CreateSampleConfig();
+    auto status = ConfigUtils::GetWatzmannConfig(config.clusters(0), 0);
+    EXPECT_TRUE(status.ok());
+    
+    status = ConfigUtils::GetWatzmannConfig(config.clusters(0), 1);
+    EXPECT_FALSE(status.ok());
+}
+
+TEST_F(ConfigUtilsTest, GetWatzletConfig) {
+    GlobalConfig config = CreateSampleConfig();
+    auto status = ConfigUtils::GetWatzletConfig(config.clusters(0), 0);
+    EXPECT_TRUE(status.ok());
+    
+    status = ConfigUtils::GetWatzletConfig(config.clusters(0), 1);
+    EXPECT_FALSE(status.ok());
+}
+
+TEST_F(ConfigUtilsTest, GetWatzupConfig) {
+    GlobalConfig config = CreateSampleConfig();
+    auto status = ConfigUtils::GetWatzupConfig(config.clusters(0), 0);
+    EXPECT_TRUE(status.ok());
+    
+    status = ConfigUtils::GetWatzupConfig(config.clusters(0), 1);
+    EXPECT_FALSE(status.ok());
+}
+
+TEST_F(ConfigUtilsTest, GetNodeIds) {
+    GlobalConfig config = CreateSampleConfig();
+    EXPECT_EQ(ConfigUtils::GetWatzmannNodeId(config.clusters(0), 0), 1);
+    EXPECT_EQ(ConfigUtils::GetWatzmannNodeId(config.clusters(0), -1), -1);
+    
+    EXPECT_EQ(ConfigUtils::GetWatzletNodeId(config, 0), 1);
+    EXPECT_EQ(ConfigUtils::GetWatzletNodeId(config, 1), -1);
+}
+
+TEST_F(ConfigUtilsTest, GetPublicAddresses) {
+    EXPECT_EQ(ConfigUtils::GetPublicGrpcAddress("host", 1234), "host:1234");
+    EXPECT_EQ(ConfigUtils::GetPublicWebAddress("host", 1234), "host:1234");
+    EXPECT_EQ(ConfigUtils::GetPublicPromAddress("host", 1234), "host:1234");
+}
+
+} // namespace watzdb

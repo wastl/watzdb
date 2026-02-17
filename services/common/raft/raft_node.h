@@ -1,16 +1,21 @@
 #ifndef WATZDB_SERVICES_COMMON_RAFT_RAFT_NODE_H
 #define WATZDB_SERVICES_COMMON_RAFT_RAFT_NODE_H
 
+#include <libnuraft/nuraft.hxx>
+#include <libnuraft/asio_service.hxx>
+#include "services/common/system_info.h"
+#include <prometheus/registry.h>
 #include <string>
 #include <vector>
 #include <memory>
+#include <functional>
 
 #include "raft_config.h"
 #include "raft.pb.h"
 #include "raft_status.h"
+#include "state_manager.h"
+#include "state_machine.h"
 #include "absl/status/status.h"
-
-#include "raft_server.h"
 
 namespace watzdb::raft {
 
@@ -64,6 +69,47 @@ public:
     absl::Status JoinCluster(int32_t server_id, const std::string& endpoint);
 
     /**
+     * @brief Remove a server from the cluster.
+     * @param server_id ID of the server to remove.
+     * @return absl::Status OK if the request was accepted, error otherwise.
+     */
+    absl::Status LeaveCluster(int32_t server_id);
+
+    /**
+     * @brief Get the current RAFT node ID.
+     * @return Node ID.
+     */
+    int32_t GetId() const;
+
+    /**
+     * @brief Request this node to become the leader.
+     * @return absl::Status OK if the request was accepted.
+     */
+    absl::Status RequestLeadership();
+
+    /**
+     * @brief Resign from being the leader.
+     * @return absl::Status OK if the request was accepted.
+     */
+    absl::Status YieldLeadership();
+
+    /**
+     * @brief Update the list of cluster participants in SystemInfo.
+     */
+    void UpdateParticipants() const;
+
+    /**
+     * @brief Fetch current RAFT status and update RaftStatusManager.
+     */
+    void UpdateStatus() const;
+
+    /**
+     * @brief Set a callback for RAFT role changes (e.g., FOLLOWER to LEADER).
+     * @param cb The callback function.
+     */
+    void SetRoleChangeCallback(std::function<void(nuraft::srv_role)> cb);
+
+    /**
      * @brief Get the current status of the RAFT node.
      * @return RaftStatus Current status (term, commit index, role, etc.).
      */
@@ -87,8 +133,25 @@ protected:
     /** @brief The configuration used to initialize this node. */
     RaftConfig config_;
 
-    /** @brief The underlying RAFT server implementation. */
-    std::unique_ptr<RaftServer> raft_server_;
+    int srv_id_;
+    std::string endpoint_;
+    std::string name_;
+    std::shared_ptr<prometheus::Registry> registry_;
+    nuraft::ptr<nuraft::state_machine> sm_;
+    nuraft::ptr<StateManager> smgr_;
+    nuraft::ptr<nuraft::asio_service> asio_svc_;
+    
+    nuraft::ptr<nuraft::rpc_listener> listener_;
+    nuraft::ptr<nuraft::rpc_client_factory> client_factory_;
+    nuraft::ptr<nuraft::delayed_task_scheduler> scheduler_;
+    nuraft::ptr<nuraft::logger> logger_ptr_;
+    nuraft::ptr<nuraft::state_mgr> smgr_ptr_;
+
+    nuraft::ptr<nuraft::raft_server> raft_instance_;
+    std::function<void(nuraft::srv_role)> role_change_cb_;
+
+    friend class RaftNodeTest;
+    friend class RaftCommonTest;
 };
 
 } // namespace watzdb::raft

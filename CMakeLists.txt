@@ -105,6 +105,23 @@ target_link_libraries(watzdb_config PUBLIC
         absl::strings
 )
 
+add_library(watzdb_raft STATIC
+        services/common/raft/log_store.cc
+        services/common/raft/state_manager.cc
+        services/common/raft/state_machine.cc
+        services/common/raft/raft_node.cc
+        services/common/raft/raft_config.cc
+)
+target_include_directories(watzdb_raft PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(watzdb_raft PUBLIC
+        watzdb_proto
+        nuraft
+        prometheus-cpp::core
+        absl::log
+        absl::status
+        absl::strings
+)
+
 add_library(watzdb_status STATIC
         services/common/status_page.cc
         services/common/status/status_base.cc
@@ -126,21 +143,6 @@ target_link_libraries(watzdb_status PUBLIC
 )
 add_dependencies(watzdb_status generate_templates)
 
-add_library(watzdb_raft STATIC
-        services/common/raft/raft_node.cc
-        services/common/raft/log_store.cc
-        services/common/raft/state_manager.cc
-        services/common/raft/state_machine.cc
-        services/common/raft/raft_server.cc
-        services/common/raft/raft_config.cc
-)
-target_include_directories(watzdb_raft PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(watzdb_raft PUBLIC
-        watzdb_common
-        watzdb_proto
-        static_lib
-        prometheus-cpp::pull
-)
 
 # 7. Targets
 # Watzlet
@@ -274,14 +276,13 @@ add_watz_test(config_utils_test tests/config/config_utils_test.cc)
 add_watz_test(raft_log_store_test tests/raft/log_store_test.cc)
 add_watz_test(raft_state_machine_test tests/raft/state_machine_test.cc)
 add_watz_test(raft_state_manager_test tests/raft/state_manager_test.cc)
-add_watz_test(raft_server_test tests/raft/raft_server_test.cc)
 add_watz_test(raft_node_test tests/raft/raft_node_test.cc)
 add_watz_test(raft_integration_test tests/raft/raft_integration_test.cc)
 add_watz_test(raft_persistence_test tests/raft/raft_persistence_test.cc)
 add_watz_test(raft_corner_test tests/raft/raft_corner_test.cc)
 
 add_custom_target(RaftTests
-        DEPENDS raft_log_store_test raft_state_machine_test raft_state_manager_test raft_server_test raft_node_test raft_integration_test raft_persistence_test raft_corner_test
+        DEPENDS raft_log_store_test raft_state_machine_test raft_state_manager_test raft_node_test raft_integration_test raft_persistence_test raft_corner_test
 )
 add_watz_test(watzmann_unit_test tests/unit/watzmann_unit_test.cc)
 add_watz_test(watzlet_unit_test tests/unit/watzlet_unit_test.cc)
