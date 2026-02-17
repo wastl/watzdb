@@ -63,6 +63,7 @@ namespace watzdb::raft {
         params.election_timeout_lower_bound_ = config_.election_timeout_lower_ms;
         params.election_timeout_upper_bound_ = config_.election_timeout_upper_ms;
         params.snapshot_distance_ = config_.snapshot_threshold;
+        params.auto_forwarding_ = config_.auto_forwarding;
 
         // For Node 1, allow it to become leader immediately if it's the only member.
         // For others, they should wait longer to be added, but not so long that re-election fails in tests.
