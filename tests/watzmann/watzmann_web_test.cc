@@ -13,13 +13,19 @@ class WatzmannWebTest : public ::testing::Test {
 protected:
     void SetUp() override {
         WatzmannConfig config;
-        config.set_rpc_port(50061);
-        config.set_web_port(8061);
-        config.set_prom_port(9061);
-        config.set_server_id(1);
-        config.set_raft_endpoint("none"); // Disable RAFT for simple web test
+        config.mutable_rpc()->set_port(50061);
+        config.mutable_web()->set_port(8061);
+        config.mutable_prometheus()->set_port(9061);
+        config.mutable_raft()->set_raft_endpoint(""); // Disable RAFT for simple web test
 
-        server = std::make_unique<WatzmannServer>(config);
+        GlobalConfig global_cfg;
+        auto* cluster = global_cfg.add_clusters();
+        cluster->add_watzmann()->CopyFrom(config);
+
+        server = std::make_unique<WatzmannServer>(config, global_cfg);
+        auto status = server->Initialize();
+        ASSERT_TRUE(status.ok()) << status.message();
+
         server_thread = std::thread([this]() {
             server->Run();
         });
@@ -65,9 +71,9 @@ TEST_F(WatzmannWebTest, StatusAndClusterPages) {
     {
         RegisterWatzletRequest req;
         req.set_watzlet_id(0);
-        req.set_address("localhost:50051");
+        req.set_grpc_address("localhost:50051");
         req.set_is_leader(true);
-        req.set_web_port(8200);
+        req.set_web_address("localhost:8200");
         RegisterWatzletResponse resp;
         grpc::ClientContext ctx;
         auto status = stub->RegisterWatzlet(&ctx, req, &resp);
@@ -80,8 +86,8 @@ TEST_F(WatzmannWebTest, StatusAndClusterPages) {
     {
         RegisterWatzupRequest req;
         req.set_watzup_id(1);
-        req.set_address("localhost:50071");
-        req.set_web_port(8100);
+        req.set_grpc_address("localhost:50071");
+        req.set_web_address("localhost:8100");
         RegisterWatzupResponse resp;
         grpc::ClientContext ctx;
         auto status = stub->RegisterWatzup(&ctx, req, &resp);

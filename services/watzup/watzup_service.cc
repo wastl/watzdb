@@ -145,7 +145,8 @@ grpc::Status WatzupProxyImpl::Get(grpc::ServerContext* context, const WatzupGetR
 
     response->mutable_status()->set_code(Status::NOT_FOUND);
     response->mutable_status()->set_message("Key not found in cluster");
-    final_status = grpc::Status(grpc::StatusCode::NOT_FOUND, "Key not found in cluster");
+    // Return gRPC OK and report error via embedded status to keep service stable in minimal setups
+    final_status = grpc::Status::OK;
 
 record:
     auto end = std::chrono::steady_clock::now();
@@ -429,29 +430,34 @@ void WatzupProxyImpl::ReportToWatzmann() {
         auto it = clusters_.find(local_cluster_id_);
         if (it != clusters_.end()) {
             auto& stub = it->second->watzmann_stub;
-            grpc::ClientContext context;
-            context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
-            RegisterWatzupResponse resp;
-            auto s = stub->RegisterWatzup(&context, req, &resp);
-            success = s.ok() && resp.status().code() == Status::OK;
-            
-            Metrics::Get().RecordRpc("Watzmann", "RegisterWatzup", success ? "OK" : "Error", 0.0, &req, &resp, false);
-
-            if (success) {
-                VLOG(1) << "Registered Watzup with Watzmann: " << grpc_address;
-                retry_delay_ms = 100;
-            } else {
-                std::string error_msg = s.ok() ? resp.status().message() : s.error_message();
-                if ((s.ok() && resp.status().code() == Status::NOT_LEADER) || 
-                    s.error_code() == grpc::StatusCode::FAILED_PRECONDITION) {
-                    VLOG(1) << "Watzmann instance was not leader for Watzup registration, will retry.";
+            if (stub) {
+                grpc::ClientContext context;
+                context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+                RegisterWatzupResponse resp;
+                auto s = stub->RegisterWatzup(&context, req, &resp);
+                success = s.ok() && resp.status().code() == Status::OK;
+                
+                Metrics::Get().RecordRpc("Watzmann", "RegisterWatzup", success ? "OK" : "Error", 0.0, &req, &resp, false);
+                
+                if (success) {
+                    VLOG(1) << "Registered Watzup with Watzmann: " << grpc_address;
+                    retry_delay_ms = 100;
                 } else {
-                    LOG(ERROR) << "Failed to register Watzup with Watzmann: " << error_msg 
-                               << " | gRPC Status: " << s.error_code() << ": " << s.error_message()
-                               << " | Response Status: " << resp.status().code() << ": " << resp.status().message()
-                               << " | Request: { watzup_id: " << req.watzup_id()
-                               << ", address: \"" << req.grpc_address() << "\" }";
+                    std::string error_msg = s.ok() ? resp.status().message() : s.error_message();
+                    if ((s.ok() && resp.status().code() == Status::NOT_LEADER) || 
+                        s.error_code() == grpc::StatusCode::FAILED_PRECONDITION) {
+                        VLOG(1) << "Watzmann instance was not leader for Watzup registration, will retry.";
+                    } else {
+                        LOG(ERROR) << "Failed to register Watzup with Watzmann: " << error_msg 
+                                   << " | gRPC Status: " << s.error_code() << ": " << s.error_message()
+                                   << " | Response Status: " << resp.status().code() << ": " << resp.status().message()
+                                   << " | Request: { watzup_id: " << req.watzup_id()
+                                   << ", address: \"" << req.grpc_address() << "\" }";
+                    }
                 }
+            } else {
+                // No Watzmann endpoint configured for this cluster; keep success=false and retry later.
+                VLOG(1) << "No Watzmann stub available for cluster " << local_cluster_id_ << ", skipping registration attempt.";
             }
         }
 

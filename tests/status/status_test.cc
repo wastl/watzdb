@@ -1,0 +1,78 @@
+#include "tests/status/status_test.h"
+#include <httplib.h>
+#include <nlohmann/json.hpp>
+
+namespace watzdb {
+
+class MockModule : public StatusModule {
+public:
+    std::string GetModuleName() const override { return "Mock Module"; }
+    std::string GetModuleId() const override { return "mock"; }
+    std::string GetHtml() override { return "<div>Mock HTML</div>"; }
+    std::string GetJson() override { return "{\"key\": \"value\"}"; }
+    void UpdateData() override { updated_ = true; }
+    
+    bool updated_ = false;
+};
+
+TEST_F(StatusTestBase, BasicServerTest) {
+    config_.set_port(8081);
+    StatusServerBase server("Test Status", config_);
+    
+    auto mod = std::make_shared<MockModule>();
+    server.AddModule(mod);
+    
+    server.Start();
+    
+    // Give it a moment to start
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    
+    httplib::Client cli("localhost", 8081);
+    
+    // Test redirect
+    auto res = cli.Get("/");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 302);
+    EXPECT_EQ(res->get_header_value("Location"), "/status");
+    
+    // Test HTML module
+    res = cli.Get("/mock");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 200);
+    EXPECT_TRUE(res->body.find("Mock HTML") != std::string::npos);
+    EXPECT_TRUE(mod->updated_);
+    
+    // Test JSON module
+    res = cli.Get("/mock", {{"Accept", "application/json"}});
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 200);
+    EXPECT_EQ(res->get_header_value("Content-Type"), "application/json");
+    auto json = nlohmann::json::parse(res->body);
+    EXPECT_EQ(json["key"], "value");
+    
+    server.Stop();
+}
+
+TEST_F(StatusTestBase, MultipleModulesTest) {
+    config_.set_port(8082);
+    StatusServerBase server("Test Status", config_);
+    
+    auto mod1 = std::make_shared<MockModule>();
+    auto mod2 = std::make_shared<MockModule>();
+    // We can't easily change ID of MockModule without making it configurable, 
+    // but for this test we just want to see if multiple can be added.
+    server.AddModule(mod1);
+    server.AddModule(mod2);
+    
+    server.Start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    
+    httplib::Client cli("localhost", 8082);
+    auto res = cli.Get("/mock");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 200);
+    
+    server.Stop();
+}
+
+} // namespace watzdb

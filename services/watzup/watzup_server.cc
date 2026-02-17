@@ -64,7 +64,7 @@ absl::Status WatzupServer::Initialize() {
         sys.SetWatzmannUrl(wm_url);
     }
 
-    status_server_ = std::make_unique<StatusServerBase>("Watzup Status", config_.web().port(), config_);
+    status_server_ = std::make_unique<StatusServerBase>("Watzup Status", config_.web());
     status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
     status_server_->AddModule(std::make_shared<WatzupStatusModule>(std::to_string(cluster_id), wm_url));
     status_server_->AddModule(std::make_shared<QueryStatusModule>(service_.get()));

@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include "services/watzup/watzup_service.h"
-#include "mocks.h"
+#include "tests/common/mocks.h"
 #include "config.pb.h"
 
 namespace watzdb {

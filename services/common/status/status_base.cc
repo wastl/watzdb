@@ -7,8 +7,8 @@
 
 namespace watzdb {
 
-StatusServerBase::StatusServerBase(const std::string& title, int web_port, const google::protobuf::Message& config)
-    : title_(title), web_port_(web_port), config_(config) {
+StatusServerBase::StatusServerBase(const std::string& title, const WebConfig& config)
+    : title_(title), config_(config) {
     http_svr_ = std::make_unique<httplib::Server>();
     bool ok = ctemplate::StringToTemplateCache("base", templates::base, ctemplate::DO_NOT_STRIP);
     if (!ok) LOG(ERROR) << "Failed to add base template to cache";
@@ -26,31 +26,28 @@ void StatusServerBase::Start() {
     running_ = true;
     SetupRoutes();
     http_thread_ = std::thread([this]() {
-        LOG(INFO) << title_ << " (HTTP) listening on port " << web_port_;
+        LOG(INFO) << title_ << " (HTTP) listening on port " << config_.port();
         
-        // Apply WebConfig settings if available
-        if (config_.GetDescriptor()->FindFieldByName("web")) {
-            const google::protobuf::Message* web_msg = &config_.GetReflection()->GetMessage(config_, config_.GetDescriptor()->FindFieldByName("web"));
-            const google::protobuf::Descriptor* web_desc = web_msg->GetDescriptor();
-            const google::protobuf::Reflection* web_refl = web_msg->GetReflection();
-            
-            int32_t num_threads = web_refl->GetInt32(*web_msg, web_desc->FindFieldByName("num_threads"));
-            if (num_threads > 0) {
-                http_svr_->new_task_queue = [num_threads] { return new httplib::ThreadPool(num_threads); };
-            }
-            
-            int32_t keep_alive_timeout = web_refl->GetInt32(*web_msg, web_desc->FindFieldByName("keep_alive_timeout_sec"));
-            if (keep_alive_timeout > 0) http_svr_->set_keep_alive_timeout(keep_alive_timeout);
-            
-            int32_t read_timeout = web_refl->GetInt32(*web_msg, web_desc->FindFieldByName("read_timeout_sec"));
-            if (read_timeout > 0) http_svr_->set_read_timeout(read_timeout, 0);
-            
-            int32_t write_timeout = web_refl->GetInt32(*web_msg, web_desc->FindFieldByName("write_timeout_sec"));
-            if (write_timeout > 0) http_svr_->set_write_timeout(write_timeout, 0);
+        // Apply WebConfig settings
+        if (config_.num_threads() > 0) {
+            int32_t num_threads = config_.num_threads();
+            http_svr_->new_task_queue = [num_threads] { return new httplib::ThreadPool(num_threads); };
+        }
+        
+        if (config_.keep_alive_timeout_sec() > 0) {
+            http_svr_->set_keep_alive_timeout(config_.keep_alive_timeout_sec());
+        }
+        
+        if (config_.read_timeout_sec() > 0) {
+            http_svr_->set_read_timeout(config_.read_timeout_sec(), 0);
+        }
+        
+        if (config_.write_timeout_sec() > 0) {
+            http_svr_->set_write_timeout(config_.write_timeout_sec(), 0);
         }
 
-        if (!http_svr_->listen("0.0.0.0", web_port_)) {
-            LOG(ERROR) << "Failed to start HTTP server on port " << web_port_;
+        if (!http_svr_->listen("0.0.0.0", config_.port())) {
+            LOG(ERROR) << "Failed to start HTTP server on port " << config_.port();
         }
     });
 }

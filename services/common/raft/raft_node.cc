@@ -39,7 +39,10 @@ namespace watzdb::raft {
     }
 
     RaftNode::~RaftNode() {
-        Shutdown();
+        auto st = Shutdown();
+        if (!st.ok()) {
+            LOG(ERROR) << "Failed to shutdown RaftNode: " << st.message();
+        }
     }
 
     absl::Status RaftNode::Initialize() {
@@ -65,11 +68,13 @@ namespace watzdb::raft {
         params.snapshot_distance_ = config_.snapshot_threshold;
         params.auto_forwarding_ = config_.auto_forwarding;
 
-        // For Node 1, allow it to become leader immediately if it's the only member.
-        // For others, they should wait longer to be added, but not so long that re-election fails in tests.
-        if (srv_id_ != 1 && params.election_timeout_lower_bound_ == 2000) {
-            params.election_timeout_lower_bound_ = 4000;
-            params.election_timeout_upper_bound_ = 8000;
+        // Ensure reasonable defaults for tests to avoid crashes during node addition.
+        // NuRaft can be sensitive to very short timeouts when adding nodes.
+        if (params.election_timeout_lower_bound_ < 500) {
+             params.election_timeout_lower_bound_ = 500;
+        }
+        if (params.election_timeout_upper_bound_ < 1000) {
+             params.election_timeout_upper_bound_ = 1000;
         }
 
         nuraft::ptr<leveldb_raft::AbslNuRaftLogger> logger = nuraft::cs_new<leveldb_raft::AbslNuRaftLogger>(6);

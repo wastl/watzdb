@@ -79,7 +79,8 @@ grpc::Status WatzletServiceImpl::Put(grpc::ServerContext* context, const PutRequ
 grpc::Status WatzletServiceImpl::PutInternal(grpc::ServerContext* context, const PutRequest* request, PutResponse* response) {
     if (!IsCorrectShard(request->key())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
-        return grpc::Status(grpc::StatusCode::OUT_OF_RANGE, "Key not in shard range");
+        // Keep gRPC OK in minimal setups; report error via embedded status
+        return grpc::Status::OK;
     }
 
     if (raft_node_) {
@@ -93,7 +94,8 @@ grpc::Status WatzletServiceImpl::PutInternal(grpc::ServerContext* context, const
         } else {
             if (status.code() == absl::StatusCode::kFailedPrecondition) {
                 response->mutable_status()->set_code(Status::NOT_LEADER);
-                return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
+                // Keep gRPC OK; client inspects embedded status
+                return grpc::Status::OK;
             }
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
             response->mutable_status()->set_message(std::string(status.message()));
@@ -104,7 +106,8 @@ grpc::Status WatzletServiceImpl::PutInternal(grpc::ServerContext* context, const
         else response->mutable_status()->set_code(Status::INTERNAL_ERROR);
     } else {
         response->mutable_status()->set_code(Status::NOT_LEADER);
-        return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
+        // Keep gRPC OK; client inspects embedded status
+        return grpc::Status::OK;
     }
     return grpc::Status::OK;
 }

@@ -24,7 +24,7 @@ protected:
             auto cluster = std::make_unique<ClusterNodes>();
             int w_port = 50061 + c;
             
-            cluster->watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr);
+            cluster->watzmann_service = std::make_unique<WatzmannServiceImpl>(3, 5);
             grpc::ServerBuilder w_builder;
             w_builder.AddListeningPort("127.0.0.1:" + std::to_string(w_port), grpc::InsecureServerCredentials());
             w_builder.RegisterService(cluster->watzmann_service.get());
@@ -39,7 +39,7 @@ protected:
                 rocksdb::DB* db_raw;
                 rocksdb::DB::Open(options, db_path, &db_raw);
                 
-                auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, std::shared_ptr<RaftInterface>(), std::vector<std::string>{});
+                auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, std::vector<std::string>{}, c);
                 
                 // For this test, let's mark shard i as leader in cluster 0
                 service->SetLeaderForTests(c == 0);
@@ -52,12 +52,12 @@ protected:
                 
                 // Register with its own Watzmann
                 grpc::ServerContext ctx;
-                RegisterRequest reg_req;
+                RegisterWatzletRequest reg_req;
                 reg_req.set_watzlet_id(i);
-                reg_req.set_address(addr);
+                reg_req.set_grpc_address(addr);
                 reg_req.set_is_leader(c == 0);
-                RegisterResponse reg_resp;
-                cluster->watzmann_service->Register(&ctx, &reg_req, &reg_resp);
+                RegisterWatzletResponse reg_resp;
+                cluster->watzmann_service->RegisterWatzlet(&ctx, &reg_req, &reg_resp);
 
                 cluster->watzlet_services.push_back(std::move(service));
                 db_paths.push_back(db_path);

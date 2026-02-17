@@ -12,7 +12,7 @@ StateManager::StateManager(int srv_id, const std::string& endpoint, const std::s
 }
 
 nuraft::ptr<nuraft::log_store> StateManager::load_log_store() {
-    if (!log_store_) log_store_ = nuraft::cs_new<LogStore>(srv_id_, log_path_);
+    if (!log_store_) log_store_ = nuraft::cs_new<LogStore>(log_path_);
     return log_store_;
 }
 

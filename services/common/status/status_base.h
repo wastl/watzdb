@@ -8,6 +8,7 @@
 #include <atomic>
 #include <thread>
 #include <google/protobuf/message.h>
+#include "config.pb.h"
 
 namespace httplib {
     class Request;
@@ -30,7 +31,7 @@ public:
 
 class StatusServerBase {
 public:
-    StatusServerBase(const std::string& title, int web_port, const google::protobuf::Message& config);
+    StatusServerBase(const std::string& title, const WebConfig& config);
     virtual ~StatusServerBase();
 
     void AddModule(std::shared_ptr<StatusModule> module);
@@ -42,8 +43,7 @@ protected:
     std::string RenderPage(const std::string& current_module_id, const httplib::Request& req);
     
     std::string title_;
-    int web_port_;
-    const google::protobuf::Message& config_;
+    const WebConfig& config_;
     
     std::unique_ptr<httplib::Server> http_svr_;
     std::thread http_thread_;

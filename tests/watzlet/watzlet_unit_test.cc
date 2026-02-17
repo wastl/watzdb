@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include "services/watzlet/watzlet_service.h"
-#include "mocks.h"
+#include "tests/common/mocks.h"
 #include "rocksdb/db.h"
 #include <filesystem>
 

@@ -24,18 +24,21 @@ protected:
             int web_port = 8261 + i;
             int prom_port = 9261 + i;
             int raft_port = 6261 + i;
-            
-            config.set_rpc_port(rpc_port);
-            config.set_web_port(web_port);
-            config.set_prom_port(prom_port);
-            config.set_server_id(i + 1);
-            config.set_raft_endpoint("127.0.0.1:" + std::to_string(raft_port));
-            
-            auto server = std::make_unique<WatzmannServer>(config);
+
+            config.mutable_rpc()->set_port(rpc_port);
+            config.mutable_web()->set_port(web_port);
+            config.mutable_prometheus()->set_port(prom_port);
+            config.mutable_raft()->set_raft_endpoint("127.0.0.1:" + std::to_string(raft_port));
+
+            GlobalConfig global_cfg;
+            auto* cluster = global_cfg.add_clusters();
+            cluster->add_watzmann()->CopyFrom(config);
+
+            auto server = std::make_unique<WatzmannServer>(config, global_cfg);
             server_threads.push_back(std::thread([s = server.get()]() {
                 s->Run();
             }));
-            
+
             servers.push_back(std::move(server));
             // Give each node more time to start and join sequentially
             std::this_thread::sleep_for(std::chrono::seconds(3));
@@ -68,7 +71,7 @@ TEST_F(WatzmannMultiNodeTest, ReplicatesRegistrationToFollowers) {
         // Actually, let's just try to register.
         RegisterWatzletRequest req;
         req.set_watzlet_id(0);
-        req.set_address("watzlet-0:50051");
+        req.set_grpc_address("watzlet-0:50051");
         req.set_is_leader(true);
         RegisterWatzletResponse resp;
         grpc::ClientContext ctx;

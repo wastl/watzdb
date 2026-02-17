@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include "services/watzmann/watzmann_service.h"
-#include "mocks.h"
+#include "tests/common/mocks.h"
 
 namespace watzdb {
 

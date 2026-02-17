@@ -1,0 +1,69 @@
+#include <gtest/gtest.h>
+#include <gmock/gmock.h>
+#include "services/watzmann/watzmann_server.h"
+#include "services/watzmann/watzmann_service.h"
+#include "config.pb.h"
+#include <grpcpp/grpcpp.h>
+#include "watzmann.grpc.pb.h"
+
+namespace watzdb {
+
+class WatzmannServerTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        config_.mutable_rpc()->set_port(0); // Random port
+        config_.mutable_web()->set_port(0); // Random port
+        config_.mutable_raft()->set_raft_endpoint("localhost:0");
+    }
+
+    WatzmannConfig config_;
+};
+
+TEST_F(WatzmannServerTest, LifecycleTest) {
+    GlobalConfig global_cfg;
+    auto* cluster = global_cfg.add_clusters();
+    cluster->add_watzmann()->CopyFrom(config_);
+    WatzmannServer server(config_, global_cfg);
+    auto status = server.Initialize();
+    ASSERT_TRUE(status.ok()) << status.message();
+    
+    std::thread t([&server]() { server.Run(); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    server.Stop();
+    if (t.joinable()) t.join();
+}
+
+TEST_F(WatzmannServerTest, RPCServiceTest) {
+    // We need fixed ports for this to work easily without adding GetPort() to server
+    config_.mutable_rpc()->set_port(50051);
+    config_.mutable_web()->set_port(8083);
+    
+    GlobalConfig global_cfg;
+    auto* cluster = global_cfg.add_clusters();
+    cluster->add_watzmann()->CopyFrom(config_);
+    WatzmannServer server(config_, global_cfg);
+    auto status = server.Initialize();
+    ASSERT_TRUE(status.ok()) << status.message();
+    
+    std::thread t([&server]() { server.Run(); });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    
+    auto channel = grpc::CreateChannel("localhost:50051", grpc::InsecureChannelCredentials());
+    auto stub = Watzmann::NewStub(channel);
+    
+    RegisterWatzletRequest req;
+    req.set_watzlet_id(1);
+    req.set_grpc_address("localhost:6001");
+    req.set_is_leader(true);
+    RegisterWatzletResponse resp;
+    grpc::ClientContext context;
+    
+    auto grpc_status = stub->RegisterWatzlet(&context, req, &resp);
+    EXPECT_TRUE(grpc_status.ok());
+    EXPECT_EQ(resp.status().code(), Status::OK);
+    
+    server.Stop();
+    if (t.joinable()) t.join();
+}
+
+} // namespace watzdb

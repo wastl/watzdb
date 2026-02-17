@@ -36,7 +36,7 @@ TEST_F(WatzmannRaftIntegrationTest, ReplicatesRegistration) {
     grpc::ClientContext cctx;
     RegisterWatzletRequest req;
     req.set_watzlet_id(0);
-    req.set_address("watzlet-0:50051");
+    req.set_grpc_address("watzlet-0:50051");
     req.set_is_leader(true);
     RegisterWatzletResponse resp;
     
@@ -46,7 +46,7 @@ TEST_F(WatzmannRaftIntegrationTest, ReplicatesRegistration) {
 
     auto watzlets = services[0]->GetWatzlets();
     ASSERT_EQ(watzlets.count("watzlet-0:50051"), 1);
-    ASSERT_EQ(watzlets["watzlet-0:50051"].address, "watzlet-0:50051");
+    ASSERT_EQ(watzlets["watzlet-0:50051"].grpc_address, "watzlet-0:50051");
 }
 
 } // namespace watzdb

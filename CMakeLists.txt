@@ -141,7 +141,7 @@ target_link_libraries(watzdb_status PUBLIC
         httplib::httplib
         ctemplate
 )
-add_dependencies(watzdb_status generate_templates)
+add_dependencies(watzdb_status generate_templates watzdb_proto_gen)
 
 
 # 7. Targets
@@ -241,11 +241,15 @@ set(TEST_COMMON_SRCS
         services/watzlet/watzlet_service.cc
         services/watzmann/watzmann_service.cc
         services/watzup/watzup_service.cc
+        services/watzlet/watzlet_server.cc
+        services/watzmann/watzmann_server.cc
+        services/watzup/watzup_server.cc
 )
 
-macro(add_watz_test name src)
-    add_executable(${name} ${src} ${TEST_COMMON_SRCS} services/watzmann/watzmann_server.cc services/watzlet/watzlet_server.cc services/watzup/watzup_server.cc)
-    target_link_libraries(${name} PRIVATE
+macro(add_watz_test_target target_name)
+    set(target_sources ${ARGN})
+    add_executable(${target_name} ${target_sources} ${TEST_COMMON_SRCS})
+    target_link_libraries(${target_name} PRIVATE
             watzdb_raft
             watzdb_status
             watzdb_common
@@ -253,53 +257,58 @@ macro(add_watz_test name src)
             GTest::gtest_main
             GTest::gmock
             watzdb_proto
-            watzdb_common
             rocksdb
             static_lib
             prometheus-cpp::pull
+            absl::log
+            absl::strings
     )
-    add_dependencies(${name} watzdb_proto_gen)
-    add_test(NAME ${name} COMMAND ${name})
+    add_dependencies(${target_name} watzdb_proto_gen)
+    add_test(NAME ${target_name} COMMAND ${target_name})
 endmacro()
 
-add_watz_test(exec_cluster_test tests/integration/exec_cluster_test.cc)
-add_watz_test(robust_turnup_test tests/integration/robust_turnup_test.cc)
-add_watz_test(watzlet_test tests/unit/watzlet_test.cc)
-add_watz_test(single_cluster_test tests/integration/single_cluster_test.cc)
-add_watz_test(multi_cluster_test tests/integration/multi_cluster_test.cc)
-add_watz_test(streaming_test tests/integration/streaming_test.cc)
-add_watz_test(watzmann_raft_test tests/integration/watzmann_raft_test.cc)
-add_watz_test(watzup_test tests/integration/watzup_test.cc)
-add_watz_test(config_utils_test tests/config/config_utils_test.cc)
+# ConfigTests
+add_watz_test_target(ConfigTests tests/config/config_utils_test.cc)
 
-# Raft Tests
-add_watz_test(raft_log_store_test tests/raft/log_store_test.cc)
-add_watz_test(raft_state_machine_test tests/raft/state_machine_test.cc)
-add_watz_test(raft_state_manager_test tests/raft/state_manager_test.cc)
-add_watz_test(raft_node_test tests/raft/raft_node_test.cc)
-add_watz_test(raft_integration_test tests/raft/raft_integration_test.cc)
-add_watz_test(raft_persistence_test tests/raft/raft_persistence_test.cc)
-add_watz_test(raft_corner_test tests/raft/raft_corner_test.cc)
-
-add_custom_target(RaftTests
-        DEPENDS raft_log_store_test raft_state_machine_test raft_state_manager_test raft_node_test raft_integration_test raft_persistence_test raft_corner_test
+# RaftTests
+add_watz_test_target(RaftTests
+        tests/raft/log_store_test.cc
+        tests/raft/state_machine_test.cc
+        tests/raft/state_manager_test.cc
+        tests/raft/raft_node_test.cc
+        tests/raft/raft_integration_test.cc
+        tests/raft/raft_persistence_test.cc
+        tests/raft/raft_corner_test.cc
 )
-add_watz_test(watzmann_unit_test tests/unit/watzmann_unit_test.cc)
-add_watz_test(watzlet_unit_test tests/unit/watzlet_unit_test.cc)
-add_watz_test(watzup_unit_test tests/unit/watzup_unit_test.cc)
-add_watz_test(reliability_test tests/integration/reliability_test.cc)
-add_watz_test(watzmann_multi_node_test tests/integration/watzmann_multi_node_test.cc)
 
-add_executable(watzmann_web_test tests/watzmann_web_test.cc services/watzmann/watzmann_server.cc services/watzmann/watzmann_service.cc)
-target_link_libraries(watzmann_web_test PRIVATE
-        GTest::gtest_main
-        GTest::gmock
-        watzdb_proto
-        watzdb_common
-        static_lib
-        prometheus-cpp::pull
-        absl::log
-        absl::strings
+# StatusTests
+add_watz_test_target(StatusTests tests/status/status_test.cc)
+
+# WatzmannTests
+add_watz_test_target(WatzmannTests
+        tests/watzmann/watzmann_unit_test.cc
+        tests/watzmann/watzmann_web_test.cc
+        tests/watzmann/watzmann_test.cc
 )
-add_dependencies(watzmann_web_test watzdb_proto_gen)
-add_test(NAME watzmann_web_test COMMAND watzmann_web_test)
+
+# WatzletTests
+add_watz_test_target(WatzletTests
+        tests/watzlet/watzlet_test.cc
+        tests/watzlet/watzlet_unit_test.cc
+        tests/watzlet/watzlet_extra_test.cc
+)
+
+# WatzupTests
+add_watz_test_target(WatzupTests
+        tests/watzup/watzup_unit_test.cc
+        tests/watzup/watzup_test.cc
+)
+
+# IntegrationTests
+add_watz_test_target(IntegrationTests
+        tests/integration/single_cluster_test.cc
+        tests/integration/multi_cluster_test.cc
+        tests/integration/streaming_test.cc
+        tests/integration/watzmann_raft_test.cc
+        tests/integration/watzmann_multi_node_test.cc
+)

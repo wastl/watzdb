@@ -5,14 +5,12 @@
 
 namespace watzdb::raft {
 
-LogStore::LogStore(int srv_id, const std::string& log_path) 
-    : srv_id_(srv_id), log_path_(log_path) {
+LogStore::LogStore(const std::string& log_path)
+    : log_path_(log_path) {
     if (!log_path_.empty()) {
         load_from_disk();
     }
 }
-
-LogStore::~LogStore() {}
 
 void LogStore::load_from_disk() {
     if (log_path_.empty() || !std::filesystem::exists(log_path_)) return;

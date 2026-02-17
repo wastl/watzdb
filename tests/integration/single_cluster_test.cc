@@ -32,7 +32,7 @@ protected:
             auto registry = std::make_shared<prometheus::Registry>();
             watzlet_registries.push_back(registry);
             
-            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, std::vector<std::string>{"127.0.0.1:50061"}, "1");
+            auto service = std::make_unique<WatzletServiceImpl>(std::unique_ptr<rocksdb::DB>(db_raw), i, 3, 5, std::vector<std::string>{"127.0.0.1:50061"}, 1);
             
             grpc::ServerBuilder b;
             std::string addr = "127.0.0.1:" + std::to_string(50051 + i);
@@ -70,7 +70,7 @@ TEST_F(SingleClusterIntegrationTest, ClusterStartupAndBasicPutGet) {
         grpc::ServerContext ctx;
         RegisterWatzletRequest req;
         req.set_watzlet_id(i);
-        req.set_address("127.0.0.1:" + std::to_string(50051 + i));
+        req.set_grpc_address("127.0.0.1:" + std::to_string(50051 + i));
         req.set_is_leader(i == 0);
         RegisterWatzletResponse resp;
         auto s = watzmann_service->RegisterWatzlet(&ctx, &req, &resp);

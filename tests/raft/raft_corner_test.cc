@@ -46,13 +46,14 @@ protected:
 
     std::vector<std::unique_ptr<TestRaftNode>> nodes_;
 
-    void CreateCluster(int num_nodes, int base_port = 13000) {
+    void CreateCluster(int num_nodes, int base_port = 13000, bool auto_forwarding = true) {
         // Node 1
         RaftConfig cfg1;
         cfg1.node_id = 1;
         cfg1.endpoint = "127.0.0.1:" + std::to_string(base_port + 1);
         cfg1.registry = std::make_shared<prometheus::Registry>();
         cfg1.log_name = "Node1";
+        cfg1.auto_forwarding = auto_forwarding;
         auto node1 = std::make_unique<TestRaftNode>(cfg1);
         ASSERT_TRUE(node1->Initialize().ok());
         nodes_.push_back(std::move(node1));
@@ -71,6 +72,7 @@ protected:
             cfg.seed_endpoint = "127.0.0.1:" + std::to_string(base_port + 1);
             cfg.registry = std::make_shared<prometheus::Registry>();
             cfg.log_name = "Node" + std::to_string(i);
+            cfg.auto_forwarding = auto_forwarding;
             auto node = std::make_unique<TestRaftNode>(cfg);
             ASSERT_TRUE(node->Initialize().ok());
             ASSERT_TRUE(nodes_[0]->JoinCluster(i, cfg.endpoint).ok());
@@ -83,13 +85,14 @@ protected:
 };
 
 TEST_F(RaftCornerCaseTest, JoinNonLeaderFails) {
-    CreateCluster(2);
+    CreateCluster(2, 13000, false); // Disable auto-forwarding
     // Node 2 is follower. Try to join Node 3 via Node 2.
     RaftConfig cfg3;
     cfg3.node_id = 3;
     cfg3.endpoint = "127.0.0.1:13003";
     cfg3.seed_endpoint = "127.0.0.1:13002"; // Point to Node 2
     cfg3.registry = std::make_shared<prometheus::Registry>();
+    cfg3.auto_forwarding = false; // Disable auto-forwarding for Node 3 as well
     auto node3 = std::make_unique<TestRaftNode>(cfg3);
     ASSERT_TRUE(node3->Initialize().ok());
 

@@ -56,6 +56,7 @@ namespace watzdb {
             raft::RaftConfig raft_cfg = raft::CreateRaftConfig(absl::StrFormat("Watzmann_C%d", node_id.cluster_index),
                                                                node_id.task_index, config_.raft());
             raft_cfg.registry = registry_;
+            raft_cfg.auto_forwarding = true;
             raft_node_ = std::make_unique<WatzmannRaftNode>(raft_cfg, service_.get());
             service_->SetRaftNode(raft_node_.get());
             auto status = raft_node_->Initialize();
@@ -65,7 +66,7 @@ namespace watzdb {
             }
         }
 
-        status_server_ = std::make_unique<StatusServerBase>("Watzmann Status", config_.web().port(), config_);
+        status_server_ = std::make_unique<StatusServerBase>("Watzmann Status", config_.web());
         status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
         status_server_->AddModule(std::make_shared<ClusterStatusModule>(service_.get()));
         if (raft_node_) {

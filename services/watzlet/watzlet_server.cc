@@ -77,7 +77,7 @@ absl::Status WatzletServer::Initialize() {
         }
     }
 
-    status_server_ = std::make_unique<StatusServerBase>("Watzlet Status", config_.web().port(), config_);
+    status_server_ = std::make_unique<StatusServerBase>("Watzlet Status", config_.web());
     status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
     if (raft_node_) status_server_->AddModule(std::make_shared<RaftStatusModule>());
     status_server_->AddModule(std::make_shared<RpcStatusModule>());

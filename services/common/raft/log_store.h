@@ -22,8 +22,8 @@ public:
      * @param srv_id ID of this server.
      * @param log_path Path to the log file on disk (optional).
      */
-    LogStore(int srv_id, const std::string& log_path = "");
-    ~LogStore();
+    LogStore(const std::string& log_path = "");
+    ~LogStore() = default;
 
     /** @brief Get the index for the next log entry. */
     nuraft::ulong next_slot() const override;
@@ -55,7 +55,6 @@ private:
     void append_to_disk(nuraft::ulong index, nuraft::ptr<nuraft::log_entry>& entry);
     void rewrite_disk();
 
-    int srv_id_;
     std::string log_path_;
     mutable std::mutex logs_lock_;
     std::map<uint64_t, nuraft::ptr<nuraft::log_entry>> logs_;
