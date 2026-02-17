@@ -1,6 +1,6 @@
 #include "watzup_service.h"
 #include "absl/log/log.h"
-#include "services/common/metrics.h"
+#include "services/common/monitoring/metrics.h"
 #include "absl/strings/str_format.h"
 #include <algorithm>
 #include <random>

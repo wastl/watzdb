@@ -1,0 +1,29 @@
+<div class="card mb-4">
+    <header class="card-header">
+        <p class="card-header-title">Thread Overview</p>
+    </header>
+    <div class="card-content">
+        <div class="table-container">
+            <table class="table is-striped is-fullwidth">
+                <thead>
+                    <tr>
+                        <th>TID</th>
+                        <th>Name</th>
+                        <th>State</th>
+                        <th>Stack Memory</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#THREADS}}
+                    <tr>
+                        <td>{{TID}}</td>
+                        <td>{{NAME}}</td>
+                        <td>{{STATE}}</td>
+                        <td>{{STACK}}</td>
+                    </tr>
+                    {{/THREADS}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

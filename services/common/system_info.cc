@@ -203,11 +203,26 @@ std::vector<ThreadInfo> SystemInfo::GetThreadInfo() const {
         struct dirent* entry;
         while ((entry = readdir(task_dir)) != nullptr) {
             if (entry->d_name[0] == '.') continue;
-            int tid = std::stoi(entry->d_name);
-            std::string name = "unknown";
-            std::ifstream comm_file("/proc/self/task/" + std::string(entry->d_name) + "/comm");
-            std::getline(comm_file, name);
-            threads.push_back({tid, name});
+            std::string tid_str = entry->d_name;
+            int tid = std::stoi(tid_str);
+            ThreadInfo info;
+            info.tid = tid;
+            
+            std::ifstream comm_file("/proc/self/task/" + tid_str + "/comm");
+            std::getline(comm_file, info.name);
+            
+            std::ifstream status_file("/proc/self/task/" + tid_str + "/status");
+            std::string line;
+            while (std::getline(status_file, line)) {
+                if (line.compare(0, 6, "State:") == 0) {
+                    info.state = line.substr(7);
+                } else if (line.compare(0, 8, "VmStack:") == 0) {
+                    std::stringstream ss(line.substr(9));
+                    ss >> info.stack_usage;
+                    info.stack_usage *= 1024; // convert to bytes
+                }
+            }
+            threads.push_back(info);
         }
         closedir(task_dir);
     }

@@ -23,7 +23,7 @@ protected:
 };
 
 TEST_F(LogStoreTest, InMemoryBasicOps) {
-    LogStore store(1);
+    LogStore store;
     
     EXPECT_EQ(store.start_index(), 1);
     EXPECT_EQ(store.next_slot(), 1);
@@ -50,7 +50,7 @@ TEST_F(LogStoreTest, InMemoryBasicOps) {
 }
 
 TEST_F(LogStoreTest, WriteAt) {
-    LogStore store(1);
+    LogStore store;
     
     auto entry1 = CreateEntry(1, "data1");
     auto entry2 = CreateEntry(1, "data2");
@@ -74,7 +74,7 @@ TEST_F(LogStoreTest, WriteAt) {
 TEST_F(LogStoreTest, Persistence) {
     std::string log_path = "test_log_store/log.bin";
     {
-        LogStore store(1, log_path);
+        LogStore store(log_path);
         auto entry1 = CreateEntry(1, "data1");
         auto entry2 = CreateEntry(2, "data2");
         store.append(entry1);
@@ -82,7 +82,7 @@ TEST_F(LogStoreTest, Persistence) {
     }
     
     {
-        LogStore store(1, log_path);
+        LogStore store(log_path);
         EXPECT_EQ(store.next_slot(), 3);
         EXPECT_EQ(store.term_at(1), 1);
         EXPECT_EQ(store.term_at(2), 2);

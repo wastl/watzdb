@@ -46,11 +46,6 @@ std::string SystemStatusModule::GetHtml() {
         c_dict->SetValue("STATE", conn.state);
     }
 
-    for (const auto& thread : sys.GetThreadInfo()) {
-        auto* t_dict = dict.AddSectionDictionary("THREAD_LIST");
-        t_dict->SetValue("TID", std::to_string(thread.tid));
-        t_dict->SetValue("NAME", thread.name);
-    }
     
     std::string output;
     bool ok = ctemplate::ExpandTemplate("sys", ctemplate::DO_NOT_STRIP, &dict, &output);

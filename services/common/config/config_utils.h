@@ -10,10 +10,10 @@
 namespace watzdb {
 
     struct NodeId {
-        // Index of cluster in the global configuration. 1-based.
+        // Index of cluster in the global configuration. 0-based.
         int32_t cluster_index;
 
-        // Index of task in the job. 1-based.
+        // Index of task in the job. 0-based.
         int32_t task_index;
     };
 
@@ -72,7 +72,7 @@ public:
      * Gets the RAFT node ID for a Watzmann task.
      * @param cluster The cluster configuration.
      * @param task_index The index of the Watzmann task.
-     * @return Node ID (1-based index).
+     * @return Node ID (0-based index).
      */
     static int32_t GetWatzmannNodeId(const ClusterConfig& cluster, int32_t task_index);
 
@@ -82,7 +82,7 @@ public:
      * Gets the RAFT node ID for a Watzlet task.
      * @param config The global configuration.
      * @param cluster_index The index of the cluster.
-     * @return Node ID (1-based index).
+     * @return Node ID (0-based index).
      */
     static int32_t GetWatzletNodeId(const GlobalConfig& config, int32_t cluster_index);
 

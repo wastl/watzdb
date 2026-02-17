@@ -1,7 +1,7 @@
 #include "watzlet_service.h"
 #include "watzmann.grpc.pb.h"
 #include "services/common/config/config_utils.h"
-#include "services/common/metrics.h"
+#include "services/common/monitoring/metrics.h"
 #include "absl/log/log.h"
 #include <chrono>
 #include <thread>

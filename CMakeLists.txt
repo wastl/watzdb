@@ -83,7 +83,6 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR})
 # Shared common logic
 add_library(watzdb_common STATIC
         services/common/system_info.cc
-        services/common/metrics.cc
 )
 target_include_directories(watzdb_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_common PUBLIC
@@ -93,6 +92,28 @@ target_link_libraries(watzdb_common PUBLIC
         absl::debugging_internal
         absl::symbolize
         absl::failure_signal_handler
+)
+
+add_library(watzdb_monitoring STATIC
+        services/common/monitoring/metrics.cc
+)
+target_include_directories(watzdb_monitoring PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(watzdb_monitoring PUBLIC
+        prometheus-cpp::core
+        absl::log
+        watzdb_common
+)
+
+add_library(watzdb_interceptor STATIC
+        services/common/interceptor/interceptor.cc
+)
+target_include_directories(watzdb_interceptor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(watzdb_interceptor PUBLIC
+        watzdb_monitoring
+        watzdb_status
+        grpc++
+        absl::log
+        absl::strings
 )
 
 add_library(watzdb_config STATIC
@@ -123,16 +144,17 @@ target_link_libraries(watzdb_raft PUBLIC
 )
 
 add_library(watzdb_status STATIC
-        services/common/status_page.cc
         services/common/status/status_base.cc
+        services/common/status/status_types.h
         services/common/status/system_module.cc
+        services/common/status/threads_module.cc
         services/common/status/rpc_module.cc
         services/common/status/raft_module.cc
         services/common/status/cluster_module.cc
         services/common/status/log_module.cc
         services/common/status/watzup_module.cc
         services/common/status/query_module.cc
-        services/common/status/status_page.cc
+        services/common/status/rpc_trace.cc
 )
 target_include_directories(watzdb_status PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_status PUBLIC
@@ -154,6 +176,8 @@ add_executable(watzlet
 target_link_libraries(watzlet PRIVATE
         watzdb_proto
         watzdb_common
+        watzdb_monitoring
+        watzdb_interceptor
         watzdb_config
         watzdb_raft
         watzdb_status
@@ -182,6 +206,8 @@ add_executable(watzmann
 target_link_libraries(watzmann PRIVATE
         watzdb_proto
         watzdb_common
+        watzdb_monitoring
+        watzdb_interceptor
         watzdb_config
         watzdb_raft
         watzdb_status
@@ -210,6 +236,8 @@ add_executable(watzup
 target_link_libraries(watzup PRIVATE
         watzdb_proto
         watzdb_common
+        watzdb_monitoring
+        watzdb_interceptor
         watzdb_config
         watzdb_raft
         watzdb_status
@@ -253,6 +281,8 @@ macro(add_watz_test_target target_name)
             watzdb_raft
             watzdb_status
             watzdb_common
+            watzdb_monitoring
+            watzdb_interceptor
             watzdb_config
             GTest::gtest_main
             GTest::gmock

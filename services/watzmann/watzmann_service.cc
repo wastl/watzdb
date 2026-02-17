@@ -1,5 +1,5 @@
 #include "watzmann_service.h"
-#include "services/common/metrics.h"
+#include "services/common/monitoring/metrics.h"
 #include "absl/log/log.h"
 #include <chrono>
 #include <thread>
@@ -149,6 +149,12 @@ grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const Loo
         prefix = request->key().substr(0, prefix_len_);
     }
     size_t hash = std::hash<std::string>{}(prefix);
+    if (num_shards_ <= 0) {
+        LOG(ERROR) << "Watzmann: num_shards_ is " << num_shards_ << ", cannot perform Lookup";
+        response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+        response->mutable_status()->set_message("Server configuration error: 0 shards");
+        return grpc::Status::OK;
+    }
     int32_t shard_id = (int32_t)(hash % num_shards_);
 
     LOG(INFO) << "Watzmann: Lookup for key " << request->key() << " (hash=" << hash << ", shard=" << shard_id << ")";

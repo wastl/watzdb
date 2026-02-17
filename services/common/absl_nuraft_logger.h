@@ -51,7 +51,9 @@ public:
                 break;
             case 1: // Fatal
             default:
-                LOG(DFATAL).AtLocation(source_file, line_number) << FormatPrefix(level, func_name) << log_line;
+                // NuRaft sometimes logs level=1 for severe but survivable conditions in ASIO transport.
+                // Do not abort the process; log as ERROR instead to avoid crashes.
+                LOG(ERROR).AtLocation(source_file, line_number) << FormatPrefix(level, func_name) << log_line;
                 break;
         }
     }

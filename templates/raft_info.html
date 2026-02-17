@@ -31,9 +31,9 @@
                             {{#WEB_URL_LINK}}
                             <a href="{{WEB_URL}}">{{RAFT_ADDR}}</a>
                             {{/WEB_URL_LINK}}
-                            {{^WEB_URL_LINK}}
+                            {{#NO_WEB_URL}}
                             {{RAFT_ADDR}}
-                            {{/WEB_URL_LINK}}
+                            {{/NO_WEB_URL}}
                         </td>
                         <td>
                             {{#RPC_ADDR}}<span class="tag is-info is-light mr-1">RPC: {{RPC_ADDR}}</span>{{/RPC_ADDR}}

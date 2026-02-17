@@ -79,6 +79,7 @@ namespace watzdb::raft {
 
         nuraft::ptr<leveldb_raft::AbslNuRaftLogger> logger = nuraft::cs_new<leveldb_raft::AbslNuRaftLogger>(6);
         nuraft::asio_service::options asio_opts;
+        asio_opts.thread_pool_size_ = 4;
         asio_svc_ = nuraft::cs_new<nuraft::asio_service>(asio_opts, logger);
 
         size_t colon = endpoint_.find(':');

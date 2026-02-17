@@ -41,6 +41,9 @@ struct TcpConnection {
 struct ThreadInfo {
     int tid;
     std::string name;
+    std::string state;
+    long stack_size = 0;
+    long stack_usage = 0;
 };
 
 class SystemInfo {

@@ -43,7 +43,7 @@ protected:
     std::string RenderPage(const std::string& current_module_id, const httplib::Request& req);
     
     std::string title_;
-    const WebConfig& config_;
+    WebConfig config_;
     
     std::unique_ptr<httplib::Server> http_svr_;
     std::thread http_thread_;

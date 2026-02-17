@@ -27,6 +27,8 @@ std::string RaftStatusModule::GetHtml() {
         if (!pair.second.web_url.empty()) {
             p_dict->SetValue("WEB_URL", pair.second.web_url);
             p_dict->ShowSection("WEB_URL_LINK");
+        } else {
+            p_dict->ShowSection("NO_WEB_URL");
         }
         if (!pair.second.rpc_addr.empty()) p_dict->SetValue("RPC_ADDR", pair.second.rpc_addr);
         if (!pair.second.prom_url.empty()) p_dict->SetValue("PROM_URL", pair.second.prom_url);

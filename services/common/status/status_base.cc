@@ -10,8 +10,9 @@ namespace watzdb {
 StatusServerBase::StatusServerBase(const std::string& title, const WebConfig& config)
     : title_(title), config_(config) {
     http_svr_ = std::make_unique<httplib::Server>();
-    bool ok = ctemplate::StringToTemplateCache("base", templates::base, ctemplate::DO_NOT_STRIP);
-    if (!ok) LOG(ERROR) << "Failed to add base template to cache";
+    try {
+        ctemplate::StringToTemplateCache("base", templates::base, ctemplate::DO_NOT_STRIP);
+    } catch (...) {}
 }
 
 StatusServerBase::~StatusServerBase() {
@@ -69,7 +70,7 @@ void StatusServerBase::SetupRoutes() {
 
     for (const auto& mod : modules_) {
         std::string path = "/" + mod->GetModuleId();
-        http_svr_->Get(path.c_str(), [this, mod](const httplib::Request& req, httplib::Response& res) {
+        http_svr_->Get(path, [this, mod](const httplib::Request& req, httplib::Response& res) {
             SystemInfo::Get().GetProcessInfo(); // Trigger update
             
             mod->HandleRequest(req);
@@ -81,13 +82,26 @@ void StatusServerBase::SetupRoutes() {
                 }
             }
 
+            mod->UpdateData();
             if (json_requested) {
-                mod->UpdateData();
                 res.set_content(mod->GetJson(), "application/json");
             } else {
-                mod->UpdateData();
                 res.set_content(RenderPage(mod->GetModuleId(), req), "text/html");
             }
+        });
+    }
+
+    // Explicitly add /status route if not already present, to avoid 404 on default redirect
+    bool has_status = false;
+    for (const auto& mod : modules_) {
+        if (mod->GetModuleId() == "status") {
+            has_status = true;
+            break;
+        }
+    }
+    if (!has_status && !modules_.empty()) {
+        http_svr_->Get("/status", [this](const httplib::Request& req, httplib::Response& res) {
+            res.set_content(RenderPage(modules_[0]->GetModuleId(), req), "text/html");
         });
     }
 }

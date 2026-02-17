@@ -6,9 +6,7 @@ namespace watzdb::raft {
 StateManager::StateManager(int srv_id, const std::string& endpoint, const std::string& seed_endpoint, const std::string& log_path)
     : srv_id_(srv_id), endpoint_(endpoint), seed_endpoint_(seed_endpoint), log_path_(log_path) {
     my_config_ = nuraft::cs_new<nuraft::cluster_config>();
-    if (srv_id == 1) {
-        my_config_->get_servers().push_back(nuraft::cs_new<nuraft::srv_config>(1, endpoint));
-    }
+    my_config_->get_servers().push_back(nuraft::cs_new<nuraft::srv_config>(srv_id, endpoint));
 }
 
 nuraft::ptr<nuraft::log_store> StateManager::load_log_store() {

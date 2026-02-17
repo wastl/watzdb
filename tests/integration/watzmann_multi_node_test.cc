@@ -31,10 +31,17 @@ protected:
             config.mutable_raft()->set_raft_endpoint("127.0.0.1:" + std::to_string(raft_port));
 
             GlobalConfig global_cfg;
+            global_cfg.set_prefix_len(3);
             auto* cluster = global_cfg.add_clusters();
             cluster->add_watzmann()->CopyFrom(config);
+            for (int j = 0; j < 5; ++j) {
+                cluster->add_watzlet();
+            }
 
             auto server = std::make_unique<WatzmannServer>(config, global_cfg);
+            auto status = server->Initialize();
+            ASSERT_TRUE(status.ok()) << "Failed to initialize server: " << status.message();
+
             server_threads.push_back(std::thread([s = server.get()]() {
                 s->Run();
             }));

@@ -1,6 +1,9 @@
 #include "tests/status/status_test.h"
 #include <httplib.h>
 #include <nlohmann/json.hpp>
+#include "services/common/status/system_module.h"
+#include "services/common/status/threads_module.h"
+#include "services/common/status/raft_module.h"
 
 namespace watzdb {
 
@@ -71,6 +74,43 @@ TEST_F(StatusTestBase, MultipleModulesTest) {
     auto res = cli.Get("/mock");
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 200);
+    
+    server.Stop();
+}
+
+TEST_F(StatusTestBase, BuiltinModulesServeCorrectContent) {
+    config_.set_port(8083);
+    StatusServerBase server("Test Status", config_);
+    
+    auto sys = std::make_shared<SystemStatusModule>(config_);
+    auto thr = std::make_shared<ThreadsStatusModule>();
+    auto raft = std::make_shared<RaftStatusModule>();
+    
+    server.AddModule(sys);
+    server.AddModule(thr);
+    server.AddModule(raft);
+    
+    server.Start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    
+    httplib::Client cli("localhost", 8083);
+    // System
+    auto res = cli.Get("/status");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 200);
+    EXPECT_NE(res->body.find("Process Information"), std::string::npos);
+    
+    // Threads
+    res = cli.Get("/threads");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 200);
+    EXPECT_NE(res->body.find("Thread Overview"), std::string::npos);
+    
+    // Raft
+    res = cli.Get("/raft");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 200);
+    EXPECT_NE(res->body.find("RAFT Overview"), std::string::npos);
     
     server.Stop();
 }

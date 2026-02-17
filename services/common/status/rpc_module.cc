@@ -1,5 +1,5 @@
 #include "services/common/status/rpc_module.h"
-#include "services/common/metrics.h"
+#include "services/common/status/rpc_trace.h"
 #include <ctemplate/template.h>
 #include "templates/rpc_info.h"
 #include "absl/log/log.h"
@@ -12,8 +12,9 @@ std::string RpcStatusModule::GetModuleId() const { return "rpc"; }
 std::string RpcStatusModule::GetHtml() {
     ctemplate::StringToTemplateCache("rpc", templates::rpc_info, ctemplate::DO_NOT_STRIP);
     ctemplate::TemplateDictionary dict("rpc_dict");
-    auto stats = Metrics::Get().GetRpcStats();
-    auto incoming = Metrics::Get().GetIncomingRequests();
+    auto& trace = RpcTrace::Get();
+    auto stats = trace.GetRpcStats();
+    auto incoming = trace.GetIncomingRequests();
     
     for (const auto& s : stats) {
         ctemplate::TemplateDictionary* s_dict = dict.AddSectionDictionary("STATS");

@@ -3,13 +3,15 @@
 #include "absl/log/log.h"
 #include "raft.pb.h"
 #include "services/common/system_info.h"
-#include "services/common/metrics.h"
+#include "services/common/monitoring/metrics.h"
 #include "services/common/status/system_module.h"
 #include "services/common/status/raft_module.h"
 #include "services/common/status/rpc_module.h"
 #include "services/common/status/log_module.h"
+#include "services/common/status/threads_module.h"
 #include "services/common/raft/raft_node.h"
 #include "services/common/config/config_utils.h"
+#include "services/common/interceptor/interceptor.h"
 
 namespace watzdb {
 
@@ -52,12 +54,12 @@ absl::Status WatzletServer::Initialize() {
     }
     auto node_id = node_id_st.value();
 
-    const auto& cluster = global_config_.clusters(node_id.cluster_index - 1);
+    const auto& cluster = global_config_.clusters(node_id.cluster_index);
     std::vector<std::string> wm_endpoints = ConfigUtils::GetWatzmannEndpoints(cluster);
     
     service_ = std::make_unique<WatzletServiceImpl>(
-        std::move(db_), node_id.task_index - 1, global_config_.prefix_len(),
-        cluster.watzlet_size(), wm_endpoints, node_id.cluster_index - 1);
+        std::move(db_), node_id.task_index, global_config_.prefix_len(),
+        cluster.watzlet_size(), wm_endpoints, node_id.cluster_index);
     
     service_->SetRpcPort(config_.rpc().port());
     service_->SetWebPort(config_.web().port());
@@ -79,6 +81,7 @@ absl::Status WatzletServer::Initialize() {
 
     status_server_ = std::make_unique<StatusServerBase>("Watzlet Status", config_.web());
     status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
+    status_server_->AddModule(std::make_shared<ThreadsStatusModule>());
     if (raft_node_) status_server_->AddModule(std::make_shared<RaftStatusModule>());
     status_server_->AddModule(std::make_shared<RpcStatusModule>());
     status_server_->AddModule(std::make_shared<LogStatusModule>());
@@ -102,17 +105,25 @@ void WatzletServer::Run() {
     }).detach();
 
     grpc::ServerBuilder builder;
+    {
+        std::vector<std::unique_ptr<grpc::experimental::ServerInterceptorFactoryInterface>> creators;
+        creators.push_back(std::make_unique<TracingInterceptorFactory>());
+        builder.experimental().SetInterceptorCreators(std::move(creators));
+    }
     builder.AddListeningPort(absl::StrFormat("0.0.0.0:%d", config_.rpc().port()), grpc::InsecureServerCredentials());
     builder.RegisterService(service_.get());
     grpc_server_ = builder.BuildAndStart();
 
-    if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 1) {
+    if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 0) {
         std::thread([this]() {
             std::this_thread::sleep_for(std::chrono::seconds(2));
             int32_t node_id = raft_node_->GetConfig().node_id;
-            std::string first_node_rpc = absl::StrFormat("localhost:%d", config_.rpc().port() - (node_id - 1));
+            std::string first_node_rpc = absl::StrFormat("localhost:%d", config_.rpc().port() - node_id);
             for (int i = 0; i < 10 && running_; ++i) {
-                auto channel = grpc::CreateChannel(first_node_rpc, grpc::InsecureChannelCredentials());
+                std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
+                interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
+                auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
+                    first_node_rpc, grpc::InsecureChannelCredentials(), grpc::ChannelArguments(), std::move(interceptors));
                 auto stub = Watzlet::NewStub(channel);
                 JoinClusterRequest req;
                 req.set_server_id(node_id);

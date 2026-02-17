@@ -60,10 +60,10 @@ namespace watzdb {
     }
 
     int32_t ConfigUtils::GetWatzmannNodeId(const ClusterConfig& cluster, int32_t task_index) {
-        // 1-based index for NuRaft
+        // 0-based index for NuRaft
         if (task_index < 0 || task_index >= cluster.watzmann_size())
             return -1;
-        return task_index + 1;
+        return task_index;
     }
 
     absl::StatusOr<NodeId> ConfigUtils::GetNodeId(const GlobalConfig& config,
@@ -72,17 +72,17 @@ namespace watzdb {
             auto cluster = config.clusters(j);
             for (int i = 0; i < cluster.watzmann_size(); ++i) {
                 if (cluster.watzmann(i).SerializeAsString() == watzmann_config.SerializeAsString())
-                    return NodeId{j + 1, i + 1};
+                    return NodeId{j, i};
             }
         }
         return absl::NotFoundError("WatzmannConfig not found in cluster");
     }
 
     int32_t ConfigUtils::GetWatzletNodeId(const GlobalConfig& config, int32_t cluster_index) {
-        // 1-based index for NuRaft (cluster index)
+        // 0-based index for NuRaft (cluster index)
         if (cluster_index < 0 || cluster_index >= config.clusters_size())
             return -1;
-        return cluster_index + 1;
+        return cluster_index;
     }
 
     absl::StatusOr<NodeId> ConfigUtils::GetNodeId(const GlobalConfig& config, const WatzletConfig& watzlet_config) {
@@ -90,7 +90,7 @@ namespace watzdb {
             auto cluster = config.clusters(j);
             for (int i = 0; i < cluster.watzlet_size(); ++i) {
                 if (cluster.watzlet(i).SerializeAsString() == watzlet_config.SerializeAsString())
-                    return NodeId{j + 1, i + 1};
+                    return NodeId{j, i};
             }
         }
         return absl::NotFoundError("WatzmannConfig not found in cluster");

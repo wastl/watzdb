@@ -8,7 +8,8 @@
 #include <string>
 #include <mutex>
 #include <deque>
-#include "services/common/status_page.h"
+#include <google/protobuf/message.h>
+#include "services/common/status/status_types.h"
 
 namespace watzdb {
 

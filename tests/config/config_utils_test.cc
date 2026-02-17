@@ -99,10 +99,10 @@ TEST_F(ConfigUtilsTest, GetWatzupConfig) {
 
 TEST_F(ConfigUtilsTest, GetNodeIds) {
     GlobalConfig config = CreateSampleConfig();
-    EXPECT_EQ(ConfigUtils::GetWatzmannNodeId(config.clusters(0), 0), 1);
+    EXPECT_EQ(ConfigUtils::GetWatzmannNodeId(config.clusters(0), 0), 0);
     EXPECT_EQ(ConfigUtils::GetWatzmannNodeId(config.clusters(0), -1), -1);
     
-    EXPECT_EQ(ConfigUtils::GetWatzletNodeId(config, 0), 1);
+    EXPECT_EQ(ConfigUtils::GetWatzletNodeId(config, 0), 0);
     EXPECT_EQ(ConfigUtils::GetWatzletNodeId(config, 1), -1);
 }
 

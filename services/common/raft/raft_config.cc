@@ -6,7 +6,7 @@
 watzdb::raft::RaftConfig watzdb::raft::CreateRaftConfig(const std::string& server_name, int32_t node_id,
                                                         const watzdb::RaftConfig& config) {
     RaftConfig raft_cfg;
-    raft_cfg.node_id = node_id; // 1-based
+    raft_cfg.node_id = node_id; // 0-based
     raft_cfg.endpoint = config.raft_endpoint();
     raft_cfg.log_name = absl::StrFormat("%s_N%d", server_name, node_id);
     raft_cfg.log_path = config.log_path();
@@ -24,12 +24,12 @@ watzdb::raft::RaftConfig watzdb::raft::CreateRaftConfig(const std::string& serve
                             ? LogMode::DISK
                             : LogMode::MEMORY;
 
-    if (raft_cfg.node_id > 1) {
+    if (raft_cfg.node_id > 0) {
         size_t colon = config.raft_endpoint().find(':');
         if (colon != std::string::npos) {
             std::string host = config.raft_endpoint().substr(0, colon);
             int port = std::stoi(config.raft_endpoint().substr(colon + 1));
-            raft_cfg.seed_endpoint = host + ":" + std::to_string(port - (raft_cfg.node_id - 1));
+            raft_cfg.seed_endpoint = host + ":" + std::to_string(port - raft_cfg.node_id);
         }
     }
     return raft_cfg;

@@ -2,12 +2,14 @@
 #include "absl/strings/str_format.h"
 #include "absl/log/log.h"
 #include "services/common/system_info.h"
-#include "services/common/metrics.h"
+#include "services/common/monitoring/metrics.h"
 #include "services/common/status/system_module.h"
 #include "services/common/status/watzup_module.h"
 #include "services/common/status/query_module.h"
 #include "services/common/status/rpc_module.h"
 #include "services/common/status/log_module.h"
+#include "services/common/status/threads_module.h"
+#include "services/common/interceptor/interceptor.h"
 
 #include "services/common/config/config_utils.h"
 
@@ -66,6 +68,7 @@ absl::Status WatzupServer::Initialize() {
 
     status_server_ = std::make_unique<StatusServerBase>("Watzup Status", config_.web());
     status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
+    status_server_->AddModule(std::make_shared<ThreadsStatusModule>());
     status_server_->AddModule(std::make_shared<WatzupStatusModule>(std::to_string(cluster_id), wm_url));
     status_server_->AddModule(std::make_shared<QueryStatusModule>(service_.get()));
     status_server_->AddModule(std::make_shared<RpcStatusModule>());
@@ -91,6 +94,11 @@ void WatzupServer::Run() {
     }).detach();
 
     grpc::ServerBuilder builder;
+    {
+        std::vector<std::unique_ptr<grpc::experimental::ServerInterceptorFactoryInterface>> creators;
+        creators.push_back(std::make_unique<TracingInterceptorFactory>());
+        builder.experimental().SetInterceptorCreators(std::move(creators));
+    }
     builder.AddListeningPort(absl::StrFormat("0.0.0.0:%d", config_.rpc().port()), grpc::InsecureServerCredentials());
     builder.RegisterService(service_.get());
     grpc_server_ = builder.BuildAndStart();
