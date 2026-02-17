@@ -46,31 +46,18 @@ absl::Status WatzletServer::Initialize() {
     db_.reset(db_raw);
 
     // Find our cluster
-    int32_t cluster_idx = -1;
-    int32_t task_idx = -1;
-    for (int i = 0; i < global_config_.clusters_size(); ++i) {
-        for (int j = 0; j < global_config_.clusters(i).watzlet_size(); ++j) {
-            const auto& w = global_config_.clusters(i).watzlet(j);
-            if (w.rpc().port() == config_.rpc().port()) {
-                cluster_idx = i;
-                task_idx = j;
-                break;
-            }
-        }
-        if (cluster_idx != -1) break;
+    auto node_id_st = ConfigUtils::GetNodeId(global_config_, config_);
+    if (!node_id_st.ok()) {
+        return node_id_st.status();
     }
+    auto node_id = node_id_st.value();
 
-    if (cluster_idx == -1) {
-        return absl::NotFoundError("Could not find this Watzlet configuration in global config");
-    }
-
-    const auto& cluster = global_config_.clusters(cluster_idx);
-    int32_t shard_id = task_idx;
+    const auto& cluster = global_config_.clusters(node_id.cluster_index - 1);
     std::vector<std::string> wm_endpoints = ConfigUtils::GetWatzmannEndpoints(cluster);
     
     service_ = std::make_unique<WatzletServiceImpl>(
-        std::move(db_), shard_id, global_config_.prefix_len(), 
-        cluster.watzlet_size(), wm_endpoints, cluster_idx);
+        std::move(db_), node_id.task_index - 1, global_config_.prefix_len(),
+        cluster.watzlet_size(), wm_endpoints, node_id.cluster_index - 1);
     
     service_->SetRpcPort(config_.rpc().port());
     service_->SetWebPort(config_.web().port());
@@ -78,30 +65,9 @@ absl::Status WatzletServer::Initialize() {
     if (config_.heartbeat_interval_sec() > 0) service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
 
     if (config_.has_raft() && !config_.raft().raft_endpoint().empty()) {
-        raft::RaftConfig raft_cfg;
         // Watzlet cluster is formed out of the watzlet tasks with the same id across all clusters; node id is the cluster id
-        raft_cfg.node_id = cluster_idx + 1; // 1-based
-        raft_cfg.endpoint = config_.raft().raft_endpoint();
+        raft::RaftConfig raft_cfg = raft::CreateRaftConfig(absl::StrFormat("Watzlet_S%d", node_id.task_index), node_id.cluster_index, config_.raft());
         raft_cfg.registry = registry_;
-        raft_cfg.log_name = absl::StrFormat("Watzlet_Shard_%d_C%d", shard_id, cluster_idx);
-        raft_cfg.log_path = config_.raft().log_path();
-        
-        if (config_.raft().heartbeat_interval_ms() > 0) raft_cfg.heartbeat_interval_ms = config_.raft().heartbeat_interval_ms();
-        if (config_.raft().election_timeout_lower_ms() > 0) raft_cfg.election_timeout_lower_ms = config_.raft().election_timeout_lower_ms();
-        if (config_.raft().election_timeout_upper_ms() > 0) raft_cfg.election_timeout_upper_ms = config_.raft().election_timeout_upper_ms();
-        if (config_.raft().snapshot_threshold() > 0) raft_cfg.snapshot_threshold = config_.raft().snapshot_threshold();
-        raft_cfg.auto_forwarding = config_.raft().auto_forwarding();
-        raft_cfg.log_mode = config_.raft().log_mode() == watzdb::RaftConfig_LogMode_DISK ? raft::LogMode::DISK : raft::LogMode::MEMORY;
-
-        if (raft_cfg.node_id > 1) {
-            size_t colon = config_.raft().raft_endpoint().find(':');
-            if (colon != std::string::npos) {
-                std::string host = config_.raft().raft_endpoint().substr(0, colon);
-                int port = std::stoi(config_.raft().raft_endpoint().substr(colon + 1));
-                // Seed with cluster index 0
-                raft_cfg.seed_endpoint = host + ":" + std::to_string(port - (raft_cfg.node_id - 1));
-            }
-        }
         raft_node_ = std::make_unique<WatzletRaftNode>(raft_cfg, service_->GetDb());
         service_->SetRaftNode(raft_node_.get());
         auto status = raft_node_->Initialize();

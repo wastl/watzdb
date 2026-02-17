@@ -9,6 +9,14 @@
 
 namespace watzdb {
 
+    struct NodeId {
+        // Index of cluster in the global configuration. 1-based.
+        int32_t cluster_index;
+
+        // Index of task in the job. 1-based.
+        int32_t task_index;
+    };
+
 /**
  * Utility class for working with WatzDB configuration.
  */
@@ -68,6 +76,8 @@ public:
      */
     static int32_t GetWatzmannNodeId(const ClusterConfig& cluster, int32_t task_index);
 
+    static absl::StatusOr<NodeId> GetNodeId(const GlobalConfig& config, const WatzmannConfig& watzmann_config);
+
     /**
      * Gets the RAFT node ID for a Watzlet task.
      * @param config The global configuration.
@@ -75,6 +85,8 @@ public:
      * @return Node ID (1-based index).
      */
     static int32_t GetWatzletNodeId(const GlobalConfig& config, int32_t cluster_index);
+
+    static absl::StatusOr<NodeId> GetNodeId(const GlobalConfig& config, const WatzletConfig& watzlet_config);
 
     /**
      * Gets the public gRPC address for a node.

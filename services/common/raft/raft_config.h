@@ -1,6 +1,7 @@
 #ifndef WATZDB_SERVICES_COMMON_RAFT_RAFT_CONFIG_H
 #define WATZDB_SERVICES_COMMON_RAFT_RAFT_CONFIG_H
 
+#include <config.pb.h>
 #include <string>
 #include <memory>
 #include <prometheus/registry.h>
@@ -46,6 +47,8 @@ struct RaftConfig {
     /** @brief Snapshot threshold (number of log entries). */
     int snapshot_threshold = 1000;
 };
+
+    RaftConfig CreateRaftConfig(const std::string& server_name, int32_t node_id, const watzdb::RaftConfig& config);
 
 } // namespace watzdb::raft
 

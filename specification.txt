@@ -351,5 +351,9 @@ Config Testing: please add unit tests to verify that configuraion parsing works 
 information necessary to setup the clusters.
 
 Raft Testing: please add more unit tests to verify that the Raft implementation works correctly. In particular,
-please implement tests that separately verify LogStore, StateMachine, StateManager, RaftServer, and RaftNode. Also
+please implement tests that separately verify LogStore, StateMachine, StateManager, RaftServer, and RaftNode. Also,
+move the raft_common_test.cc file to the tests/raft/ directory. Define a test target called RaftTests in CMakeLists.txt
+that runs all Raft tests. Choose a uniform naming scheme for the raft related tests. Add an integration test that verifies
+all aspects of RaftNodes and RaftServers. The functionalioty from raft_common_test.cc should be moved to the integration
+tests.
 
