@@ -55,7 +55,7 @@ do
   log_dir="${LOG_BASE}_c${CLUSTER_ID}/watzmann_$i"
   mkdir -p "$log_dir"
   echo "Watzmann $i (gRPC: $port, Log: $log_dir)"
-  ./${BUILD_DIR}/watzmann --config=$CONFIG_FILE --server_id=$i --log_dir="$log_dir" &
+  ./${BUILD_DIR}/watzmann --config=$CONFIG_FILE --cluster_id=$CLUSTER_ID --server_id=$i --log_dir="$log_dir" &
   sleep 2
 done
 
@@ -68,7 +68,7 @@ do
   log_dir="${LOG_BASE}_c${CLUSTER_ID}/watzlet_$i"
   mkdir -p "$log_dir"
   echo "  Watzlet $i (gRPC: $port, Log: $log_dir)"
-  ./${BUILD_DIR}/watzlet --config=$CONFIG_FILE --shard_id=$i --log_dir="$log_dir" &
+  ./${BUILD_DIR}/watzlet --config=$CONFIG_FILE --cluster_id=$CLUSTER_ID --shard_id=$i --log_dir="$log_dir" &
   sleep 2
 done
 
@@ -79,7 +79,7 @@ do
   log_dir="${LOG_BASE}_c${CLUSTER_ID}/watzup_$i"
   mkdir -p "$log_dir"
   echo "  Watzup $i (gRPC: $port, Log: $log_dir)"
-  ./${BUILD_DIR}/watzup --config=$CONFIG_FILE --watzup_id=$i --log_dir="$log_dir" &
+  ./${BUILD_DIR}/watzup --config=$CONFIG_FILE --cluster_id=$CLUSTER_ID --watzup_id=$i --log_dir="$log_dir" &
 done
 
 echo "Cluster $CLUSTER_ID up."

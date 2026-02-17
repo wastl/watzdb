@@ -21,7 +21,7 @@ ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
 ABSL_FLAG(int32_t, rpc_port, 50071, "Port to listen on");
 ABSL_FLAG(int32_t, web_port, 8081, "HTTP port to listen on");
 ABSL_FLAG(int32_t, prom_port, 9093, "Prometheus port");
-ABSL_FLAG(std::string, cluster_id, "1", "Local cluster ID");
+ABSL_FLAG(int32_t, cluster_id, 0, "Cluster index to use from GlobalConfig (0-based)");
 ABSL_FLAG(int32_t, heartbeat_interval, 5, "Heartbeat interval in seconds");
 ABSL_FLAG(std::string, public_addr, "", "Public address (host:port) to report");
 ABSL_FLAG(std::string, log_dir, "", "Directory to store log files");
@@ -69,11 +69,11 @@ int main(int argc, char** argv) {
     }
 
     int32_t watzup_idx = absl::GetFlag(FLAGS_watzup_id);
+    int32_t cluster_index = absl::GetFlag(FLAGS_cluster_id);
     
-    // Default to first cluster for now
-    auto cluster_or = watzdb::ConfigUtils::GetClusterConfig(global_config, 0); 
+    auto cluster_or = watzdb::ConfigUtils::GetClusterConfig(global_config, cluster_index); 
     if (!cluster_or.ok()) {
-        LOG(FATAL) << "Could not find Cluster configuration: " << cluster_or.status().message();
+        LOG(FATAL) << "Could not find Cluster configuration at index " << cluster_index << ": " << cluster_or.status().message();
     }
     watzdb::ClusterConfig cluster_config = cluster_or.value();
 

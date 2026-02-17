@@ -22,7 +22,8 @@ ABSL_FLAG(int32_t, rpc_port, 50061, "gRPC port to listen on");
 ABSL_FLAG(int32_t, web_port, 8080, "HTTP port to listen on");
 ABSL_FLAG(int32_t, prom_port, 9092, "Prometheus port");
 ABSL_FLAG(int32_t, prefix_len, 3, "Prefix length for sharding");
-ABSL_FLAG(int32_t, server_id, 1, "RAFT Server ID");
+ABSL_FLAG(int32_t, cluster_id, 0, "Cluster index to use from GlobalConfig (0-based)");
+ABSL_FLAG(int32_t, server_id, 1, "RAFT Server ID (0-based index in cluster; converted to 1-based internally)");
 ABSL_FLAG(std::string, raft_endpoint, "localhost:6002", "RAFT endpoint");
 ABSL_FLAG(std::string, public_addr, "", "Public address (host:port) to report");
 ABSL_FLAG(std::string, log_dir, "", "Directory to store log files");
@@ -69,11 +70,11 @@ int main(int argc, char** argv) {
     }
 
     int32_t task_id = absl::GetFlag(FLAGS_server_id);
-    
-    // Default to first cluster for now, or could add a --cluster_id flag
-    auto cluster_or = watzdb::ConfigUtils::GetClusterConfig(global_config, 0); 
+    int32_t cluster_index = absl::GetFlag(FLAGS_cluster_id);
+
+    auto cluster_or = watzdb::ConfigUtils::GetClusterConfig(global_config, cluster_index); 
     if (!cluster_or.ok()) {
-        LOG(FATAL) << "Could not find Cluster configuration: " << cluster_or.status().message();
+        LOG(FATAL) << "Could not find Cluster configuration at index " << cluster_index << ": " << cluster_or.status().message();
     }
     watzdb::ClusterConfig cluster_config = cluster_or.value();
 

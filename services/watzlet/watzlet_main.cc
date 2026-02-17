@@ -23,6 +23,7 @@ ABSL_FLAG(int32_t, web_port, 8082, "HTTP port to listen on");
 ABSL_FLAG(int32_t, prom_port, 9091, "Prometheus port");
 ABSL_FLAG(std::string, db_path, "/tmp/watzlet_db", "Path to RocksDB");
 ABSL_FLAG(int32_t, shard_id, 0, "Shard ID of this watzlet");
+ABSL_FLAG(int32_t, cluster_id, 0, "Cluster index to use from GlobalConfig (0-based)");
 ABSL_FLAG(int32_t, server_id, 1, "RAFT Server ID");
 ABSL_FLAG(std::string, raft_endpoint, "localhost:6001", "RAFT endpoint");
 ABSL_FLAG(std::string, watzmann_addr, "", "Address of Watzmann for reporting");
@@ -72,11 +73,11 @@ int main(int argc, char** argv) {
     }
 
     int32_t shard_id = absl::GetFlag(FLAGS_shard_id);
+    int32_t cluster_index = absl::GetFlag(FLAGS_cluster_id);
     
-    // Default to first cluster for now
-    auto cluster_or = watzdb::ConfigUtils::GetClusterConfig(global_config, 0); 
+    auto cluster_or = watzdb::ConfigUtils::GetClusterConfig(global_config, cluster_index); 
     if (!cluster_or.ok()) {
-        LOG(FATAL) << "Could not find Cluster configuration: " << cluster_or.status().message();
+        LOG(FATAL) << "Could not find Cluster configuration at index " << cluster_index << ": " << cluster_or.status().message();
     }
     watzdb::ClusterConfig cluster_config = cluster_or.value();
 

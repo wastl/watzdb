@@ -86,7 +86,14 @@ namespace watzdb::raft {
 
         logger_ptr_ = std::dynamic_pointer_cast<nuraft::logger>(logger);
         if (config_.enable_listener) {
-            listener_ = asio_svc_->create_rpc_listener(port, logger_ptr_);
+            if (port == 0) {
+                LOG(ERROR) << "RAFT (" << srv_id_ << "): invalid endpoint '" << endpoint_ << "' (no port parsed); listener will not start";
+            } else {
+                listener_ = asio_svc_->create_rpc_listener(port, logger_ptr_);
+                if (!listener_) {
+                    LOG(ERROR) << "RAFT (" << srv_id_ << "): failed to create RPC listener on port " << port << ", endpoint '" << endpoint_ << "'";
+                }
+            }
         }
         client_factory_ = std::dynamic_pointer_cast<nuraft::rpc_client_factory>(asio_svc_);
         scheduler_ = std::dynamic_pointer_cast<nuraft::delayed_task_scheduler>(asio_svc_);
@@ -105,10 +112,9 @@ namespace watzdb::raft {
 
         if (listener_) {
             listener_->listen(raft_instance_);
-            LOG(INFO) << "RAFT (" << srv_id_ << "): Started listening on " << endpoint_ << " (ET: " << params.
-election_timeout_lower_bound_ << ")";
+            LOG(INFO) << "RAFT (" << srv_id_ << "): Started listening on " << endpoint_ << " (ET: " << params.election_timeout_lower_bound_ << ")";
         } else {
-            LOG(INFO) << "RAFT (" << srv_id_ << "): Listener disabled (unit test mode).";
+            LOG(WARNING) << "RAFT (" << srv_id_ << "): listener not active (disabled or failed to start) for endpoint '" << endpoint_ << "'";
         }
 
         ctx->set_cb_func([this](nuraft::cb_func::Type type, nuraft::cb_func::Param* param) {
