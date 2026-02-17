@@ -1,4 +1,5 @@
 #include "services/common/status/log_module.h"
+#include <httplib.h>
 #include <ctemplate/template.h>
 #include <fstream>
 #include <sstream>

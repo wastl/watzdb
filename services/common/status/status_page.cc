@@ -1,7 +1,10 @@
+#include <google/protobuf/text_format.h>
 #include "services/common/status/status_page.h"
 #include <iomanip>
 #include <sstream>
+#include <httplib.h>
 #include "services/common/system_info.h"
+#include "services/common/raft/raft_status.h"
 
 namespace watzdb {
 
@@ -25,16 +28,20 @@ std::string SystemStatusModule::GetHtml() {
     std::stringstream ss;
     ss << "<table>";
     ss << "<tr><th>Key</th><th>Value</th></tr>";
-    ss << "<tr><td>Server ID</td><td>" << config_.server_id() << "</td></tr>";
-    ss << "<tr><td>RPC Port</td><td>" << config_.rpc_port() << "</td></tr>";
-    ss << "<tr><td>Web Port</td><td>" << config_.web_port() << "</td></tr>";
-    ss << "<tr><td>Raft Endpoint</td><td>" << config_.raft_endpoint() << "</td></tr>";
+    
+    std::string config_str;
+    if (config_) {
+        google::protobuf::TextFormat::PrintToString(*config_, &config_str);
+    }
+    
     ss << "</table>";
+    ss << "<h3>Configuration</h3>";
+    ss << "<pre>" << config_str << "</pre>";
     return ss.str();
 }
 
 std::string RaftStatusModule::GetHtml() {
-    auto status = SystemInfo::Get().GetRaftStatus();
+    auto status = RaftStatusManager::Get().GetStatus();
     std::stringstream ss;
     ss << "<table>";
     ss << "<tr><th>Key</th><th>Value</th></tr>";
@@ -70,7 +77,7 @@ std::string ClusterStatusModule::GetHtml() {
     for (auto const& [addr, info] : watzlets) {
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
         std::string status = (diff < 15) ? "ONLINE" : "OFFLINE";
-        ss << "<tr><td>" << info.id << "</td><td>" << info.address << "</td><td>" << status << "</td><td>" << diff << "s ago</td></tr>";
+        ss << "<tr><td>" << info.id << "</td><td>" << info.grpc_address << "</td><td>" << status << "</td><td>" << diff << "s ago</td></tr>";
     }
     ss << "</table>";
     return ss.str();

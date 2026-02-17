@@ -13,7 +13,7 @@ protected:
         for (int i = 0; i < 3; ++i) {
             int port = 50161 + i;
             
-            auto service = std::make_unique<WatzmannServiceImpl>(3, 5, nullptr);
+            auto service = std::make_unique<WatzmannServiceImpl>(3, 5);
             
             grpc::ServerBuilder builder;
             builder.AddListeningPort("127.0.0.1:" + std::to_string(port), grpc::InsecureServerCredentials());

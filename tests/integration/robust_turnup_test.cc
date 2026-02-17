@@ -65,9 +65,19 @@ protected:
     void SetUp() override {
         test_dir = "/tmp/robust_turnup_test_" + std::to_string(getpid());
         std::filesystem::create_directories(test_dir);
-        build_dir = "cmake-build-debug";
-        if (!std::filesystem::exists(build_dir + "/watzmann")) {
-             build_dir = "cmake-build-release";
+        
+        char cwd[PATH_MAX];
+        if (getcwd(cwd, sizeof(cwd)) != NULL) {
+            std::string current_dir(cwd);
+            if (current_dir.find("cmake-build-debug") != std::string::npos ||
+                current_dir.find("cmake-build-release") != std::string::npos) {
+                build_dir = current_dir;
+            } else {
+                build_dir = current_dir + "/cmake-build-debug";
+                if (!std::filesystem::exists(build_dir + "/watzmann")) {
+                    build_dir = current_dir + "/cmake-build-release";
+                }
+            }
         }
     }
 
@@ -113,30 +123,33 @@ protected:
 
     std::string test_dir;
     std::string build_dir;
+    std::string project_root;
     std::vector<pid_t> pids;
 };
 
 TEST_F(RobustTurnupTest, WatzletsAndWatzupsBeforeWatzmann) {
+    // Create a global config
+    std::string config_path = test_dir + "/global_config.textproto";
+    std::ofstream config_file(config_path);
+    config_file << "prefix_len: 3\n";
+    config_file << "clusters {\n";
+    config_file << "  cluster_id: 0\n";
+    config_file << "  watzmann { rpc { port: 50261 } web { port: 8171 } prometheus { port: 9171 } raft { raft_endpoint: '127.0.0.1:6171' } }\n";
+    for (int i = 0; i < 5; ++i) {
+        config_file << "  watzlet { rpc { port: " << (50251 + i) << " } web { port: " << (8351 + i) << " } prometheus { port: " << (9351 + i) << " } db_path: '" << test_dir << "/watzlet_db_" << i << "' raft { raft_endpoint: '127.0.0.1:" << (6351 + i) << "' } heartbeat_interval_sec: 1 }\n";
+    }
+    config_file << "  watzup { rpc { port: 50271 } web { port: 8120 } prometheus { port: 9120 } heartbeat_interval_sec: 1 }\n";
+    config_file << "}\n";
+    config_file.close();
+
     // 1. Start 5 Watzlets
     for (int i = 0; i < 5; ++i) {
-        int rpc_port = 50251 + i;
-        int web_port = 8351 + i;
-        int prom_port = 9351 + i;
-        int raft_port = 6351 + i;
-        std::string db_path = test_dir + "/watzlet_db_" + std::to_string(i);
         std::string log_dir = test_dir + "/watzlet_log_" + std::to_string(i);
         std::filesystem::create_directories(log_dir);
 
         StartProcess("watzlet", {
-            "--rpc_port=" + std::to_string(rpc_port),
-            "--web_port=" + std::to_string(web_port),
-            "--prom_port=" + std::to_string(prom_port),
-            "--db_path=" + db_path,
+            "--config=" + config_path,
             "--shard_id=" + std::to_string(i),
-            "--server_id=1",
-            "--raft_endpoint=127.0.0.1:" + std::to_string(raft_port),
-            "--watzmann_addr=127.0.0.1:50261", // Future Watzmann
-            "--heartbeat_interval=1",
             "--log_dir=" + log_dir
         });
     }
@@ -144,18 +157,10 @@ TEST_F(RobustTurnupTest, WatzletsAndWatzupsBeforeWatzmann) {
     // 2. Start Watzup
     std::string log_dir_watzup = test_dir + "/watzup_log";
     std::filesystem::create_directories(log_dir_watzup);
-    std::string config_path = test_dir + "/global_config.textproto";
-    std::ofstream config_file(config_path);
-    config_file << "clusters { cluster_id: '1' watzmann_endpoints: '127.0.0.1:50261' num_shards: 5 }\n";
-    config_file << "prefix_len: 3\n";
-    config_file.close();
 
     StartProcess("watzup", {
         "--config=" + config_path,
-        "--rpc_port=50271",
-        "--web_port=8120",
-        "--cluster_id=1",
-        "--heartbeat_interval=1",
+        "--watzup_id=0",
         "--log_dir=" + log_dir_watzup
     });
 
@@ -166,11 +171,8 @@ TEST_F(RobustTurnupTest, WatzletsAndWatzupsBeforeWatzmann) {
     std::string log_dir_wm = test_dir + "/wm_0";
     std::filesystem::create_directories(log_dir_wm);
     StartProcess("watzmann", {
-        "--rpc_port=50261",
-        "--web_port=8171",
-        "--prom_port=9171",
-        "--server_id=1",
-        "--raft_endpoint=127.0.0.1:6171",
+        "--config=" + config_path,
+        "--server_id=0",
         "--log_dir=" + log_dir_wm
     });
 

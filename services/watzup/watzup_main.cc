@@ -14,6 +14,7 @@
 #include "absl/debugging/failure_signal_handler.h"
 #include "absl/debugging/symbolize.h"
 #include "services/common/system_info.h"
+#include "services/common/config/config_utils.h"
 #include "watzup_server.h"
 
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
@@ -24,7 +25,7 @@ ABSL_FLAG(std::string, cluster_id, "1", "Local cluster ID");
 ABSL_FLAG(int32_t, heartbeat_interval, 5, "Heartbeat interval in seconds");
 ABSL_FLAG(std::string, public_addr, "", "Public address (host:port) to report");
 ABSL_FLAG(std::string, log_dir, "", "Directory to store log files");
-ABSL_FLAG(int32_t, watzup_id, 0, "Unique ID of this watzup proxy");
+ABSL_FLAG(int32_t, watzup_id, 0, "Unique ID of this watzup proxy (index in config)");
 
 class FileLogSink : public absl::LogSink {
 public:
@@ -56,41 +57,48 @@ int main(int argc, char** argv) {
 
     watzdb::GlobalConfig global_config;
     std::string config_path = absl::GetFlag(FLAGS_config);
+
     if (config_path.empty()) {
-        LOG(WARNING) << "Config path is empty, using defaults and flags";
+        LOG(FATAL) << "Config path is empty, Watzup requires GlobalConfig";
     } else {
         std::ifstream ifs(config_path);
         std::string content((std::istreambuf_iterator<char>(ifs)), (std::istreambuf_iterator<char>()));
         if (!google::protobuf::TextFormat::ParseFromString(content, &global_config)) {
-            LOG(ERROR) << "Failed to parse config from " << config_path;
+            LOG(FATAL) << "Failed to parse config from " << config_path;
         }
     }
 
-    auto* watzup_config = global_config.mutable_watzup();
+    int32_t watzup_idx = absl::GetFlag(FLAGS_watzup_id);
     
-    if (absl::GetFlag(FLAGS_rpc_port) != 50071 || watzup_config->rpc_port() == 0) {
-        watzup_config->set_rpc_port(absl::GetFlag(FLAGS_rpc_port));
+    // Default to first cluster for now
+    auto cluster_or = watzdb::ConfigUtils::GetClusterConfig(global_config, 0); 
+    if (!cluster_or.ok()) {
+        LOG(FATAL) << "Could not find Cluster configuration: " << cluster_or.status().message();
     }
-    if (absl::GetFlag(FLAGS_web_port) != 8081 || watzup_config->web_port() == 0) {
-        watzup_config->set_web_port(absl::GetFlag(FLAGS_web_port));
+    watzdb::ClusterConfig cluster_config = cluster_or.value();
+
+    auto w_config_or = watzdb::ConfigUtils::GetWatzupConfig(cluster_config, watzup_idx);
+    if (!w_config_or.ok()) {
+        LOG(FATAL) << "Could not find Watzup configuration at index " << watzup_idx << ": " << w_config_or.status().message();
     }
-    if (absl::GetFlag(FLAGS_prom_port) != 9093 || watzup_config->prom_port() == 0) {
-        watzup_config->set_prom_port(absl::GetFlag(FLAGS_prom_port));
+    watzdb::WatzupConfig watzup_config = w_config_or.value();
+    
+    if (absl::GetFlag(FLAGS_rpc_port) != 50071) {
+        watzup_config.mutable_rpc()->set_port(absl::GetFlag(FLAGS_rpc_port));
     }
-    if (absl::GetFlag(FLAGS_cluster_id) != "1" || watzup_config->cluster_id().empty()) {
-        watzup_config->set_cluster_id(absl::GetFlag(FLAGS_cluster_id));
+    if (absl::GetFlag(FLAGS_web_port) != 8081) {
+        watzup_config.mutable_web()->set_port(absl::GetFlag(FLAGS_web_port));
     }
-    if (absl::GetFlag(FLAGS_heartbeat_interval) != 5 || watzup_config->heartbeat_interval_sec() == 0) {
-        watzup_config->set_heartbeat_interval_sec(absl::GetFlag(FLAGS_heartbeat_interval));
-    }
-    if (!absl::GetFlag(FLAGS_public_addr).empty()) {
-        watzup_config->set_public_addr(absl::GetFlag(FLAGS_public_addr));
-    }
-    if (absl::GetFlag(FLAGS_watzup_id) != 0 || watzup_config->watzup_id() == 0) {
-        watzup_config->set_watzup_id(absl::GetFlag(FLAGS_watzup_id));
+    if (absl::GetFlag(FLAGS_prom_port) != 9093) {
+        watzup_config.mutable_prometheus()->set_port(absl::GetFlag(FLAGS_prom_port));
     }
 
-    watzdb::WatzupServer server(*watzup_config, global_config);
+    watzdb::WatzupServer server(watzup_config, global_config);
+    auto status = server.Initialize();
+    if (!status.ok()) {
+        LOG(ERROR) << "Failed to initialize WatzupServer: " << status.message();
+        return 1;
+    }
     
     watzdb::SystemInfo::Get().SetShutdownCallback([&server]() {
         LOG(INFO) << "Shutdown signal received, stopping Watzup...";

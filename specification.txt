@@ -281,4 +281,75 @@ Suffixes:
 Implement some simple Web UIs using Bulma CSS to allow users to create and show blog posts, as well as to list all
 posts.
 
+---
+Let's continue refactoring config.proto. All of the fields currently in GlobalConfig should be moved to ClusterConfig,
+as this only represents the configuration of a single cluster. In general, I'd like to have a single GlobalConfig
+representing the global configuration of the entire system, as follows:
+- GlobalConfig represents the global configuration of the entire system; it contains a list of ClusterConfig objects,
+  and any information that is global to the entire system (like prefix_length for the key range lookup).
+- ClusterConfig represents the configuration of a single cluster. It consists of several WatzmannConfig objects,
+  each representing a single watzmann task, several WatzletConfig objects, and several WatzupConfig objects. The
+  cluster ID, currently represented explicitly as a field, can be computed by using the index in the repeated field
+  in GlobalConfig. Explicitly setting the number of shards is also not necessary, as it can be computed from the number
+  of WatzletConfig objects.
+- WatzmannConfig represents the configuration of a single watzmann task. It's unclear what public_addr is used for,
+  so I'd like to properly document it  to remove it unless it's needed for some reason.
+- WatzletConfig represents the configuration of a single watzlet task. It's unclear what public_addr is used for,
+  so I'd like to properly document it  to remove it unless it's needed for some reason. Node ID for Raft can be computed from the cluster ID
+  (see above)
+- WatzupConfig represents the configuration of a single watzup task. It's unclear what public_addr is used for,
+  so I'd like to properly document it or remove it unless it's needed for some reason.
+- RaftConfig represents the configuration of a single Raft node. We can compute the current server id from the watzmann
+  task ID (index in the repeated field in ClusterConfig) for watzmann tasks and from the watzlet task ID (index of the
+  cluster in the repeated field in GlobalConfig) for watzlet tasks. Please also add additional fields to RaftConfig
+  from watzdb::raft::RaftConfig to make it easier to configure Raft.
+- Please also add separate configurations for WebConfig (HTTP server configuration), PrometheusConfig (Prometheus
+  metrics configuration), and RPCConfig (gRPC server configuration). Add parameters to these configurations that give
+  us more flexibility in configuring the services.
+
+Keep in mind that the two raft clusters are different:
+- watzmann cluster is formed out of the watzmann tasks in the current cluster; node id is the watzmann task id
+- watzlet cluster is formed out of the watzlet tasks with the same id across all clusters; node id is the cluster id
+
+As much of the information for setting up the clusters is now derived from the configuration instead of being hardcoded,
+it's much easier to maintain. Please implement helper methods in libwatzdb_config to compute the necessary information
+from implicit configuration.
+
+
+---
+In config.proto, there are still several fields whose values can be computed from other fields. We should compute them
+in our code rather than representing them explicitly in the configuration, because this will easily lead to inconsistencies.
+- server_id in RaftConfig can be computed as described before
+- public_addr can be computed from the gRPC server address
+- cluster_id in ClusterConfig can be computed from the index of the cluster in the repeated field in GlobalConfig
+- WebConfig doesn't need a document root, as we're currently not serving any static content. What we should add though is
+  are various settings for the HTTP server available in httplib::Server and the number of threads to use for handling
+  requests.
+Please remove fields that can be derived from the configuration and compute the values where needed in the code.
+
+While we're at fixing the configuration, please also update the example configurations in config/. Also, please update
+the Helm charts and launch_cluster.sh to use the new configuration format. In both cases, define 3 clusters with 5
+shards each, 3 watzmann tasks, 2 watzup tasks, and 5 watzlet tasks. For the launch script, start the cluster using the
+cluster configuration of the cluster id passed as argument.
+
+
+While we look at proto cleanups, please also clean up other proto messages in
+watzmann.proto, watzlet.proto and watzup.proto:
+- please use consistent naming for fields
+- RegisterWatzletRequest and RegisterWatzupRequest still use a string for the cluster_id field. Also, the cluster_id
+  field is not used or needed in the RPCs, as they always happen within the same cluster.
+- RegisterWatzletRequest and RegisterWatzupRequest use "address" for the gRPC server address, but "*_port" for non-RPC
+  endpoints. Please be more consistent. Let's use "grpc_address", "prom_address", "web_address". Update WatzletInfo
+  and WatzupInfo accordingly.
+- Throughout the code base and other proto files, cluster_id is also still a string when an int32 is enough (and
+  consistent with the new style configuration)
+- Please document the proto files with comments to describe fields and RPCs.
+
+
+---
+Config Testing: please add unit tests to verify that configuraion parsing works correctly and we can compute the
+information necessary to setup the clusters.
+
+Raft Testing: please add more unit tests to verify that the Raft implementation works correctly. In particular,
+please implement tests that separately verify LogStore, StateMachine, StateManager, RaftServer, and RaftNode. Also
 

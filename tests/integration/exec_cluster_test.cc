@@ -11,6 +11,7 @@
 #include <signal.h>
 #include <sys/prctl.h>
 #include <grpcpp/grpcpp.h>
+#include "absl/log/log.h"
 #include "watzup.grpc.pb.h"
 
 namespace watzdb {
@@ -25,15 +26,16 @@ public:
             target = "ipv4:";
             for (size_t i = 0; i < watzup_addresses.size(); ++i) {
                 if (i > 0) target += ",";
-                // Simple manual localhost resolution for the test
                 std::string addr = watzup_addresses[i];
                 if (addr.find("localhost") == 0) addr.replace(0, 9, "127.0.0.1");
                 target += addr;
             }
         } else {
             target = watzup_addresses[0];
+            if (target.find("localhost") == 0) target.replace(0, 9, "127.0.0.1");
         }
         
+        LOG(INFO) << "Client connecting to: " << target;
         grpc::ChannelArguments args;
         args.SetLoadBalancingPolicyName("round_robin");
         auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
@@ -41,14 +43,21 @@ public:
     }
 
     grpc::Status Put(const std::string& key, const std::string& value) {
-        if (!stub_) return grpc::Status(grpc::StatusCode::INTERNAL, "No stub");
+        if (!stub_) {
+            LOG(ERROR) << "Client: No stub for Put";
+            return grpc::Status(grpc::StatusCode::INTERNAL, "No stub");
+        }
         WatzupPutRequest req;
         req.set_key(key);
         req.set_value(value);
         WatzupPutResponse resp;
         grpc::ClientContext context;
         context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
-        return stub_->Put(&context, req, &resp);
+        auto status = stub_->Put(&context, req, &resp);
+        if (!status.ok()) {
+            LOG(ERROR) << "Client: Put failed for key " << key << ": " << status.error_message();
+        }
+        return status;
     }
 
     grpc::Status Get(const std::string& key, std::string* value) {
@@ -74,11 +83,22 @@ protected:
     void SetUp() override {
         test_dir = "/tmp/exec_cluster_test_" + std::to_string(getpid());
         std::filesystem::create_directories(test_dir);
-        build_dir = "cmake-build-debug"; // Adjust if necessary
-        if (!std::filesystem::exists(build_dir + "/watzmann")) {
-             build_dir = "cmake-build-release";
+        
+        char cwd[PATH_MAX];
+        if (getcwd(cwd, sizeof(cwd)) != NULL) {
+            std::string current_dir(cwd);
+            if (current_dir.find("cmake-build-debug") != std::string::npos ||
+                current_dir.find("cmake-build-release") != std::string::npos) {
+                build_dir = current_dir;
+            } else {
+                build_dir = current_dir + "/cmake-build-debug";
+                if (!std::filesystem::exists(build_dir + "/watzmann")) {
+                    build_dir = current_dir + "/cmake-build-release";
+                }
+            }
         }
         std::cout << "Test dir: " << test_dir << std::endl;
+        std::cout << "Build dir: " << build_dir << std::endl;
     }
 
     void TearDown() override {
@@ -87,7 +107,7 @@ protected:
             int status;
             waitpid(pid, &status, 0);
         }
-        std::filesystem::remove_all(test_dir);
+        // std::filesystem::remove_all(test_dir);
     }
 
     pid_t StartProcess(const std::string& binary, const std::vector<std::string>& args) {
@@ -123,25 +143,37 @@ protected:
 
     std::string test_dir;
     std::string build_dir;
+    std::string project_root;
     std::vector<pid_t> pids;
 };
 
 TEST_F(ExecClusterTest, FullClusterExec) {
-    // 1. Start 3 Watzmann instances (Cluster 1)
+    // Create a global config
+    std::string config_path = test_dir + "/global_config.textproto";
+    std::ofstream config_file(config_path);
+    config_file << "prefix_len: 3\n";
+    config_file << "clusters {\n";
+    config_file << "  cluster_id: 0\n";
     for (int i = 0; i < 3; ++i) {
-        int rpc_port = 50161 + i;
-        int web_port = 8161 + i;
-        int prom_port = 9161 + i;
-        int raft_port = 6161 + i;
+        config_file << "  watzmann { rpc { port: " << (50161 + i) << " } web { port: " << (8161 + i) << " } prometheus { port: " << (9161 + i) << " } raft { raft_endpoint: '127.0.0.1:" << (6161 + i) << "' } }\n";
+    }
+    for (int i = 0; i < 5; ++i) {
+        config_file << "  watzlet { rpc { port: " << (50151 + i) << " } web { port: " << (8251 + i) << " } prometheus { port: " << (9251 + i) << " } db_path: '" << test_dir << "/watzlet_db_" << i << "' raft { raft_endpoint: '127.0.0.1:" << (6251 + i) << "' } heartbeat_interval_sec: 1 }\n";
+    }
+    for (int i = 0; i < 1; ++i) {
+        config_file << "  watzup { rpc { port: 50171 } web { port: 8110 } prometheus { port: 9110 } heartbeat_interval_sec: 1 }\n";
+    }
+    config_file << "}\n";
+    config_file.close();
+
+    // 1. Start 3 Watzmann instances (Cluster 0)
+    for (int i = 0; i < 3; ++i) {
         std::string log_dir = test_dir + "/wm_" + std::to_string(i);
         std::filesystem::create_directories(log_dir);
         
         StartProcess("watzmann", {
-            "--rpc_port=" + std::to_string(rpc_port),
-            "--web_port=" + std::to_string(web_port),
-            "--prom_port=" + std::to_string(prom_port),
-            "--server_id=" + std::to_string(i + 1),
-            "--raft_endpoint=127.0.0.1:" + std::to_string(raft_port),
+            "--config=" + config_path,
+            "--server_id=" + std::to_string(i), // task_idx
             "--log_dir=" + log_dir
         });
     }
@@ -151,24 +183,12 @@ TEST_F(ExecClusterTest, FullClusterExec) {
 
     // 2. Start 5 Watzlets
     for (int i = 0; i < 5; ++i) {
-        int rpc_port = 50151 + i;
-        int web_port = 8251 + i;
-        int prom_port = 9251 + i;
-        int raft_port = 6251 + i;
-        std::string db_path = test_dir + "/watzlet_db_" + std::to_string(i);
         std::string log_dir = test_dir + "/watzlet_log_" + std::to_string(i);
         std::filesystem::create_directories(log_dir);
 
         StartProcess("watzlet", {
-            "--rpc_port=" + std::to_string(rpc_port),
-            "--web_port=" + std::to_string(web_port),
-            "--prom_port=" + std::to_string(prom_port),
-            "--db_path=" + db_path,
+            "--config=" + config_path,
             "--shard_id=" + std::to_string(i),
-            "--server_id=1", // Single cluster for now
-            "--raft_endpoint=127.0.0.1:" + std::to_string(raft_port),
-            "--watzmann_addr=127.0.0.1:50161,127.0.0.1:50162,127.0.0.1:50163", // All Watzmanns
-            "--heartbeat_interval=1",
             "--log_dir=" + log_dir
         });
     }
@@ -176,19 +196,10 @@ TEST_F(ExecClusterTest, FullClusterExec) {
     // 3. Start Watzup
     std::string log_dir_watzup = test_dir + "/watzup_log";
     std::filesystem::create_directories(log_dir_watzup);
-    // Create a global config for Watzup
-    std::string config_path = test_dir + "/global_config.textproto";
-    std::ofstream config_file(config_path);
-    config_file << "clusters { cluster_id: '1' watzmann_endpoints: '127.0.0.1:50161' watzmann_endpoints: '127.0.0.1:50162' watzmann_endpoints: '127.0.0.1:50163' num_shards: 5 }\n";
-    config_file << "prefix_len: 3\n";
-    config_file.close();
 
     StartProcess("watzup", {
         "--config=" + config_path,
-        "--rpc_port=50171",
-        "--web_port=8110",
-        "--cluster_id=1",
-        "--heartbeat_interval=1",
+        "--watzup_id=0",
         "--log_dir=" + log_dir_watzup
     });
 

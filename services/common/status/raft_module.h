@@ -2,6 +2,7 @@
 #define WATZDB_SERVICES_COMMON_STATUS_RAFT_MODULE_H
 
 #include "services/common/status/status_base.h"
+#include "services/common/raft/raft_status.h"
 
 namespace watzdb {
 

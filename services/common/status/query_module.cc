@@ -1,4 +1,5 @@
 #include "services/common/status/query_module.h"
+#include <httplib.h>
 #include "services/watzup/watzup_service.h"
 #include <ctemplate/template.h>
 #include "templates/query.h"
@@ -67,7 +68,7 @@ std::string QueryStatusModule::GetHtml() {
         if (!last_result_.value_result.empty()) {
             dict.SetValue("VALUE_RESULT", last_result_.value_result);
         }
-        dict.SetValue("CLUSTER_ID", debug.cluster_id);
+        dict.SetValue("CLUSTER_ID", std::to_string(debug.cluster_id));
         dict.SetValue("WATZLET_ADDR", debug.watzlet_address);
         dict.SetValue("FORWARDED", debug.forwarded ? "Yes" : "No");
         dict.SetFormattedValue("LATENCY", "%.2f", debug.latency_ms);

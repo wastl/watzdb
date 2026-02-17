@@ -9,20 +9,48 @@
 #include <memory>
 #include <functional>
 
+#include "raft_config.h"
 #include "state_manager.h"
 #include "state_machine.h"
 
 namespace watzdb::raft {
 
+/**
+ * @brief Wrapper around NuRaft's raft_server.
+ * 
+ * Handles the NuRaft lifecycle, including network setup (using asio),
+ * state management, and callback registration.
+ */
 class RaftServer {
 public:
-    RaftServer(int srv_id, const std::string& endpoint, nuraft::ptr<nuraft::state_machine> sm, std::shared_ptr<prometheus::Registry> reg, const std::string& name, const std::string& seed_endpoint = "");
+    /**
+     * @brief Construct and start a new RAFT server.
+     * @param config RAFT configuration.
+     * @param sm NuRaft state machine implementation.
+     */
+    RaftServer(const RaftConfig& config, nuraft::ptr<nuraft::state_machine> sm);
     virtual ~RaftServer();
 
+    /**
+     * @brief Update the list of cluster participants in SystemInfo.
+     */
     void UpdateParticipants();
+
+    /**
+     * @brief Fetch current RAFT status and update RaftStatusManager.
+     */
     void UpdateStatus();
+
+    /**
+     * @brief Set a callback for RAFT role changes (e.g., FOLLOWER to LEADER).
+     * @param cb The callback function.
+     */
     void SetRoleChangeCallback(std::function<void(nuraft::srv_role)> cb);
 
+    /**
+     * @brief Get the underlying NuRaft raft_server instance.
+     * @return NuRaft raft_server pointer.
+     */
     nuraft::ptr<nuraft::raft_server> GetRaftInstance();
 
 protected:

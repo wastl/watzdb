@@ -14,7 +14,7 @@ protected:
         service = std::make_unique<WatzmannServiceImpl>(3, 5);
     }
 
-    std::shared_ptr<MockRaftServer> mock_raft;
+    std::shared_ptr<raft::RaftNode> mock_raft;
     std::unique_ptr<WatzmannServiceImpl> service;
 };
 
@@ -22,7 +22,7 @@ TEST_F(WatzmannUnitTest, RegisterAndLookupWatzlet) {
     grpc::ServerContext context;
     RegisterWatzletRequest req;
     req.set_watzlet_id(1);
-    req.set_address("127.0.0.1:5001");
+    req.set_grpc_address("127.0.0.1:5001");
     req.set_is_leader(true);
     req.set_num_keys(100);
     req.set_data_size(1000);
@@ -62,7 +62,7 @@ TEST_F(WatzmannUnitTest, ShortKeyLookup) {
     grpc::ServerContext context;
     RegisterWatzletRequest req;
     req.set_watzlet_id(2);
-    req.set_address("127.0.0.1:5002");
+    req.set_grpc_address("127.0.0.1:5002");
     req.set_is_leader(true);
     RegisterWatzletResponse resp;
     service->RegisterWatzlet(&context, &req, &resp);
@@ -94,7 +94,7 @@ TEST_F(WatzmannUnitTest, RegisterWatzup) {
     grpc::ServerContext context;
     RegisterWatzupRequest req;
     req.set_watzup_id(1);
-    req.set_address("127.0.0.1:6001");
+    req.set_grpc_address("127.0.0.1:6001");
     RegisterWatzupResponse resp;
 
     auto status = service->RegisterWatzup(&context, &req, &resp);
@@ -103,7 +103,7 @@ TEST_F(WatzmannUnitTest, RegisterWatzup) {
     
     auto watzups = service->GetWatzups();
     EXPECT_EQ(watzups.size(), 1);
-    EXPECT_EQ(watzups["1"].address, "127.0.0.1:6001");
+    EXPECT_EQ(watzups["1"].grpc_address, "127.0.0.1:6001");
 }
 
 TEST_F(WatzmannUnitTest, MultipleWatzlets) {
@@ -111,7 +111,7 @@ TEST_F(WatzmannUnitTest, MultipleWatzlets) {
     {
         RegisterWatzletRequest req;
         req.set_watzlet_id(1);
-        req.set_address("addr1");
+        req.set_grpc_address("addr1");
         req.set_is_leader(true);
         RegisterWatzletResponse resp;
         grpc::ServerContext ctx;
@@ -121,7 +121,7 @@ TEST_F(WatzmannUnitTest, MultipleWatzlets) {
     {
         RegisterWatzletRequest req;
         req.set_watzlet_id(1);
-        req.set_address("addr2");
+        req.set_grpc_address("addr2");
         req.set_is_leader(false);
         RegisterWatzletResponse resp;
         grpc::ServerContext ctx;

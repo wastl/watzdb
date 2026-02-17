@@ -5,17 +5,15 @@
 #include <grpcpp/grpcpp.h>
 #include "watzmann.grpc.pb.h"
 #include "watzlet.grpc.pb.h"
-#include "services/common/raft/raft_interface.h"
+#include "services/common/raft/raft_node.h"
 
 namespace watzdb {
 
-class MockRaftServer : public RaftInterface {
+class MockRaftNode : public raft::RaftNode {
 public:
-    MOCK_METHOD(bool, is_leader, (), (const, override));
-    MOCK_METHOD(int32_t, get_leader, (), (const, override));
-    MOCK_METHOD(nuraft::ptr<nuraft::cmd_result<nuraft::ptr<nuraft::buffer>>>, append_entries, (const std::vector<nuraft::ptr<nuraft::buffer>>& logs), (override));
-    MOCK_METHOD(nuraft::ptr<nuraft::cmd_result<nuraft::ptr<nuraft::buffer>>>, add_srv, (const nuraft::srv_config& srv), (override));
-    MOCK_METHOD(nuraft::ptr<nuraft::cmd_result<nuraft::ptr<nuraft::buffer>>>, remove_srv, (const int srv_id), (override));
+    MockRaftNode(const raft::RaftConfig& cfg) : raft::RaftNode(cfg) {}
+    MOCK_METHOD(absl::Status, ApplyEntry, (const RaftLogEntry& entry), (override));
+    MOCK_METHOD(bool, isLeader, (), (override));
 };
 
 class MockWatzmannStub : public Watzmann::StubInterface {

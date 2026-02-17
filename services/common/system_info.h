@@ -109,28 +109,6 @@ public:
         return raft_participants_;
     }
 
-    void UpdateRaftStatus(const RaftStatus& status) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        raft_status_ = status;
-    }
-
-    RaftStatus GetRaftStatus() const {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return raft_status_;
-    }
-
-    void AddRaftEvent(const std::string& event) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        auto now = std::chrono::system_clock::now();
-        auto in_time_t = std::chrono::system_clock::to_time_t(now);
-        std::stringstream ss;
-        ss << std::put_time(std::localtime(&in_time_t), "%Y-%m-%d %X");
-        raft_status_.events.push_back({ss.str(), event});
-        if (raft_status_.events.size() > 20) {
-            raft_status_.events.erase(raft_status_.events.begin());
-        }
-    }
-
     void SetShutdownCallback(std::function<void()> cb) { shutdown_cb_ = cb; }
     void Shutdown();
 
@@ -149,7 +127,6 @@ private:
     std::string watzmann_url_;
     std::string raft_leader_;
     std::map<std::string, RaftParticipant> raft_participants_;
-    RaftStatus raft_status_;
     std::function<void()> shutdown_cb_;
 };
 

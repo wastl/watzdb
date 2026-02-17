@@ -1,7 +1,35 @@
-clusters {
-  cluster_id: "cluster-1"
-  watzmann_endpoints: "localhost:50061"
-  watzmann_endpoints: "localhost:50062"
-  num_shards: 5
-}
 prefix_len: 3
+clusters {
+  watzmann {
+    rpc { port: 50061 }
+    web { port: 8080 }
+    prometheus { port: 9092 }
+    raft { raft_endpoint: "localhost:6002" }
+  }
+  watzmann {
+    rpc { port: 50062 }
+    web { port: 8081 }
+    prometheus { port: 9093 }
+    raft { raft_endpoint: "localhost:6003" }
+  }
+  watzmann {
+    rpc { port: 50063 }
+    web { port: 8082 }
+    prometheus { port: 9094 }
+    raft { raft_endpoint: "localhost:6004" }
+  }
+  watzlet {
+    rpc { port: 50051 }
+    web { port: 8083 }
+    prometheus { port: 9091 }
+    db_path: "/tmp/watzlet_db_0"
+    raft { raft_endpoint: "localhost:6001" }
+    heartbeat_interval_sec: 5
+  }
+  watzup {
+    rpc { port: 50071 }
+    web { port: 8084 }
+    prometheus { port: 9095 }
+    heartbeat_interval_sec: 5
+  }
+}

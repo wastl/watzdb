@@ -19,10 +19,9 @@ namespace watzdb {
 
 struct WatzletInfo {
     int32_t id; // shard id
-    std::string unique_id; // unique identifier (address)
-    std::string address;
-    int32_t web_port;
-    int32_t prom_port;
+    std::string grpc_address;
+    std::string web_address;
+    std::string prom_address;
     int64_t num_keys;
     int64_t data_size;
     bool is_leader;
@@ -31,9 +30,9 @@ struct WatzletInfo {
 
 struct WatzupInfo {
     int32_t id;
-    std::string address;
-    int32_t web_port;
-    int32_t prom_port;
+    std::string grpc_address;
+    std::string web_address;
+    std::string prom_address;
     std::chrono::system_clock::time_point last_seen;
 };
 

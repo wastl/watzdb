@@ -1,5 +1,6 @@
 #include "services/common/status/raft_module.h"
 #include <ctemplate/template.h>
+#include "services/common/system_info.h"
 #include "templates/raft_info.h"
 #include "absl/log/log.h"
 
@@ -11,7 +12,7 @@ std::string RaftStatusModule::GetModuleId() const { return "raft"; }
 std::string RaftStatusModule::GetHtml() {
     ctemplate::StringToTemplateCache("raft", templates::raft_info, ctemplate::DO_NOT_STRIP);
     ctemplate::TemplateDictionary dict("raft_dict");
-    auto status = SystemInfo::Get().GetRaftStatus();
+    auto status = RaftStatusManager::Get().GetStatus();
     auto participants = SystemInfo::Get().GetRaftParticipants();
     auto leader = SystemInfo::Get().GetRaftLeader();
     

@@ -10,20 +10,40 @@
 
 namespace watzdb::raft {
 
+/**
+ * @brief Base class for NuRaft state machine.
+ * 
+ * Handles snapshotting and provides a base for application-specific
+ * state machine logic.
+ */
 class StateMachine : public nuraft::state_machine {
 public:
+    /**
+     * @brief Construct a new StateMachine.
+     * @param reg Prometheus registry for metrics.
+     * @param name Name used for metrics labels.
+     */
     StateMachine(std::shared_ptr<prometheus::Registry> reg, const std::string& name);
     virtual ~StateMachine() = default;
 
+    /** @brief NuRaft callback before committing. */
     nuraft::ptr<nuraft::buffer> pre_commit(const nuraft::ulong log_idx, nuraft::buffer& data) override;
+    /** @brief NuRaft callback to rollback an uncommitted entry. */
     void rollback(const nuraft::ulong log_idx, nuraft::buffer& data) override;
+    /** @brief NuRaft callback to save snapshot data. */
     void save_snapshot_data(nuraft::snapshot& s, const nuraft::ulong offset, nuraft::buffer& data) override;
+    /** @brief NuRaft callback to apply a snapshot. */
     bool apply_snapshot(nuraft::snapshot& s) override;
+    /** @brief NuRaft callback to read snapshot data. */
     int read_snapshot_data(nuraft::snapshot& s, const nuraft::ulong offset, nuraft::buffer& data) override;
+    /** @brief Get the last snapshot. */
     nuraft::ptr<nuraft::snapshot> last_snapshot() override;
+    /** @brief Get the last committed index. */
     nuraft::ulong last_commit_index() override;
+    /** @brief Create a new snapshot. */
     void create_snapshot(nuraft::snapshot& s, nuraft::async_result<bool>::handler_type& when_done) override;
 
+    /** @brief Callback for role changes. */
     void on_role_change(nuraft::srv_role role);
 
 protected:

@@ -6,7 +6,7 @@
 #include <grpcpp/grpcpp.h>
 #include <prometheus/exposer.h>
 #include <prometheus/registry.h>
-#include "httplib.h"
+#include "absl/status/status.h"
 #include <thread>
 #include "config.pb.h"
 #include "watzlet_service.h"
@@ -30,7 +30,7 @@ public:
             case RaftLogEntry::PUT:
                 s = db_->Put(wo, entry.put().key(), entry.put().value());
                 break;
-            case RaftLogEntry::DELETE:
+            case RaftLogEntry_Type_DELETE:
                 s = db_->Delete(wo, entry.delete_().key());
                 break;
             case RaftLogEntry::DELETE_RANGE:
@@ -52,14 +52,17 @@ private:
 
 class WatzletServer {
 public:
-    explicit WatzletServer(const WatzletConfig& config);
+    explicit WatzletServer(const WatzletConfig& config, const GlobalConfig& global_config);
     ~WatzletServer();
+
+    absl::Status Initialize();
 
     void Run();
     void Stop();
 
 private:
     WatzletConfig config_;
+    GlobalConfig global_config_;
     std::shared_ptr<prometheus::Registry> registry_;
     std::unique_ptr<prometheus::Exposer> exposer_;
     

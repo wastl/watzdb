@@ -4,19 +4,25 @@
 
 namespace watzdb::raft {
 
-RaftServer::RaftServer(int srv_id, const std::string& endpoint, nuraft::ptr<nuraft::state_machine> sm, std::shared_ptr<prometheus::Registry> reg, const std::string& name, const std::string& seed_endpoint)
-    : srv_id_(srv_id), endpoint_(endpoint), name_(name), registry_(reg), sm_(sm) {
+RaftServer::RaftServer(const RaftConfig& config, nuraft::ptr<nuraft::state_machine> sm)
+    : srv_id_(config.node_id), endpoint_(config.endpoint), name_(config.log_name), registry_(config.registry), sm_(sm) {
 
-    smgr_ = nuraft::cs_new<StateManager>(srv_id, endpoint, seed_endpoint);
-    SystemInfo::Get().SetRaftLogPath("in-memory (NuRaft)");
+    smgr_ = nuraft::cs_new<StateManager>(srv_id_, endpoint_, config.seed_endpoint, config.log_path);
+    if (config.log_path.empty()) {
+        SystemInfo::Get().SetRaftLogPath("in-memory (NuRaft)");
+    } else {
+        SystemInfo::Get().SetRaftLogPath(config.log_path);
+    }
 
     nuraft::raft_params params;
-    params.heart_beat_interval_ = 500;
-    params.election_timeout_lower_bound_ = 2000;
-    params.election_timeout_upper_bound_ = 4000;
+    params.heart_beat_interval_ = config.heartbeat_interval_ms;
+    params.election_timeout_lower_bound_ = config.election_timeout_lower_ms;
+    params.election_timeout_upper_bound_ = config.election_timeout_upper_ms;
+    params.snapshot_distance_ = config.snapshot_threshold;
+    
     // For Node 1, allow it to become leader immediately if it's the only member.
     // For others, they should wait longer to be added, but not so long that re-election fails in tests.
-    if (srv_id_ != 1) {
+    if (srv_id_ != 1 && params.election_timeout_lower_bound_ == 2000) {
         params.election_timeout_lower_bound_ = 4000;
         params.election_timeout_upper_bound_ = 8000;
     }
@@ -52,18 +58,18 @@ RaftServer::RaftServer(int srv_id, const std::string& endpoint, nuraft::ptr<nura
 
     ctx->set_cb_func([this](nuraft::cb_func::Type type, nuraft::cb_func::Param* param) {
         if (type == nuraft::cb_func::BecomeLeader) {
-            SystemInfo::Get().AddRaftEvent("Became LEADER");
-            auto status = SystemInfo::Get().GetRaftStatus();
+            RaftStatusManager::Get().AddEvent("Became LEADER");
+            auto status = RaftStatusManager::Get().GetStatus();
             status.role = "LEADER";
-            SystemInfo::Get().UpdateRaftStatus(status);
+            RaftStatusManager::Get().UpdateStatus(status);
             auto* sm_ptr = dynamic_cast<StateMachine*>(sm_.get());
             if (sm_ptr) sm_ptr->on_role_change(nuraft::srv_role::leader);
             if (role_change_cb_) role_change_cb_(nuraft::srv_role::leader);
         } else if (type == nuraft::cb_func::BecomeFollower) {
-            SystemInfo::Get().AddRaftEvent("Became FOLLOWER");
-            auto status = SystemInfo::Get().GetRaftStatus();
+            RaftStatusManager::Get().AddEvent("Became FOLLOWER");
+            auto status = RaftStatusManager::Get().GetStatus();
             status.role = "FOLLOWER";
-            SystemInfo::Get().UpdateRaftStatus(status);
+            RaftStatusManager::Get().UpdateStatus(status);
             auto* sm_ptr = dynamic_cast<StateMachine*>(sm_.get());
             if (sm_ptr) sm_ptr->on_role_change(nuraft::srv_role::follower);
             if (role_change_cb_) role_change_cb_(nuraft::srv_role::follower);
@@ -96,12 +102,12 @@ void RaftServer::UpdateParticipants() {
 
 void RaftServer::UpdateStatus() {
     if (!raft_instance_) return;
-    RaftStatus status = SystemInfo::Get().GetRaftStatus();
+    RaftStatus status = RaftStatusManager::Get().GetStatus();
     status.term = raft_instance_->get_term();
     status.commit_index = raft_instance_->get_committed_log_idx();
     if (raft_instance_->is_leader()) status.role = "LEADER";
     else status.role = "FOLLOWER";
-    SystemInfo::Get().UpdateRaftStatus(status);
+    RaftStatusManager::Get().UpdateStatus(status);
 }
 
 void RaftServer::SetRoleChangeCallback(std::function<void(nuraft::srv_role)> cb) {

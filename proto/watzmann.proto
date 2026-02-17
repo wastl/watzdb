@@ -4,56 +4,106 @@ package watzdb;
 
 import "common.proto";
 
+/**
+ * Request to register a Watzlet node with Watzmann.
+ */
 message RegisterWatzletRequest {
+  /** Shard ID assigned to this Watzlet. */
   int32 watzlet_id = 1;
-  string cluster_id = 2;
-  string address = 3;
-  int64 num_keys = 4;
-  int64 data_size = 5;
-  bool is_leader = 6;
-  int32 web_port = 7;
-  int32 prom_port = 8;
+  /** gRPC server address (host:port). */
+  string grpc_address = 2;
+  /** Current number of keys stored. */
+  int64 num_keys = 3;
+  /** Total data size in bytes. */
+  int64 data_size = 4;
+  /** Whether this node is currently the RAFT leader for its shard. */
+  bool is_leader = 5;
+  /** Web status interface address (host:port). */
+  string web_address = 6;
+  /** Prometheus metrics address (host:port). */
+  string prom_address = 7;
 }
 
+/**
+ * Request to register a Watzup proxy node with Watzmann.
+ */
 message RegisterWatzupRequest {
+  /** Unique ID for the Watzup proxy. */
   int32 watzup_id = 1;
-  string cluster_id = 2;
-  string address = 3;
-  int32 web_port = 4;
-  int32 prom_port = 5;
+  /** gRPC server address (host:port). */
+  string grpc_address = 2;
+  /** Web status interface address (host:port). */
+  string web_address = 3;
+  /** Prometheus metrics address (host:port). */
+  string prom_address = 4;
 }
 
+/**
+ * Response to a registration request.
+ */
 message RegisterWatzupResponse {
+  /** Status of the registration. */
   Status status = 1;
 }
 
+/**
+ * Response to a registration request.
+ */
 message RegisterWatzletResponse {
+  /** Status of the registration. */
   Status status = 1;
 }
 
+/**
+ * Request to lookup the leader for a key.
+ */
 message LookupRequest {
+  /** The key to look up. */
   string key = 1;
 }
 
+/**
+ * Response to a lookup request.
+ */
 message LookupResponse {
+  /** Status of the lookup. */
   Status status = 1;
+  /** Shard ID managing the key. */
   int32 shard_id = 2;
+  /** Address of the current shard leader (host:port). */
   string leader_address = 3;
+  /** Addresses of follower nodes for the shard. */
   repeated string follower_addresses = 4;
 }
 
+/**
+ * Request to join a RAFT cluster.
+ */
 message WatzmannJoinClusterRequest {
+    /** Unique ID of the server to add. */
     int32 server_id = 1;
+    /** RAFT endpoint of the server to add. */
     string endpoint = 2;
 }
 
+/**
+ * Response to a join cluster request.
+ */
 message WatzmannJoinClusterResponse {
+    /** Status of the operation. */
     Status status = 1;
 }
 
+/**
+ * Control plane service for managing WatzDB clusters.
+ */
 service Watzmann {
+  /** Register a Watzlet node. */
   rpc RegisterWatzlet(RegisterWatzletRequest) returns (RegisterWatzletResponse);
+  /** Register a Watzup proxy node. */
   rpc RegisterWatzup(RegisterWatzupRequest) returns (RegisterWatzupResponse);
+  /** Lookup the leader for a key. */
   rpc Lookup(LookupRequest) returns (LookupResponse);
+  /** Add a server to the Watzmann RAFT cluster. */
   rpc JoinCluster(WatzmannJoinClusterRequest) returns (WatzmannJoinClusterResponse);
 }

@@ -4,75 +4,148 @@ package watzdb;
 
 import "common.proto";
 
+/**
+ * Request to store a key-value pair via proxy.
+ */
 message WatzupPutRequest {
+  /** The key to store. */
   string key = 1;
+  /** The value to store. */
   bytes value = 2;
 }
 
+/**
+ * Response to a Put request.
+ */
 message WatzupPutResponse {
+  /** Status of the operation. */
   Status status = 1;
-  string cluster_id = 2;
+  /** Cluster ID that handled the request. */
+  int32 cluster_id = 2;
+  /** Address of the Watzlet that handled the request. */
   string watzlet_address = 3;
+  /** Whether the request was forwarded to another node. */
   bool forwarded = 4;
 }
 
+/**
+ * Request to retrieve a value via proxy.
+ */
 message WatzupGetRequest {
+  /** The key to look up. */
   string key = 1;
 }
 
+/**
+ * Response to a Get request.
+ */
 message WatzupGetResponse {
+  /** Status of the operation. */
   Status status = 1;
+  /** The retrieved value, if found. */
   bytes value = 2;
-  string cluster_id = 3;
+  /** Cluster ID that handled the request. */
+  int32 cluster_id = 3;
+  /** Address of the Watzlet that handled the request. */
   string watzlet_address = 4;
+  /** Whether the request was forwarded to another node. */
   bool forwarded = 5;
 }
 
+/**
+ * Request to delete a key via proxy.
+ */
 message WatzupDeleteRequest {
+  /** The key to delete. */
   string key = 1;
 }
 
+/**
+ * Response to a Delete request.
+ */
 message WatzupDeleteResponse {
+  /** Status of the operation. */
   Status status = 1;
-  string cluster_id = 2;
+  /** Cluster ID that handled the request. */
+  int32 cluster_id = 2;
+  /** Address of the Watzlet that handled the request. */
   string watzlet_address = 3;
+  /** Whether the request was forwarded to another node. */
   bool forwarded = 4;
 }
 
+/**
+ * Request to delete a range of keys via proxy.
+ */
 message WatzupDeleteRangeRequest {
+  /** Start of the range (inclusive). */
   string start_key = 1;
+  /** End of the range (exclusive). */
   string end_key = 2;
 }
 
+/**
+ * Response to a DeleteRange request.
+ */
 message WatzupDeleteRangeResponse {
+  /** Status of the operation. */
   Status status = 1;
 }
 
+/**
+ * Request to scan a range of keys via proxy.
+ */
 message WatzupScanRequest {
+  /** Start of the range (inclusive). */
   string start_key = 1;
+  /** End of the range (exclusive). */
   string end_key = 2;
+  /** Maximum number of keys to return. */
   int32 limit = 3;
 }
 
+/**
+ * Response to a Scan request.
+ */
 message WatzupScanResponse {
+  /** Status of the operation. */
   Status status = 1;
+  /** List of key-value pairs found. */
   repeated KeyValue kvs = 2;
 }
 
+/**
+ * Request to perform multiple operations atomically via proxy.
+ */
 message WatzupWriteBatchRequest {
+  /** List of Put operations. */
   repeated KeyValue puts = 1;
+  /** List of keys to delete. */
   repeated string deletes = 2;
 }
 
+/**
+ * Response to a WriteBatch request.
+ */
 message WatzupWriteBatchResponse {
+    /** Status of the operation. */
     Status status = 1;
 }
 
+/**
+ * Proxy service for WatzDB clusters.
+ */
 service WatzupProxy {
+  /** Store a key-value pair. */
   rpc Put(WatzupPutRequest) returns (WatzupPutResponse);
+  /** Retrieve a value by key. */
   rpc Get(WatzupGetRequest) returns (WatzupGetResponse);
+  /** Delete a key. */
   rpc Delete(WatzupDeleteRequest) returns (WatzupDeleteResponse);
+  /** Delete a range of keys. */
   rpc DeleteRange(WatzupDeleteRangeRequest) returns (WatzupDeleteRangeResponse);
+  /** Scan a range of keys. */
   rpc Scan(WatzupScanRequest) returns (stream WatzupScanResponse);
+  /** Perform multiple operations atomically. */
   rpc WriteBatch(stream WatzupWriteBatchRequest) returns (WatzupWriteBatchResponse);
 }

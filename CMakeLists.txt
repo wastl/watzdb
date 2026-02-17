@@ -83,8 +83,30 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR})
 # Shared common logic
 add_library(watzdb_common STATIC
     services/common/system_info.cc
-    services/common/status_page.cc
     services/common/metrics.cc
+)
+target_include_directories(watzdb_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(watzdb_common PUBLIC
+    watzdb_proto
+    absl::strings
+    absl::log
+    absl::debugging_internal
+    absl::symbolize
+    absl::failure_signal_handler
+)
+
+add_library(watzdb_config STATIC
+    services/common/config/config_utils.cc
+)
+target_include_directories(watzdb_config PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(watzdb_config PUBLIC
+    watzdb_proto
+    absl::status
+    absl::strings
+)
+
+add_library(watzdb_status STATIC
+    services/common/status_page.cc
     services/common/status/status_base.cc
     services/common/status/system_module.cc
     services/common/status/rpc_module.cc
@@ -94,25 +116,30 @@ add_library(watzdb_common STATIC
     services/common/status/watzup_module.cc
     services/common/status/query_module.cc
     services/common/status/status_page.cc
+)
+target_include_directories(watzdb_status PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(watzdb_status PUBLIC
+    watzdb_common
+    prometheus-cpp::pull
+    httplib::httplib
+    ctemplate
+)
+add_dependencies(watzdb_status generate_templates)
+
+add_library(watzdb_raft STATIC
     services/common/raft/raft_node.cpp
     services/common/raft/log_store.cc
     services/common/raft/state_manager.cc
     services/common/raft/state_machine.cc
     services/common/raft/raft_server.cc
 )
-target_include_directories(watzdb_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(watzdb_common PUBLIC
+target_include_directories(watzdb_raft PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(watzdb_raft PUBLIC
+    watzdb_common
     watzdb_proto
+    static_lib
     prometheus-cpp::pull
-    httplib::httplib
-    ctemplate
-    absl::strings
-    absl::log
-    absl::debugging_internal
-    absl::symbolize
-    absl::failure_signal_handler
 )
-add_dependencies(watzdb_common generate_templates)
 
 # 7. Targets
 # Watzlet
@@ -124,6 +151,9 @@ add_executable(watzlet
 target_link_libraries(watzlet PRIVATE 
     watzdb_proto 
     watzdb_common
+    watzdb_config
+    watzdb_raft
+    watzdb_status
     rocksdb 
     static_lib
     prometheus-cpp::pull
@@ -149,6 +179,9 @@ add_executable(watzmann
 target_link_libraries(watzmann PRIVATE 
     watzdb_proto 
     watzdb_common
+    watzdb_config
+    watzdb_raft
+    watzdb_status
     httplib::httplib
     static_lib
     prometheus-cpp::pull
@@ -174,6 +207,9 @@ add_executable(watzup
 target_link_libraries(watzup PRIVATE
     watzdb_proto
     watzdb_common
+    watzdb_config
+    watzdb_raft
+    watzdb_status
     httplib::httplib
     absl::flags_parse
     absl::log
@@ -207,6 +243,10 @@ set(TEST_COMMON_SRCS
 macro(add_watz_test name src)
     add_executable(${name} ${src} ${TEST_COMMON_SRCS} services/watzmann/watzmann_server.cc services/watzlet/watzlet_server.cc services/watzup/watzup_server.cc)
     target_link_libraries(${name} PRIVATE 
+        watzdb_raft
+        watzdb_status
+        watzdb_common
+        watzdb_config
         GTest::gtest_main 
         GTest::gmock
         watzdb_proto 
@@ -228,6 +268,8 @@ add_watz_test(streaming_test tests/integration/streaming_test.cc)
 add_watz_test(watzmann_raft_test tests/integration/watzmann_raft_test.cc)
 add_watz_test(watzup_test tests/integration/watzup_test.cc)
 add_watz_test(watzmann_raft_unit_test tests/raft_common_test.cc)
+add_watz_test(raft_persistence_test tests/raft/raft_persistence_test.cc)
+add_watz_test(raft_corner_test tests/raft/raft_corner_test.cc)
 add_watz_test(watzmann_unit_test tests/unit/watzmann_unit_test.cc)
 add_watz_test(watzlet_unit_test tests/unit/watzlet_unit_test.cc)
 add_watz_test(watzup_unit_test tests/unit/watzup_unit_test.cc)

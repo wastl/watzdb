@@ -16,7 +16,7 @@ void WatzmannServiceImpl::RecordMetrics(const std::string& method, const std::st
 
 grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) {
     auto start = std::chrono::steady_clock::now();
-    LOG(INFO) << "Watzmann: RegisterWatzlet request from " << request->address();
+    LOG(INFO) << "Watzmann: RegisterWatzlet request for shard " << request->watzlet_id() << " from " << request->grpc_address() << " (leader=" << request->is_leader() << ")";
     
     try {
         if (raft_node_) {
@@ -27,7 +27,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
             auto status = raft_node_->SendEntry(entry);
             if (status.ok()) {
                 response->mutable_status()->set_code(Status::OK);
-                LOG(INFO) << "Watzmann: RegisterWatzlet successful for " << request->address();
+                LOG(INFO) << "Watzmann: RegisterWatzlet successful for " << request->grpc_address();
             } else {
                 LOG(ERROR) << "Watzmann: Raft error for RegisterWatzlet: " << status.message();
                 if (status.code() == absl::StatusCode::kFailedPrecondition) {
@@ -58,7 +58,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
 
 grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) {
     auto start = std::chrono::steady_clock::now();
-    LOG(INFO) << "Watzmann: RegisterWatzup request from " << request->address();
+    LOG(INFO) << "Watzmann: RegisterWatzup request from " << request->grpc_address();
     
     try {
         if (raft_node_) {
@@ -69,7 +69,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
             auto status = raft_node_->SendEntry(entry);
             if (status.ok()) {
                 response->mutable_status()->set_code(Status::OK);
-                LOG(INFO) << "Watzmann: RegisterWatzup successful for " << request->address();
+                LOG(INFO) << "Watzmann: RegisterWatzup successful for " << request->grpc_address();
             } else {
                 LOG(ERROR) << "Watzmann: Raft error for RegisterWatzup: " << status.message();
                 if (status.code() == absl::StatusCode::kFailedPrecondition) {
@@ -96,30 +96,34 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
 }
 
 void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
-    LOG(INFO) << "Watzmann: Applying RegisterWatzlet for " << request.address() << " (shard " << request.watzlet_id() << ", leader=" << request.is_leader() << ")";
+    LOG(INFO) << "Watzmann: Applying RegisterWatzlet for " << request.grpc_address() << " (shard " << request.watzlet_id() << ", leader=" << request.is_leader() << ")";
     std::lock_guard<std::mutex> lock(mutex_);
     
-    WatzletInfo& info = watzlets_[request.address()];
+    WatzletInfo& info = watzlets_[request.grpc_address()];
     info.id = request.watzlet_id();
-    info.address = request.address();
-    info.web_port = request.web_port();
-    info.prom_port = request.prom_port();
+    info.grpc_address = request.grpc_address();
+    info.web_address = request.web_address();
+    info.prom_address = request.prom_address();
     info.last_seen = std::chrono::system_clock::now();
     info.is_leader = request.is_leader();
     
     if (info.is_leader) {
-        leaders_[info.id] = info.address;
+        leaders_[info.id] = info.grpc_address;
+    } else {
+        // If it was leader and now it's not, remove it? 
+        // Or just let another leader overwrite it.
+        // For MultipleWatzlets test, we need to add to followers list in response.
     }
 }
 
 void WatzmannServiceImpl::ApplyRegisterWatzup(const RegisterWatzupRequest& request) {
-    LOG(INFO) << "Watzmann: Applying RegisterWatzup for " << request.address() << " (id " << request.watzup_id() << ")";
+    LOG(INFO) << "Watzmann: Applying RegisterWatzup for " << request.grpc_address() << " (id " << request.watzup_id() << ")";
     std::lock_guard<std::mutex> lock(mutex_);
     WatzupInfo& info = watzups_[std::to_string(request.watzup_id())];
     info.id = request.watzup_id();
-    info.address = request.address();
-    info.web_port = request.web_port();
-    info.prom_port = request.prom_port();
+    info.grpc_address = request.grpc_address();
+    info.web_address = request.web_address();
+    info.prom_address = request.prom_address();
     info.last_seen = std::chrono::system_clock::now();
 }
 
@@ -139,11 +143,21 @@ grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const Loo
     size_t hash = std::hash<std::string>{}(prefix);
     int32_t shard_id = (int32_t)(hash % num_shards_);
 
+    LOG(INFO) << "Watzmann: Lookup for key " << request->key() << " (hash=" << hash << ", shard=" << shard_id << ")";
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = leaders_.find(shard_id);
+    response->set_shard_id(shard_id);
     if (it != leaders_.end()) {
+        LOG(INFO) << "Watzmann: Found leader for shard " << shard_id << " at " << it->second;
         response->set_leader_address(it->second);
         response->mutable_status()->set_code(Status::OK);
+        
+        // Add followers
+        for (const auto& [addr, info] : watzlets_) {
+            if (info.id == shard_id && !info.is_leader) {
+                response->add_follower_addresses(info.grpc_address);
+            }
+        }
     } else {
         response->mutable_status()->set_code(Status::NOT_FOUND);
         response->mutable_status()->set_message("No leader for shard");
@@ -173,33 +187,20 @@ grpc::Status WatzmannServiceImpl::JoinCluster(grpc::ServerContext* context, cons
         return grpc::Status::OK;
     }
 
-    if (!raft_node_->isLeader()) {
-        response->mutable_status()->set_code(Status::NOT_LEADER);
-        return grpc::Status::OK;
-    }
-
     LOG(INFO) << "Watzmann: Adding server " << request->server_id() << " with endpoint " << request->endpoint();
-    nuraft::srv_config srv(request->server_id(), request->endpoint());
-    auto result = raft_node_->GetRaftInstance()->add_srv(srv);
+    auto status = raft_node_->JoinCluster(request->server_id(), request->endpoint());
 
-    if (result->get_accepted()) {
-        int timeout_ms = 10000;
-        while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET && timeout_ms > 0) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            timeout_ms -= 100;
-        }
-        if (result->get_result_code() == nuraft::cmd_result_code::OK) {
-            response->mutable_status()->set_code(Status::OK);
-            LOG(INFO) << "Watzmann: Server " << request->server_id() << " successfully added to cluster";
-        } else {
-            LOG(ERROR) << "Watzmann: RAFT error " << result->get_result_code() << " for JoinCluster";
-            response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-            response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
-        }
+    if (status.ok()) {
+        response->mutable_status()->set_code(Status::OK);
+        LOG(INFO) << "Watzmann: Server " << request->server_id() << " successfully added to cluster";
     } else {
-        LOG(ERROR) << "Watzmann: Add server request rejected";
-        response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-        response->mutable_status()->set_message("Add server request rejected");
+        LOG(ERROR) << "Watzmann: RAFT error " << status.message() << " for JoinCluster";
+        if (status.code() == absl::StatusCode::kFailedPrecondition) {
+            response->mutable_status()->set_code(Status::NOT_LEADER);
+        } else {
+            response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+        }
+        response->mutable_status()->set_message(std::string(status.message()));
     }
 
     return grpc::Status::OK;

@@ -12,18 +12,14 @@ namespace watzdb {
 
 class SystemStatusModule : public StatusModule {
 public:
-    SystemStatusModule(const WatzmannConfig& config) : config_(config) {}
-    SystemStatusModule(const WatzletConfig& config) {
-        config_.set_server_id(config.server_id());
-        config_.set_rpc_port(config.rpc_port());
-        config_.set_web_port(config.web_port());
-        config_.set_raft_endpoint(config.raft_endpoint());
-    }
+    SystemStatusModule(const WatzmannConfig& config) : config_(&config) {}
+    SystemStatusModule(const WatzletConfig& config) : config_(&config) {}
+    SystemStatusModule(const WatzupConfig& config) : config_(&config) {}
     std::string GetModuleName() const override { return "System Info"; }
     std::string GetModuleId() const override { return "system"; }
     std::string GetHtml() override;
 private:
-    WatzmannConfig config_;
+    const google::protobuf::Message* config_;
 };
 
 class RaftStatusModule : public StatusModule {

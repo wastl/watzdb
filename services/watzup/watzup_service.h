@@ -15,7 +15,7 @@ namespace watzdb {
 
 class WatzupProxyImpl final : public WatzupProxy::Service {
 public:
-    WatzupProxyImpl(const std::string& local_cluster_id, const GlobalConfig& config);
+    WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& config);
     ~WatzupProxyImpl() override;
 
     void SetHeartbeatInterval(int32_t seconds) { heartbeat_interval_sec_ = seconds; }
@@ -31,7 +31,7 @@ public:
     void SetRpcPort(int32_t port) { rpc_port_ = port; }
     
     struct LastOpDebug {
-        std::string cluster_id;
+        int32_t cluster_id;
         std::string watzlet_address;
         bool forwarded;
         double latency_ms;
@@ -40,16 +40,15 @@ public:
 
     void SetWebPort(int32_t port) { web_port_ = port; }
     void SetPromPort(int32_t port) { prom_port_ = port; }
-    void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
     void SetWatzupId(int32_t id) { watzup_id_ = id; }
 
     // Inject stubs for testing
-    void SetWatzmannStub(const std::string& cluster_id, std::unique_ptr<Watzmann::StubInterface> stub) {
+    void SetWatzmannStub(int32_t cluster_id, std::unique_ptr<Watzmann::StubInterface> stub) {
         if (clusters_.count(cluster_id)) {
             clusters_[cluster_id]->watzmann_stub = std::move(stub);
         }
     }
-    void SetWatzletStub(const std::string& cluster_id, const std::string& address, std::unique_ptr<Watzlet::StubInterface> stub) {
+    void SetWatzletStub(int32_t cluster_id, const std::string& address, std::unique_ptr<Watzlet::StubInterface> stub) {
         if (clusters_.count(cluster_id)) {
             std::lock_guard<std::mutex> lock(clusters_[cluster_id]->mutex);
             clusters_[cluster_id]->watzlet_stubs[address] = std::move(stub);
@@ -65,21 +64,20 @@ private:
     };
 
     Watzlet::StubInterface* GetWatzletStub(const std::string& address, ClusterStubs& stubs);
-    LookupResponse LookupKey(const std::string& key, const std::string& cluster_id);
+    LookupResponse LookupKey(const std::string& key, int32_t cluster_id);
     
     void ReportToWatzmann();
 
-    std::string local_cluster_id_;
+    int32_t local_cluster_id_;
     int32_t rpc_port_ = 0;
     int32_t web_port_ = 0;
     int32_t prom_port_ = 0;
-    std::string public_addr_;
     int32_t watzup_id_ = 0;
     GlobalConfig config_;
-    std::map<std::string, std::unique_ptr<ClusterStubs>> clusters_;
+    std::map<int32_t, std::unique_ptr<ClusterStubs>> clusters_;
 
     struct DebugInfo {
-        std::string cluster_id;
+        int32_t cluster_id;
         std::string watzlet_address;
         bool forwarded;
         double latency_ms;

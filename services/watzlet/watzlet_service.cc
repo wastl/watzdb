@@ -1,5 +1,6 @@
 #include "watzlet_service.h"
 #include "watzmann.grpc.pb.h"
+#include "services/common/config/config_utils.h"
 #include "services/common/metrics.h"
 #include "absl/log/log.h"
 #include <chrono>
@@ -9,7 +10,7 @@
 
 namespace watzdb {
 
-WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, const std::string& cluster_id)
+WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, int32_t cluster_id)
     : db_(std::move(db)), shard_id_(shard_id), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards) {
     if (!watzmann_endpoints.empty()) {
         std::string target;
@@ -32,7 +33,7 @@ WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t 
     }
 }
 
-WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, const std::string& cluster_id)
+WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, int32_t cluster_id)
     : db_(std::move(db)), shard_id_(shard_id), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), watzmann_stub_(std::move(watzmann_stub)) {
     if (watzmann_stub_) {
         reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
@@ -258,27 +259,19 @@ grpc::Status WatzletServiceImpl::JoinCluster(grpc::ServerContext* context, const
         return grpc::Status::OK;
     }
 
-    if (!IsLeader()) {
-        response->mutable_status()->set_code(Status::NOT_LEADER);
-        return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
-    }
-
-    nuraft::srv_config srv(request->server_id(), request->endpoint());
-    auto result = raft_node_->GetRaftInstance()->add_srv(srv);
+    LOG(INFO) << "Watzlet: Adding server " << request->server_id() << " with endpoint " << request->endpoint();
+    auto status = raft_node_->JoinCluster(request->server_id(), request->endpoint());
     
-    if (result->get_accepted()) {
-        while (result->get_result_code() == nuraft::cmd_result_code::RESULT_NOT_EXIST_YET) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        }
-        if (result->get_result_code() == nuraft::cmd_result_code::OK) {
-            response->mutable_status()->set_code(Status::OK);
+    if (status.ok()) {
+        response->mutable_status()->set_code(Status::OK);
+    } else {
+        LOG(ERROR) << "Watzlet: RAFT error " << status.message() << " for JoinCluster";
+        if (status.code() == absl::StatusCode::kFailedPrecondition) {
+            response->mutable_status()->set_code(Status::NOT_LEADER);
         } else {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-            response->mutable_status()->set_message("RAFT error: " + std::to_string(result->get_result_code()));
         }
-    } else {
-        response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-        response->mutable_status()->set_message("Add server request rejected");
+        response->mutable_status()->set_message(std::string(status.message()));
     }
 
     return grpc::Status::OK;
@@ -306,12 +299,20 @@ void WatzletServiceImpl::ReportToWatzmann() {
         if (watzmann_stub_) {
             RegisterWatzletRequest req;
             req.set_watzlet_id(shard_id_);
-            req.set_address(public_addr_);
-            req.set_web_port(web_port_);
-            req.set_prom_port(prom_port_);
+            
+            char hostname[256];
+            gethostname(hostname, sizeof(hostname));
+            std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(hostname, rpc_port_);
+            std::string web_address = ConfigUtils::GetPublicWebAddress(hostname, web_port_);
+            std::string prom_address = ConfigUtils::GetPublicPromAddress(hostname, prom_port_);
+
+            req.set_grpc_address(grpc_address);
+            req.set_web_address(web_address);
+            req.set_prom_address(prom_address);
             
             bool current_leader = IsLeader();
             req.set_is_leader(current_leader);
+            LOG(INFO) << "Watzlet " << shard_id_ << " registering with GRPC address: " << grpc_address << " (leader=" << current_leader << ")";
             
             // Only report if we are leader or if leadership changed
             if (current_leader || current_leader != last_leader_state_) {

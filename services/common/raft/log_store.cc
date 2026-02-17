@@ -1,9 +1,91 @@
 #include "log_store.h"
 #include <mutex>
+#include "absl/log/log.h"
+#include <filesystem>
 
 namespace watzdb::raft {
 
-LogStore::LogStore(int srv_id) : srv_id_(srv_id) {}
+LogStore::LogStore(int srv_id, const std::string& log_path) 
+    : srv_id_(srv_id), log_path_(log_path) {
+    if (!log_path_.empty()) {
+        load_from_disk();
+    }
+}
+
+LogStore::~LogStore() {}
+
+void LogStore::load_from_disk() {
+    if (log_path_.empty() || !std::filesystem::exists(log_path_)) return;
+
+    std::ifstream is(log_path_, std::ios::binary);
+    if (!is) {
+        LOG(ERROR) << "Failed to open log file for reading: " << log_path_;
+        return;
+    }
+
+    while (is.peek() != EOF) {
+        nuraft::ulong index;
+        nuraft::ulong term;
+        nuraft::log_val_type type;
+        size_t data_size;
+
+        is.read(reinterpret_cast<char*>(&index), sizeof(index));
+        is.read(reinterpret_cast<char*>(&term), sizeof(term));
+        is.read(reinterpret_cast<char*>(&type), sizeof(type));
+        is.read(reinterpret_cast<char*>(&data_size), sizeof(data_size));
+
+        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(data_size);
+        is.read(reinterpret_cast<char*>(buf->data()), data_size);
+
+        nuraft::ptr<nuraft::log_entry> entry = nuraft::cs_new<nuraft::log_entry>(term, buf, type);
+        logs_[index] = entry;
+    }
+    LOG(INFO) << "Loaded " << logs_.size() << " log entries from " << log_path_;
+}
+
+void LogStore::append_to_disk(nuraft::ulong index, nuraft::ptr<nuraft::log_entry>& entry) {
+    if (log_path_.empty()) return;
+
+    std::ofstream os(log_path_, std::ios::binary | std::ios::app);
+    if (!os) {
+        LOG(ERROR) << "Failed to open log file for appending: " << log_path_;
+        return;
+    }
+
+    nuraft::ulong term = entry->get_term();
+    nuraft::log_val_type type = entry->get_val_type();
+    size_t data_size = entry->get_buf().size();
+
+    os.write(reinterpret_cast<const char*>(&index), sizeof(index));
+    os.write(reinterpret_cast<const char*>(&term), sizeof(term));
+    os.write(reinterpret_cast<const char*>(&type), sizeof(type));
+    os.write(reinterpret_cast<const char*>(&data_size), sizeof(data_size));
+    os.write(reinterpret_cast<const char*>(entry->get_buf().data()), data_size);
+    os.flush();
+}
+
+void LogStore::rewrite_disk() {
+    if (log_path_.empty()) return;
+
+    std::ofstream os(log_path_, std::ios::binary | std::ios::trunc);
+    if (!os) {
+        LOG(ERROR) << "Failed to open log file for rewriting: " << log_path_;
+        return;
+    }
+
+    for (auto const& [index, entry] : logs_) {
+        nuraft::ulong term = entry->get_term();
+        nuraft::log_val_type type = entry->get_val_type();
+        size_t data_size = entry->get_buf().size();
+
+        os.write(reinterpret_cast<const char*>(&index), sizeof(index));
+        os.write(reinterpret_cast<const char*>(&term), sizeof(term));
+        os.write(reinterpret_cast<const char*>(&type), sizeof(type));
+        os.write(reinterpret_cast<const char*>(&data_size), sizeof(data_size));
+        os.write(reinterpret_cast<const char*>(entry->get_buf().data()), data_size);
+    }
+    os.flush();
+}
 
 nuraft::ulong LogStore::next_slot() const {
     std::lock_guard<std::mutex> lock(logs_lock_);
@@ -12,7 +94,9 @@ nuraft::ulong LogStore::next_slot() const {
 }
 
 nuraft::ulong LogStore::start_index() const {
-    return 1;
+    std::lock_guard<std::mutex> lock(logs_lock_);
+    if (logs_.empty()) return 1;
+    return logs_.begin()->first;
 }
 
 nuraft::ptr<nuraft::log_entry> LogStore::last_entry() const {
@@ -28,6 +112,7 @@ nuraft::ulong LogStore::append(nuraft::ptr<nuraft::log_entry>& entry) {
     nuraft::ulong idx = 1;
     if (!logs_.empty()) idx = logs_.rbegin()->first + 1;
     logs_[idx] = entry;
+    append_to_disk(idx, entry);
     return idx;
 }
 
@@ -36,6 +121,7 @@ void LogStore::write_at(nuraft::ulong index, nuraft::ptr<nuraft::log_entry>& ent
     auto it = logs_.lower_bound(index);
     logs_.erase(it, logs_.end());
     logs_[index] = entry;
+    rewrite_disk();
 }
 
 nuraft::ptr<std::vector<nuraft::ptr<nuraft::log_entry>>> LogStore::log_entries(nuraft::ulong start, nuraft::ulong end) {

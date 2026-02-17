@@ -22,12 +22,15 @@ protected:
         rocksdb::DB::Open(options, db_path, &db_raw);
         db.reset(db_raw);
         
-        mock_raft = std::make_shared<MockRaftServer>();
+        raft::RaftConfig raft_cfg;
+        raft_cfg.node_id = 1;
+        raft_cfg.endpoint = "127.0.0.1:5001";
+        mock_raft = std::make_shared<MockRaftNode>(raft_cfg);
         auto mock_stub = std::make_unique<MockWatzmannStub>();
         mock_watzmann = mock_stub.get();
         
-        service = std::make_unique<WatzletServiceImpl>(std::move(db), 1, 3, 5, mock_raft, std::move(mock_stub), "1");
-        service->SetPublicAddr("127.0.0.1");
+        service = std::make_unique<WatzletServiceImpl>(std::move(db), 1, 3, 5, std::move(mock_stub), 0);
+        service->SetRaftNode(mock_raft.get());
         service->SetRpcPort(5001);
     }
 
@@ -39,12 +42,12 @@ protected:
     std::string db_path;
     std::unique_ptr<rocksdb::DB> db;
     MockWatzmannStub* mock_watzmann;
-    std::shared_ptr<MockRaftServer> mock_raft;
+    std::shared_ptr<MockRaftNode> mock_raft;
     std::unique_ptr<WatzletServiceImpl> service;
 };
 
 TEST_F(WatzletMockTest, RegisterCall) {
-    ON_CALL(*mock_raft, is_leader()).WillByDefault(Return(true));
+    ON_CALL(*mock_raft, isLeader()).WillByDefault(Return(true));
     RegisterWatzletResponse resp;
     resp.mutable_status()->set_code(Status::OK);
 
@@ -59,7 +62,7 @@ TEST_F(WatzletMockTest, RegisterCall) {
 
 TEST_F(WatzletMockTest, RaftLeaderCheck) {
     // When not leader, Put should return NOT_LEADER
-    EXPECT_CALL(*mock_raft, is_leader()).WillRepeatedly(Return(false));
+    EXPECT_CALL(*mock_raft, isLeader()).WillRepeatedly(Return(false));
     
     // Key that maps to shard 1
     // prefix length 3, num_shards 5

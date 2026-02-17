@@ -39,8 +39,14 @@ RaftNode::~RaftNode() {
 
 absl::Status RaftNode::Initialize() {
     auto sm_proxy = nuraft::cs_new<StateMachineProxy>(this, config_.registry, config_.log_name);
-    raft_server_ = std::make_unique<RaftServer>(
-        config_.node_id, config_.endpoint, sm_proxy, config_.registry, config_.log_name, config_.seed_endpoint);
+    
+    if (config_.log_mode == LogMode::DISK) {
+        if (config_.log_path.empty()) {
+            config_.log_path = "raft_log_" + std::to_string(config_.node_id) + ".bin";
+        }
+    }
+
+    raft_server_ = std::make_unique<RaftServer>(config_, sm_proxy);
     
     return absl::OkStatus();
 }
@@ -66,18 +72,41 @@ absl::Status RaftNode::SendEntry(const RaftLogEntry& entry) {
     return absl::InternalError("Entry not accepted");
 }
 
+absl::Status RaftNode::JoinCluster(int32_t server_id, const std::string& endpoint) {
+    if (!raft_server_) return absl::FailedPreconditionError("RaftNode not initialized");
+    
+    auto raft = raft_server_->GetRaftInstance();
+    if (!raft) return absl::InternalError("Raft instance not available");
+
+    // We don't check for leader here, because if we are not leader, 
+    // NuRaft will return an error or we should have forwarded the request.
+    // However, usually only leaders can add members.
+    
+    nuraft::srv_config srv(server_id, endpoint);
+    auto result = raft->add_srv(srv);
+    if (!result) return absl::InternalError("Failed to initiate add_srv");
+
+    if (result->get_accepted()) {
+        LOG(INFO) << "JoinCluster: add_srv accepted for server " << server_id << " at " << endpoint;
+        return absl::OkStatus();
+    } else {
+        auto result_code = result->get_result_code();
+        LOG(ERROR) << "JoinCluster: add_srv failed with code " << (int)result_code;
+        if (result_code == nuraft::cmd_result_code::NOT_LEADER) {
+            return absl::FailedPreconditionError("Not the leader");
+        }
+        return absl::InternalError("add_srv failed");
+    }
+}
+
 RaftStatus RaftNode::GetStatus() {
-    return SystemInfo::Get().GetRaftStatus();
+    return RaftStatusManager::Get().GetStatus();
 }
 
 bool RaftNode::isLeader() {
     if (!raft_server_) return false;
-    return raft_server_->GetRaftInstance()->is_leader();
-}
-
-nuraft::ptr<nuraft::raft_server> RaftNode::GetRaftInstance() {
-    if (!raft_server_) return nullptr;
-    return raft_server_->GetRaftInstance();
+    auto raft = raft_server_->GetRaftInstance();
+    return raft && raft->is_leader();
 }
 
 absl::Status RaftNode::Shutdown() {

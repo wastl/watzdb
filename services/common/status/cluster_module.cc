@@ -22,7 +22,7 @@ std::string ClusterStatusModule::GetHtml() {
     for (const auto& [addr, info] : watzlets) {
         ctemplate::TemplateDictionary* w_dict = dict.AddSectionDictionary("WATZLETS");
         w_dict->SetValue("SHARD_ID", std::to_string(info.id));
-        w_dict->SetValue("ADDRESS", info.address);
+        w_dict->SetValue("ADDRESS", info.grpc_address);
         w_dict->SetValue("ROLE", info.is_leader ? "<b>Leader</b>" : "Follower");
         w_dict->SetValue("KEYS", std::to_string(info.num_keys));
         w_dict->SetValue("SIZE", std::to_string(info.data_size));
@@ -38,18 +38,13 @@ std::string ClusterStatusModule::GetHtml() {
             w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-danger\">Missing</span>");
         }
         
-        std::string web_addr = info.address;
-        size_t colon = web_addr.find(':');
-        if (colon != std::string::npos) {
-            web_addr = web_addr.substr(0, colon + 1) + std::to_string(info.web_port);
-        }
-        w_dict->SetValue("LINK", "http://" + web_addr + "/status");
+        w_dict->SetValue("LINK", "http://" + info.web_address + "/status");
     }
     
     for (const auto& [id_str, info] : watzups) {
         ctemplate::TemplateDictionary* w_dict = dict.AddSectionDictionary("WATZUPS");
         w_dict->SetValue("ID", std::to_string(info.id));
-        w_dict->SetValue("ADDRESS", info.address);
+        w_dict->SetValue("ADDRESS", info.grpc_address);
         
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
         w_dict->SetValue("LAST_SEEN", std::to_string(diff) + "s ago");
@@ -62,12 +57,7 @@ std::string ClusterStatusModule::GetHtml() {
             w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-danger\">Missing</span>");
         }
         
-        std::string web_addr = info.address;
-        size_t colon = web_addr.find(':');
-        if (colon != std::string::npos) {
-            web_addr = web_addr.substr(0, colon + 1) + std::to_string(info.web_port);
-        }
-        w_dict->SetValue("LINK", "http://" + web_addr + "/status");
+        w_dict->SetValue("LINK", "http://" + info.web_address + "/status");
     }
     
     std::string output;
@@ -91,7 +81,7 @@ std::string ClusterStatusModule::GetJson() {
         first = false;
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
         ss << absl::StrFormat(R"({"shard_id":%d, "address":"%s", "is_leader":%s, "num_keys":%lld, "data_size":%lld, "last_seen_seconds_ago":%lld})",
-            info.id, info.address, info.is_leader ? "true" : "false", (long long)info.num_keys, (long long)info.data_size, (long long)diff);
+            info.id, info.grpc_address, info.is_leader ? "true" : "false", (long long)info.num_keys, (long long)info.data_size, (long long)diff);
     }
     ss << "], \"watzups\":[";
     first = true;
@@ -100,7 +90,7 @@ std::string ClusterStatusModule::GetJson() {
         first = false;
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
         ss << absl::StrFormat(R"({"id":%d, "address":"%s", "last_seen_seconds_ago":%lld})",
-            info.id, info.address, (long long)diff);
+            info.id, info.grpc_address, (long long)diff);
     }
     ss << "]}";
     return ss.str();

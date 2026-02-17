@@ -24,15 +24,12 @@ spec:
           command: ["/bin/sh", "-c"]
           args:
             - |
-              LOG_DIR=/data/watzdb-cluster-{{ .Values.clusterId }}/watzup-$(POD_NAME)
+              TASK_ID=$(echo $(POD_NAME) | rev | cut -d- -f1 | rev)
+              LOG_DIR=/data/watzup-${TASK_ID}
               mkdir -p $LOG_DIR
               /watzup \
-                --rpc_port={{ .Values.watzup.grpcPort }} \
-                --web_port={{ .Values.watzup.webPort }} \
-                --prom_port={{ .Values.watzup.promPort }} \
-                --cluster_id={{ .Values.clusterId }} \
+                --watzup_id=${TASK_ID} \
                 --config=/etc/watzdb/global-config.textproto \
-                --heartbeat_interval={{ .Values.watzup.heartbeatInterval }} \
                 --log_dir=$LOG_DIR \
                 {{- range .Values.watzup.extraArgs }}
                 {{ . }} \

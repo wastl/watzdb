@@ -5,9 +5,9 @@
 #include <string>
 #include <thread>
 #include <grpcpp/grpcpp.h>
-#include "httplib.h"
 #include <prometheus/exposer.h>
 #include <prometheus/registry.h>
+#include "absl/status/status.h"
 #include "config.pb.h"
 #include "watzup_service.h"
 #include "services/common/status/status_base.h"
@@ -18,6 +18,8 @@ class WatzupServer {
 public:
     explicit WatzupServer(const WatzupConfig& config, const GlobalConfig& global_config);
     ~WatzupServer();
+
+    absl::Status Initialize();
 
     void Run();
     void Stop();

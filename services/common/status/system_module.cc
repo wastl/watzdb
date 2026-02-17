@@ -1,6 +1,7 @@
 #include "services/common/status/system_module.h"
 #include <ctemplate/template.h>
 #include <google/protobuf/text_format.h>
+#include "services/common/system_info.h"
 #include "templates/system_info.h"
 #include "absl/log/log.h"
 

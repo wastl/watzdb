@@ -1,0 +1,85 @@
+#include "services/common/config/config_utils.h"
+#include "absl/strings/str_format.h"
+
+namespace watzdb {
+
+absl::Status ConfigUtils::ValidateConfig(const GlobalConfig& config) {
+    if (config.prefix_len() <= 0) {
+        return absl::InvalidArgumentError("GlobalConfig::prefix_len must be positive");
+    }
+    if (config.clusters_size() == 0) {
+        return absl::InvalidArgumentError("At least one cluster must be defined");
+    }
+    for (int i = 0; i < config.clusters_size(); ++i) {
+        const auto& cluster = config.clusters(i);
+        if (cluster.watzmann_size() == 0) {
+            return absl::InvalidArgumentError(absl::StrFormat("Cluster %d: at least one Watzmann server must be defined", i));
+        }
+        if (cluster.watzlet_size() == 0) {
+            return absl::InvalidArgumentError(absl::StrFormat("Cluster %d: at least one Watzlet server must be defined", i));
+        }
+    }
+    return absl::OkStatus();
+}
+
+std::vector<std::string> ConfigUtils::GetWatzmannEndpoints(const ClusterConfig& cluster) {
+    std::vector<std::string> endpoints;
+    for (const auto& w_config : cluster.watzmann()) {
+        endpoints.push_back(absl::StrFormat("localhost:%d", w_config.rpc().port()));
+    }
+    return endpoints;
+}
+
+absl::StatusOr<ClusterConfig> ConfigUtils::GetClusterConfig(const GlobalConfig& config, int32_t cluster_index) {
+    if (cluster_index < 0 || cluster_index >= config.clusters_size()) {
+        return absl::NotFoundError(absl::StrFormat("ClusterConfig at index %d not found", cluster_index));
+    }
+    return config.clusters(cluster_index);
+}
+
+absl::StatusOr<WatzmannConfig> ConfigUtils::GetWatzmannConfig(const ClusterConfig& cluster, int32_t server_id) {
+    if (server_id < 0 || server_id >= cluster.watzmann_size()) {
+        return absl::NotFoundError(absl::StrFormat("WatzmannConfig at index %d not found", server_id));
+    }
+    return cluster.watzmann(server_id);
+}
+
+absl::StatusOr<WatzletConfig> ConfigUtils::GetWatzletConfig(const ClusterConfig& cluster, int32_t shard_id) {
+    if (shard_id < 0 || shard_id >= cluster.watzlet_size()) {
+        return absl::NotFoundError(absl::StrFormat("WatzletConfig at index %d not found", shard_id));
+    }
+    return cluster.watzlet(shard_id);
+}
+
+absl::StatusOr<WatzupConfig> ConfigUtils::GetWatzupConfig(const ClusterConfig& cluster, int32_t index) {
+    if (index < 0 || index >= cluster.watzup_size()) {
+        return absl::NotFoundError(absl::StrFormat("WatzupConfig at index %d not found", index));
+    }
+    return cluster.watzup(index);
+}
+
+int32_t ConfigUtils::GetWatzmannNodeId(const ClusterConfig& cluster, int32_t task_index) {
+    // 1-based index for NuRaft
+    if (task_index < 0 || task_index >= cluster.watzmann_size()) return -1;
+    return task_index + 1;
+}
+
+int32_t ConfigUtils::GetWatzletNodeId(const GlobalConfig& config, int32_t cluster_index) {
+    // 1-based index for NuRaft (cluster index)
+    if (cluster_index < 0 || cluster_index >= config.clusters_size()) return -1;
+    return cluster_index + 1;
+}
+
+std::string ConfigUtils::GetPublicGrpcAddress(const std::string& hostname, int32_t port) {
+    return absl::StrFormat("%s:%d", hostname, port);
+}
+
+std::string ConfigUtils::GetPublicWebAddress(const std::string& hostname, int32_t port) {
+    return absl::StrFormat("%s:%d", hostname, port);
+}
+
+std::string ConfigUtils::GetPublicPromAddress(const std::string& hostname, int32_t port) {
+    return absl::StrFormat("%s:%d", hostname, port);
+}
+
+} // namespace watzdb

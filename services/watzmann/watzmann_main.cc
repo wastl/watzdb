@@ -14,6 +14,7 @@
 #include "absl/debugging/failure_signal_handler.h"
 #include "absl/debugging/symbolize.h"
 #include "services/common/system_info.h"
+#include "services/common/config/config_utils.h"
 #include "watzmann_server.h"
 
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
@@ -56,40 +57,52 @@ int main(int argc, char** argv) {
 
     watzdb::GlobalConfig global_config;
     std::string config_path = absl::GetFlag(FLAGS_config);
-    if (!config_path.empty()) {
+
+    if (config_path.empty()) {
+        LOG(FATAL) << "Config path is empty, Watzmann requires GlobalConfig";
+    } else {
         std::ifstream ifs(config_path);
         std::string content((std::istreambuf_iterator<char>(ifs)), (std::istreambuf_iterator<char>()));
         if (!google::protobuf::TextFormat::ParseFromString(content, &global_config)) {
-            LOG(ERROR) << "Failed to parse config from " << config_path;
+            LOG(FATAL) << "Failed to parse config from " << config_path;
         }
     }
 
-    auto* watzmann_config = global_config.mutable_watzmann();
+    int32_t task_id = absl::GetFlag(FLAGS_server_id);
     
-    // Override with flags if provided or if not in config
-    if (absl::GetFlag(FLAGS_rpc_port) != 50061 || watzmann_config->rpc_port() == 0) {
-        watzmann_config->set_rpc_port(absl::GetFlag(FLAGS_rpc_port));
+    // Default to first cluster for now, or could add a --cluster_id flag
+    auto cluster_or = watzdb::ConfigUtils::GetClusterConfig(global_config, 0); 
+    if (!cluster_or.ok()) {
+        LOG(FATAL) << "Could not find Cluster configuration: " << cluster_or.status().message();
     }
-    if (absl::GetFlag(FLAGS_web_port) != 8080 || watzmann_config->web_port() == 0) {
-        watzmann_config->set_web_port(absl::GetFlag(FLAGS_web_port));
+    watzdb::ClusterConfig cluster_config = cluster_or.value();
+
+    auto w_config_or = watzdb::ConfigUtils::GetWatzmannConfig(cluster_config, task_id);
+    if (!w_config_or.ok()) {
+        LOG(FATAL) << "Could not find Watzmann configuration for task_id " << task_id << ": " << w_config_or.status().message();
     }
-    if (absl::GetFlag(FLAGS_prom_port) != 9092 || watzmann_config->prom_port() == 0) {
-        watzmann_config->set_prom_port(absl::GetFlag(FLAGS_prom_port));
+    watzdb::WatzmannConfig watzmann_config = w_config_or.value();
+    
+    // Override with flags if explicitly provided
+    if (absl::GetFlag(FLAGS_rpc_port) != 50061) {
+        watzmann_config.mutable_rpc()->set_port(absl::GetFlag(FLAGS_rpc_port));
     }
-    if (absl::GetFlag(FLAGS_prefix_len) != 3 || watzmann_config->prefix_len() == 0) {
-        watzmann_config->set_prefix_len(absl::GetFlag(FLAGS_prefix_len));
+    if (absl::GetFlag(FLAGS_web_port) != 8080) {
+        watzmann_config.mutable_web()->set_port(absl::GetFlag(FLAGS_web_port));
     }
-    if (absl::GetFlag(FLAGS_server_id) != 1 || watzmann_config->server_id() == 0) {
-        watzmann_config->set_server_id(absl::GetFlag(FLAGS_server_id));
+    if (absl::GetFlag(FLAGS_prom_port) != 9092) {
+        watzmann_config.mutable_prometheus()->set_port(absl::GetFlag(FLAGS_prom_port));
     }
-    if (absl::GetFlag(FLAGS_raft_endpoint) != "localhost:6002" || watzmann_config->raft_endpoint().empty()) {
-        watzmann_config->set_raft_endpoint(absl::GetFlag(FLAGS_raft_endpoint));
-    }
-    if (!absl::GetFlag(FLAGS_public_addr).empty()) {
-        watzmann_config->set_public_addr(absl::GetFlag(FLAGS_public_addr));
+    if (absl::GetFlag(FLAGS_raft_endpoint) != "localhost:6002") {
+        watzmann_config.mutable_raft()->set_raft_endpoint(absl::GetFlag(FLAGS_raft_endpoint));
     }
 
-    watzdb::WatzmannServer server(*watzmann_config);
+    watzdb::WatzmannServer server(watzmann_config, global_config);
+    auto status = server.Initialize();
+    if (!status.ok()) {
+        LOG(ERROR) << "Failed to initialize WatzmannServer: " << status.message();
+        return 1;
+    }
     
     watzdb::SystemInfo::Get().SetShutdownCallback([&server]() {
         LOG(INFO) << "Shutdown signal received, stopping Watzmann...";

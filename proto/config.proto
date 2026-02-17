@@ -2,52 +2,142 @@ syntax = "proto3";
 
 package watzdb;
 
-message ClusterConfig {
-  string cluster_id = 1;
-  repeated string watzmann_endpoints = 2;
-  int32 num_shards = 3;
+/**
+ * Configuration for gRPC server settings.
+ */
+message RPCConfig {
+  /** Port for gRPC communication. */
+  int32 port = 1;
+  /** Maximum message size in bytes. */
+  int32 max_message_size = 2;
+  /** Number of server threads. */
+  int32 num_threads = 3;
 }
 
+/**
+ * Configuration for HTTP server settings.
+ */
+message WebConfig {
+  /** Port for the web-based status interface. */
+  int32 port = 1;
+  /** Number of threads for handling HTTP requests. */
+  int32 num_threads = 2;
+  /** Keep-alive timeout in seconds. */
+  int32 keep_alive_timeout_sec = 3;
+  /** Read timeout in seconds. */
+  int32 read_timeout_sec = 4;
+  /** Write timeout in seconds. */
+  int32 write_timeout_sec = 5;
+}
+
+/**
+ * Configuration for Prometheus metrics settings.
+ */
+message PrometheusConfig {
+  /** Port for Prometheus metrics scraping. */
+  int32 port = 1;
+  /** Metrics export interval in seconds. */
+  int32 export_interval_sec = 2;
+}
+
+/**
+ * Configuration for RAFT node settings.
+ */
+message RaftConfig {
+  /** Endpoint (host:port) for RAFT internal communication. */
+  string raft_endpoint = 1;
+  /** Optional: Path for disk-based log storage. If empty, use in-memory logs. */
+  string log_path = 2;
+  
+  /** Heartbeat interval in milliseconds. Defaults to 500. */
+  int32 heartbeat_interval_ms = 3;
+  /** Election timeout lower bound in milliseconds. Defaults to 2000. */
+  int32 election_timeout_lower_ms = 4;
+  /** Election timeout upper bound in milliseconds. Defaults to 4000. */
+  int32 election_timeout_upper_ms = 5;
+  /** Snapshot threshold (number of log entries). Defaults to 1000. */
+  int32 snapshot_threshold = 6;
+  /** Log storage mode. */
+  enum LogMode {
+    MEMORY = 0;
+    DISK = 1;
+  }
+  LogMode log_mode = 7;
+  /** Automatically forward requests to the leader. Defaults to true. */
+  bool auto_forwarding = 8;
+}
+
+/**
+ * Configuration for a single Watzmann server.
+ * Watzmann acts as a control plane, managing Watzlets and cluster metadata.
+ */
 message WatzmannConfig {
-  int32 rpc_port = 1;
-  int32 web_port = 2;
-  int32 prom_port = 3;
-  int32 prefix_len = 4;
-  int32 server_id = 5;
-  string raft_endpoint = 6;
-  string public_addr = 7;
+  /** RPC server configuration. */
+  RPCConfig rpc = 1;
+  /** Web server configuration. */
+  WebConfig web = 2;
+  /** Prometheus metrics configuration. */
+  PrometheusConfig prometheus = 3;
+  /** RAFT-specific configuration for Watzmann. */
+  RaftConfig raft = 4;
 }
 
+/**
+ * Configuration for a single Watzlet server.
+ * Watzlets are the data nodes, storing shards of the database.
+ */
 message WatzletConfig {
-  int32 rpc_port = 1;
-  int32 web_port = 2;
-  int32 prom_port = 3;
+  /** RPC server configuration. */
+  RPCConfig rpc = 1;
+  /** Web server configuration. */
+  WebConfig web = 2;
+  /** Prometheus metrics configuration. */
+  PrometheusConfig prometheus = 3;
+  /** Path to the RocksDB database files. */
   string db_path = 4;
-  int32 shard_id = 5;
-  int32 prefix_len = 6;
-  int32 server_id = 7;
-  string raft_endpoint = 8;
-  string watzmann_addr = 9 [deprecated = true];
-  repeated string watzmann_endpoints = 12;
-  int32 heartbeat_interval_sec = 10;
-  string public_addr = 11;
-  string cluster_id = 13;
+  /** RAFT-specific configuration for Watzlet. */
+  RaftConfig raft = 5;
+  /** Interval in seconds between heartbeats to Watzmann. */
+  int32 heartbeat_interval_sec = 6;
 }
 
+/**
+ * Configuration for a Watzup proxy server.
+ * Watzup acts as a proxy, routing requests to the appropriate Watzlet.
+ */
 message WatzupConfig {
-  int32 rpc_port = 1;
-  int32 web_port = 2;
-  int32 prom_port = 3;
-  string cluster_id = 4;
-  int32 heartbeat_interval_sec = 5;
-  string public_addr = 6;
-  int32 watzup_id = 7;
+  /** RPC server configuration. */
+  RPCConfig rpc = 1;
+  /** Web server configuration. */
+  WebConfig web = 2;
+  /** Prometheus metrics configuration. */
+  PrometheusConfig prometheus = 3;
+  /** Interval in seconds between heartbeats to Watzmann. */
+  int32 heartbeat_interval_sec = 4;
 }
 
+/**
+ * Configuration for a cluster of WatzDB nodes.
+ */
+message ClusterConfig {
+  /** List of all Watzmann server instances in this cluster. */
+  repeated WatzmannConfig watzmann = 1;
+  /** 
+   * List of all Watzlet server instances in this cluster. 
+   * Each index corresponds to a shard_id. 
+   */
+  repeated WatzletConfig watzlet = 2;
+  /** List of all Watzup proxy server instances in this cluster. */
+  repeated WatzupConfig watzup = 3;
+}
+
+/**
+ * Global configuration containing all clusters and default settings.
+ */
 message GlobalConfig {
-  repeated ClusterConfig clusters = 1;
-  int32 prefix_len = 2;
-  WatzmannConfig watzmann = 3;
-  WatzletConfig watzlet = 4;
-  WatzupConfig watzup = 5;
+  /** Default prefix length for sharding. */
+  int32 prefix_len = 1;
+  
+  /** List of all clusters managed by this system. */
+  repeated ClusterConfig clusters = 2;
 }

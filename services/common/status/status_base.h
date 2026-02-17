@@ -7,9 +7,13 @@
 #include <memory>
 #include <atomic>
 #include <thread>
-#include <httplib.h>
 #include <google/protobuf/message.h>
-#include "services/common/system_info.h"
+
+namespace httplib {
+    class Request;
+    class Response;
+    class Server;
+}
 
 namespace watzdb {
 
@@ -41,7 +45,7 @@ protected:
     int web_port_;
     const google::protobuf::Message& config_;
     
-    httplib::Server http_svr_;
+    std::unique_ptr<httplib::Server> http_svr_;
     std::thread http_thread_;
     std::atomic<bool> running_{false};
     

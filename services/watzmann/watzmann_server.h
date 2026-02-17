@@ -5,9 +5,9 @@
 #include <string>
 #include <thread>
 #include <grpcpp/grpcpp.h>
-#include "httplib.h"
 #include <prometheus/exposer.h>
 #include <prometheus/registry.h>
+#include "absl/status/status.h"
 #include "config.pb.h"
 #include "watzmann_service.h"
 #include "services/common/status/status_base.h"
@@ -39,8 +39,10 @@ private:
 
 class WatzmannServer {
 public:
-    explicit WatzmannServer(const WatzmannConfig& config);
+    explicit WatzmannServer(const WatzmannConfig& config, const GlobalConfig& global_config);
     ~WatzmannServer();
+
+    absl::Status Initialize();
 
     void Run();
     void Stop();
@@ -49,6 +51,7 @@ private:
     void StartHttpServer();
 
     WatzmannConfig config_;
+    GlobalConfig global_config_;
     std::shared_ptr<prometheus::Registry> registry_;
     std::unique_ptr<prometheus::Exposer> exposer_;
     

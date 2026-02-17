@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <thread>
 #include "services/common/net_util.h"
+#include "services/common/config/config_utils.h"
 
 namespace watzdb {
 
@@ -15,33 +16,37 @@ static void RecordProxyRpc(const std::string& method, const std::string& status,
     Metrics::Get().RecordRpc("WatzupProxy", method, status, latency_ms, req, res, true);
 }
 
-WatzupProxyImpl::WatzupProxyImpl(const std::string& local_cluster_id, const GlobalConfig& config)
+WatzupProxyImpl::WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& config)
     : local_cluster_id_(local_cluster_id), config_(config) {
-    for (const auto& cluster : config_.clusters()) {
+    
+    // Initialize stubs for all clusters
+    for (int i = 0; i < config_.clusters_size(); ++i) {
         auto stubs = std::make_unique<ClusterStubs>();
+        const auto& cluster = config_.clusters(i);
         
-        std::vector<std::string> endpoints;
-        for (const auto& ep : cluster.watzmann_endpoints()) {
-            endpoints.push_back(ep);
-        }
+        std::vector<std::string> endpoints = ConfigUtils::GetWatzmannEndpoints(cluster);
         std::string target;
         if (endpoints.size() > 1) {
             target = FormatMultiTarget(endpoints);
         } else if (endpoints.size() == 1) {
             target = ResolveToIp(endpoints[0]);
         }
-        if (!target.empty() && target.find(':') != std::string::npos && target.find("ipv4:") == std::string::npos) {
-            target = "ipv4:" + target;
+        
+        if (!target.empty()) {
+            if (target.find(':') != std::string::npos && target.find("ipv4:") == std::string::npos) {
+                target = "ipv4:" + target;
+            }
+            LOG(INFO) << "Watzup connecting to Watzmann for cluster " << i << " via target: " << target;
+            
+            grpc::ChannelArguments args;
+            args.SetLoadBalancingPolicyName("round_robin");
+            auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
+            stubs->watzmann_stub = Watzmann::NewStub(channel);
         }
-        LOG(INFO) << "Watzup connecting to Watzmann for cluster " << cluster.cluster_id() << " via target: " << target;
         
-        grpc::ChannelArguments args;
-        args.SetLoadBalancingPolicyName("round_robin");
-        auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
-        stubs->watzmann_stub = Watzmann::NewStub(channel);
-        
-        clusters_[cluster.cluster_id()] = std::move(stubs);
+        clusters_[i] = std::move(stubs);
     }
+    
     reporting_thread_ = std::thread(&WatzupProxyImpl::ReportToWatzmann, this);
 }
 
@@ -65,18 +70,18 @@ Watzlet::StubInterface* WatzupProxyImpl::GetWatzletStub(const std::string& addre
     return stubs.watzlet_stubs[address].get();
 }
 
-LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, const std::string& cluster_id) {
+LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, int32_t cluster_id) {
     LookupResponse resp;
     if (clusters_.find(cluster_id) == clusters_.end()) {
         resp.mutable_status()->set_code(Status::NOT_FOUND);
-        resp.mutable_status()->set_message("Cluster not found: " + cluster_id);
+        resp.mutable_status()->set_message(absl::StrFormat("Cluster not found: %d", cluster_id));
         return resp;
     }
 
     auto& stub = clusters_[cluster_id]->watzmann_stub;
     if (!stub) {
         resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
-        resp.mutable_status()->set_message("No Watzmann stub for cluster: " + cluster_id);
+        resp.mutable_status()->set_message(absl::StrFormat("No Watzmann stub for cluster: %d", cluster_id));
         return resp;
     }
 
@@ -103,21 +108,7 @@ grpc::Status WatzupProxyImpl::Get(grpc::ServerContext* context, const WatzupGetR
     // 1. Try local cluster
     LookupResponse lookup = LookupKey(request->key(), local_cluster_id_);
     
-    std::vector<std::string> clusters_to_try;
-    clusters_to_try.push_back(local_cluster_id_);
-    for (const auto& cluster : config_.clusters()) {
-        if (cluster.cluster_id() != local_cluster_id_) {
-            clusters_to_try.push_back(cluster.cluster_id());
-        }
-    }
-
-    for (const auto& cid : clusters_to_try) {
-        if (cid != local_cluster_id_) {
-            lookup = LookupKey(request->key(), cid);
-        }
-        
-        if (lookup.status().code() != Status::OK) continue;
-
+    if (lookup.status().code() == Status::OK) {
         std::vector<std::string> addresses;
         if (!lookup.leader_address().empty()) addresses.push_back(lookup.leader_address());
         for (const auto& addr : lookup.follower_addresses()) addresses.push_back(addr);
@@ -127,7 +118,7 @@ grpc::Status WatzupProxyImpl::Get(grpc::ServerContext* context, const WatzupGetR
         std::shuffle(addresses.begin(), addresses.end(), g);
 
         for (const auto& addr : addresses) {
-            auto stub = GetWatzletStub(addr, *clusters_[cid]);
+            auto stub = GetWatzletStub(addr, *clusters_[local_cluster_id_]);
             grpc::ClientContext cctx;
             cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
             watzdb::GetRequest wreq;
@@ -137,11 +128,14 @@ grpc::Status WatzupProxyImpl::Get(grpc::ServerContext* context, const WatzupGetR
             if (s.ok() && wresp.status().code() == Status::OK) {
                 response->mutable_status()->set_code(Status::OK);
                 response->set_value(wresp.value());
+                response->set_cluster_id(local_cluster_id_);
+                response->set_watzlet_address(addr);
+                response->set_forwarded(false);
                 final_status = grpc::Status::OK;
 
                 {
                     std::lock_guard<std::mutex> lock(debug_mutex_);
-                    last_debug_info_ = {cid, addr, cid != local_cluster_id_, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()};
+                    last_debug_info_ = {local_cluster_id_, addr, false, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()};
                 }
 
                 goto record;
@@ -150,8 +144,8 @@ grpc::Status WatzupProxyImpl::Get(grpc::ServerContext* context, const WatzupGetR
     }
 
     response->mutable_status()->set_code(Status::NOT_FOUND);
-    response->mutable_status()->set_message("Key not found in any cluster");
-    final_status = grpc::Status(grpc::StatusCode::NOT_FOUND, "Key not found in any cluster");
+    response->mutable_status()->set_message("Key not found in cluster");
+    final_status = grpc::Status(grpc::StatusCode::NOT_FOUND, "Key not found in cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
@@ -165,24 +159,12 @@ grpc::Status WatzupProxyImpl::Put(grpc::ServerContext* context, const WatzupPutR
     LOG(INFO) << "Watzup: Put called for key: " << request->key();
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
-    // For writes, we must go to the leader.
-    // The requirement says: "if one of the tasks is unavailable it will still need to satisfy the request by forwarding to a different cluster"
     
-    std::vector<std::string> clusters_to_try;
-    clusters_to_try.push_back(local_cluster_id_);
-    for (const auto& cluster : config_.clusters()) {
-        if (cluster.cluster_id() != local_cluster_id_) {
-            clusters_to_try.push_back(cluster.cluster_id());
-        }
-    }
-
-    for (const auto& cid : clusters_to_try) {
-        LookupResponse lookup = LookupKey(request->key(), cid);
-        LOG(INFO) << "Watzup: Put: Lookup for key: " << request->key() << " in cluster: " << cid << " returned: " << lookup.DebugString();
-        if (lookup.status().code() != Status::OK) continue;
-        if (lookup.leader_address().empty()) continue;
-
-        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[cid]);
+    LookupResponse lookup = LookupKey(request->key(), local_cluster_id_);
+    LOG(INFO) << "Watzup: Put: Lookup for key: " << request->key() << " in cluster: " << local_cluster_id_ << " returned: " << lookup.DebugString();
+    
+    if (lookup.status().code() == Status::OK && !lookup.leader_address().empty()) {
+        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[local_cluster_id_]);
         grpc::ClientContext cctx;
         cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
         watzdb::PutRequest wreq;
@@ -192,11 +174,14 @@ grpc::Status WatzupProxyImpl::Put(grpc::ServerContext* context, const WatzupPutR
         auto s = stub->Put(&cctx, wreq, &wresp);
         if (s.ok() && wresp.status().code() == Status::OK) {
             response->mutable_status()->set_code(Status::OK);
+            response->set_cluster_id(local_cluster_id_);
+            response->set_watzlet_address(lookup.leader_address());
+            response->set_forwarded(false);
             final_status = grpc::Status::OK;
 
             {
                 std::lock_guard<std::mutex> lock(debug_mutex_);
-                last_debug_info_ = {cid, lookup.leader_address(), cid != local_cluster_id_, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()};
+                last_debug_info_ = {local_cluster_id_, lookup.leader_address(), false, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()};
             }
 
             goto record;
@@ -204,8 +189,8 @@ grpc::Status WatzupProxyImpl::Put(grpc::ServerContext* context, const WatzupPutR
     }
 
     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-    response->mutable_status()->set_message("Failed to perform Put in any cluster");
-    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform Put in any cluster");
+    response->mutable_status()->set_message("Failed to perform Put in cluster");
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform Put in cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
@@ -219,20 +204,10 @@ grpc::Status WatzupProxyImpl::Delete(grpc::ServerContext* context, const WatzupD
     LOG(INFO) << "Watzup: Delete called for key: " << request->key();
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
-    std::vector<std::string> clusters_to_try;
-    clusters_to_try.push_back(local_cluster_id_);
-    for (const auto& cluster : config_.clusters()) {
-        if (cluster.cluster_id() != local_cluster_id_) {
-            clusters_to_try.push_back(cluster.cluster_id());
-        }
-    }
 
-    for (const auto& cid : clusters_to_try) {
-        LookupResponse lookup = LookupKey(request->key(), cid);
-        if (lookup.status().code() != Status::OK) continue;
-        if (lookup.leader_address().empty()) continue;
-
-        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[cid]);
+    LookupResponse lookup = LookupKey(request->key(), local_cluster_id_);
+    if (lookup.status().code() == Status::OK && !lookup.leader_address().empty()) {
+        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[local_cluster_id_]);
         grpc::ClientContext cctx;
         cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
         watzdb::DeleteRequest wreq;
@@ -241,11 +216,14 @@ grpc::Status WatzupProxyImpl::Delete(grpc::ServerContext* context, const WatzupD
         auto s = stub->Delete(&cctx, wreq, &wresp);
         if (s.ok() && wresp.status().code() == Status::OK) {
             response->mutable_status()->set_code(Status::OK);
+            response->set_cluster_id(local_cluster_id_);
+            response->set_watzlet_address(lookup.leader_address());
+            response->set_forwarded(false);
             final_status = grpc::Status::OK;
 
             {
                 std::lock_guard<std::mutex> lock(debug_mutex_);
-                last_debug_info_ = {cid, lookup.leader_address(), cid != local_cluster_id_, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()};
+                last_debug_info_ = {local_cluster_id_, lookup.leader_address(), false, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count()};
             }
 
             goto record;
@@ -253,8 +231,8 @@ grpc::Status WatzupProxyImpl::Delete(grpc::ServerContext* context, const WatzupD
     }
 
     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-    response->mutable_status()->set_message("Failed to perform Delete in any cluster");
-    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform Delete in any cluster");
+    response->mutable_status()->set_message("Failed to perform Delete in cluster");
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform Delete in cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
@@ -268,29 +246,10 @@ grpc::Status WatzupProxyImpl::DeleteRange(grpc::ServerContext* context, const Wa
     LOG(INFO) << "Watzup: DeleteRange called for range: [" << request->start_key() << ", " << request->end_key() << ")";
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
-    // DeleteRange is tricky because it might span multiple shards.
-    // For now, let's assume it's within a shard or we'd need to decompose it.
-    // The Watzlet handles it if the keys are in its shard.
-    // A proper implementation would need to find all shards covering the range.
-    // Given the sharding is by prefix, if start and end have same prefix, it's one shard.
     
-    // Simplification: just try to send it to the shard of the start_key in all clusters.
-    // This is probably not fully correct if ranges span shards, but fits the current architecture.
-    
-    std::vector<std::string> clusters_to_try;
-    clusters_to_try.push_back(local_cluster_id_);
-    for (const auto& cluster : config_.clusters()) {
-        if (cluster.cluster_id() != local_cluster_id_) {
-            clusters_to_try.push_back(cluster.cluster_id());
-        }
-    }
-
-    for (const auto& cid : clusters_to_try) {
-        LookupResponse lookup = LookupKey(request->start_key(), cid);
-        if (lookup.status().code() != Status::OK) continue;
-        if (lookup.leader_address().empty()) continue;
-
-        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[cid]);
+    LookupResponse lookup = LookupKey(request->start_key(), local_cluster_id_);
+    if (lookup.status().code() == Status::OK && !lookup.leader_address().empty()) {
+        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[local_cluster_id_]);
         grpc::ClientContext cctx;
         cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(10));
         watzdb::DeleteRangeRequest wreq;
@@ -306,8 +265,8 @@ grpc::Status WatzupProxyImpl::DeleteRange(grpc::ServerContext* context, const Wa
     }
 
     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-    response->mutable_status()->set_message("Failed to perform DeleteRange in any cluster");
-    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform DeleteRange in any cluster");
+    response->mutable_status()->set_message("Failed to perform DeleteRange in cluster");
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform DeleteRange in cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
@@ -321,21 +280,9 @@ grpc::Status WatzupProxyImpl::Scan(grpc::ServerContext* context, const WatzupSca
     LOG(INFO) << "Watzup: Scan called for range: [" << request->start_key() << ", " << request->end_key() << ") limit: " << request->limit();
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
-    // Similar to DeleteRange, Scan might span shards.
-    // Simplification: scan from the shard of the start_key.
     
-    std::vector<std::string> clusters_to_try;
-    clusters_to_try.push_back(local_cluster_id_);
-    for (const auto& cluster : config_.clusters()) {
-        if (cluster.cluster_id() != local_cluster_id_) {
-            clusters_to_try.push_back(cluster.cluster_id());
-        }
-    }
-
-    for (const auto& cid : clusters_to_try) {
-        LookupResponse lookup = LookupKey(request->start_key(), cid);
-        if (lookup.status().code() != Status::OK) continue;
-
+    LookupResponse lookup = LookupKey(request->start_key(), local_cluster_id_);
+    if (lookup.status().code() == Status::OK) {
         std::vector<std::string> addresses;
         if (!lookup.leader_address().empty()) addresses.push_back(lookup.leader_address());
         for (const auto& addr : lookup.follower_addresses()) addresses.push_back(addr);
@@ -344,7 +291,7 @@ grpc::Status WatzupProxyImpl::Scan(grpc::ServerContext* context, const WatzupSca
         std::shuffle(addresses.begin(), addresses.end(), g);
 
         for (const auto& addr : addresses) {
-            auto stub = GetWatzletStub(addr, *clusters_[cid]);
+            auto stub = GetWatzletStub(addr, *clusters_[local_cluster_id_]);
             grpc::ClientContext cctx;
             watzdb::ScanRequest wreq;
             wreq.set_start_key(request->start_key());
@@ -373,7 +320,7 @@ grpc::Status WatzupProxyImpl::Scan(grpc::ServerContext* context, const WatzupSca
         }
     }
 
-    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform Scan in any cluster");
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform Scan in cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
@@ -387,8 +334,6 @@ grpc::Status WatzupProxyImpl::WriteBatch(grpc::ServerContext* context, grpc::Ser
     LOG(INFO) << "Watzup: WriteBatch called";
     auto start = std::chrono::steady_clock::now();
     grpc::Status final_status = grpc::Status::OK;
-    // WriteBatch is even more complex if it spans multiple shards.
-    // For now, let's assume all keys in a batch belong to the same shard (the shard of the first key).
     
     WatzupWriteBatchRequest first_req;
     if (!reader->Read(&first_req)) {
@@ -404,19 +349,9 @@ grpc::Status WatzupProxyImpl::WriteBatch(grpc::ServerContext* context, grpc::Ser
         return grpc::Status::OK;
     }
 
-    std::vector<std::string> clusters_to_try;
-    clusters_to_try.push_back(local_cluster_id_);
-    for (const auto& cluster : config_.clusters()) {
-        if (cluster.cluster_id() != local_cluster_id_) {
-            clusters_to_try.push_back(cluster.cluster_id());
-        }
-    }
-
-    for (const auto& cid : clusters_to_try) {
-        LookupResponse lookup = LookupKey(sample_key, cid);
-        if (lookup.status().code() != Status::OK || lookup.leader_address().empty()) continue;
-
-        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[cid]);
+    LookupResponse lookup = LookupKey(sample_key, local_cluster_id_);
+    if (lookup.status().code() == Status::OK && !lookup.leader_address().empty()) {
+        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[local_cluster_id_]);
         grpc::ClientContext cctx;
         watzdb::WriteBatchResponse wresp;
         auto w_writer = stub->WriteBatch(&cctx, &wresp);
@@ -448,8 +383,8 @@ grpc::Status WatzupProxyImpl::WriteBatch(grpc::ServerContext* context, grpc::Ser
     }
 
     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
-    response->mutable_status()->set_message("Failed to perform WriteBatch in any cluster");
-    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform WriteBatch in any cluster");
+    response->mutable_status()->set_message("Failed to perform WriteBatch in cluster");
+    final_status = grpc::Status(grpc::StatusCode::INTERNAL, "Failed to perform WriteBatch in cluster");
 
 record:
     auto end = std::chrono::steady_clock::now();
@@ -479,17 +414,16 @@ void WatzupProxyImpl::ReportToWatzmann() {
     while (!stop_reporting_.load()) {
         char hostname[256];
         gethostname(hostname, sizeof(hostname));
-        std::string address = public_addr_;
-        if (address.empty()) {
-            address = absl::StrFormat("%s:%d", hostname, rpc_port_);
-        }
+        
+        std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(hostname, rpc_port_);
+        std::string web_address = ConfigUtils::GetPublicWebAddress(hostname, web_port_);
+        std::string prom_address = ConfigUtils::GetPublicPromAddress(hostname, prom_port_);
         
         RegisterWatzupRequest req;
         req.set_watzup_id(watzup_id_);
-        req.set_address(address);
-        req.set_web_port(web_port_);
-        req.set_prom_port(prom_port_);
-        req.set_cluster_id(local_cluster_id_);
+        req.set_grpc_address(grpc_address);
+        req.set_web_address(web_address);
+        req.set_prom_address(prom_address);
 
         bool success = false;
         auto it = clusters_.find(local_cluster_id_);
@@ -504,7 +438,7 @@ void WatzupProxyImpl::ReportToWatzmann() {
             Metrics::Get().RecordRpc("Watzmann", "RegisterWatzup", success ? "OK" : "Error", 0.0, &req, &resp, false);
 
             if (success) {
-                VLOG(1) << "Registered Watzup with Watzmann: " << address;
+                VLOG(1) << "Registered Watzup with Watzmann: " << grpc_address;
                 retry_delay_ms = 100;
             } else {
                 std::string error_msg = s.ok() ? resp.status().message() : s.error_message();
@@ -516,8 +450,7 @@ void WatzupProxyImpl::ReportToWatzmann() {
                                << " | gRPC Status: " << s.error_code() << ": " << s.error_message()
                                << " | Response Status: " << resp.status().code() << ": " << resp.status().message()
                                << " | Request: { watzup_id: " << req.watzup_id()
-                               << ", cluster_id: \"" << req.cluster_id() << "\""
-                               << ", address: \"" << req.address() << "\" }";
+                               << ", address: \"" << req.grpc_address() << "\" }";
                 }
             }
         }

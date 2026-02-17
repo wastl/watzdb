@@ -25,19 +25,12 @@ spec:
           command: ["/bin/sh", "-c"]
           args:
             - |
-              LOG_DIR=/data/watzdb-cluster-{{ .Values.clusterId }}/watzlet-$(POD_NAME)
+              TASK_ID=$(echo $(POD_NAME) | rev | cut -d- -f1 | rev)
+              LOG_DIR=/data/watzlet-${TASK_ID}
               mkdir -p $LOG_DIR
               /watzlet \
-                --rpc_port={{ .Values.watzlet.grpcPort }} \
-                --web_port={{ .Values.watzlet.webPort }} \
-                --prom_port={{ .Values.watzlet.promPort }} \
-                --db_path=/data/watzdb-cluster-{{ .Values.clusterId }}/shard-$(POD_NAME) \
-                --shard_id=$(POD_NAME) \
-                --server_id={{ .Values.clusterId }} \
-                --raft_endpoint=0.0.0.0:{{ .Values.watzlet.raftPort }} \
+                --shard_id=${TASK_ID} \
                 --config=/etc/watzdb/global-config.textproto \
-                --heartbeat_interval={{ .Values.watzlet.heartbeatInterval }} \
-                --raft_log_path=$LOG_DIR \
                 --log_dir=$LOG_DIR \
                 {{- range .Values.watzlet.extraArgs }}
                 {{ . }} \

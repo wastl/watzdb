@@ -15,18 +15,18 @@ class WatzupMockTest : public ::testing::Test {
 protected:
     void SetUp() override {
         GlobalConfig config;
+        config.set_prefix_len(3);
         auto* cluster = config.add_clusters();
-        cluster->set_cluster_id("cluster1");
-        cluster->add_watzmann_endpoints("localhost:5001");
-        cluster->set_num_shards(5);
+        auto* wm = cluster->add_watzmann();
+        wm->mutable_rpc()->set_port(5001);
+        wm->mutable_web()->set_port(8001);
+        wm->mutable_prometheus()->set_port(9001);
         
-        service = std::make_unique<WatzupProxyImpl>("cluster1", config);
-        service->SetPublicAddr("127.0.0.1");
-        service->SetRpcPort(6001);
+        service = std::make_unique<WatzupProxyImpl>(0, config);
         
         auto mock_w_stub = std::make_unique<MockWatzmannStub>();
         mock_watzmann = mock_w_stub.get();
-        service->SetWatzmannStub("cluster1", std::move(mock_w_stub));
+        service->SetWatzmannStub(0, std::move(mock_w_stub));
     }
 
     MockWatzmannStub* mock_watzmann;
@@ -61,7 +61,7 @@ TEST_F(WatzupMockTest, Forwarding) {
     EXPECT_CALL(*mock_let_stub, Put(_, _, _))
         .WillOnce(DoAll(SetArgPointee<2>(presp), Return(grpc::Status::OK)));
         
-    service->SetWatzletStub("cluster1", "127.0.0.1:7001", std::move(mock_let_stub));
+    service->SetWatzletStub(0, "127.0.0.1:7001", std::move(mock_let_stub));
     
     // 3. Call Put
     WatzupPutRequest preq;
