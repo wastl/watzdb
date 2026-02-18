@@ -45,8 +45,6 @@ spec:
               containerPort: {{ .Values.watzlet.grpcPort }}
             - name: web
               containerPort: {{ .Values.watzlet.webPort }}
-            - name: metrics
-              containerPort: {{ .Values.watzlet.promPort }}
             - name: raft
               containerPort: {{ .Values.watzlet.raftPort }}
           volumeMounts:

@@ -44,8 +44,6 @@ spec:
               containerPort: {{ .Values.watzup.grpcPort }}
             - name: web
               containerPort: {{ .Values.watzup.webPort }}
-            - name: metrics
-              containerPort: {{ .Values.watzup.promPort }}
           volumeMounts:
             - name: data
               mountPath: /data

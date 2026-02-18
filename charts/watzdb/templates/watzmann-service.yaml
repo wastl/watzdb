@@ -15,7 +15,4 @@ spec:
     - name: http
       port: {{ .Values.watzmann.httpPort }}
       targetPort: http
-    - name: metrics
-      port: {{ .Values.watzmann.promPort }}
-      targetPort: metrics
   type: ClusterIP

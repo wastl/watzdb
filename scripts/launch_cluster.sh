@@ -25,17 +25,17 @@ EOF
   for i in {0..2}
   do
     port=$((BASE_C_PORT + 61 + i))
-    echo "  watzmann { rpc { port: $port } web { port: $((8000 + c * 10 + i)) } prometheus { port: $((9000 + c * 10 + i)) } raft { raft_endpoint: \"localhost:$((6100 + c * 10 + i))\" log_mode: DISK log_path: \"${LOG_BASE}_c${c}/watzmann_${i}/raft.bin\" } }" >> $CONFIG_FILE
+    echo "  watzmann { rpc { port: $port } web { port: $((8000 + c * 10 + i)) } raft { raft_endpoint: \"localhost:$((6100 + c * 10 + i))\" log_mode: DISK log_path: \"${LOG_BASE}_c${c}/watzmann_${i}/raft.bin\" } }" >> $CONFIG_FILE
   done
 
   for i in {0..4}
   do
-    echo "  watzlet { rpc { port: $((BASE_C_PORT + 51 + i)) } web { port: $((8200 + c * 10 + i)) } prometheus { port: $((9100 + c * 10 + i)) } db_path: \"${LOG_BASE}_c${c}/shard_$i\" raft { raft_endpoint: \"localhost:$((6000 + c * 10 + i))\" log_mode: DISK log_path: \"${LOG_BASE}_c${c}/watzlet_${i}/raft.bin\" } heartbeat_interval_sec: 5 }" >> $CONFIG_FILE
+    echo "  watzlet { rpc { port: $((BASE_C_PORT + 51 + i)) } web { port: $((8200 + c * 10 + i)) } db_path: \"${LOG_BASE}_c${c}/shard_$i\" raft { raft_endpoint: \"localhost:$((6000 + c * 10 + i))\" log_mode: DISK log_path: \"${LOG_BASE}_c${c}/watzlet_${i}/raft.bin\" } heartbeat_interval_sec: 5 }" >> $CONFIG_FILE
   done
 
   for i in {0..1}
   do
-    echo "  watzup { rpc { port: $((BASE_C_PORT + 71 + i)) } web { port: $((8100 + c * 10 + i)) } prometheus { port: $((9200 + c * 10 + i)) } heartbeat_interval_sec: 5 }" >> $CONFIG_FILE
+    echo "  watzup { rpc { port: $((BASE_C_PORT + 71 + i)) } web { port: $((8100 + c * 10 + i)) } heartbeat_interval_sec: 5 }" >> $CONFIG_FILE
   done
 
   cat >> $CONFIG_FILE <<EOF
@@ -85,7 +85,7 @@ done
 echo "Cluster $CLUSTER_ID up."
 echo "Watzmann UI 1: http://localhost:$((8000 + CLUSTER_ID * 10))"
 echo "Watzup UI 1:   http://localhost:$((8100 + CLUSTER_ID * 10))"
-echo "Metrics UI 1:  http://localhost:$((9000 + CLUSTER_ID * 10))"
+echo "Metrics 1:     http://localhost:$((8000 + CLUSTER_ID * 10))/metrics"
 
 # Kill all background jobs on exit
 cleanup() {

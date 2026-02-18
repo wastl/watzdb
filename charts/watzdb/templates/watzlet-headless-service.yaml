@@ -13,9 +13,6 @@ spec:
     - name: grpc
       port: {{ .Values.watzlet.grpcPort }}
       targetPort: grpc
-    - name: metrics
-      port: {{ .Values.watzlet.promPort }}
-      targetPort: metrics
     - name: raft
       port: {{ .Values.watzlet.raftPort }}
       targetPort: raft

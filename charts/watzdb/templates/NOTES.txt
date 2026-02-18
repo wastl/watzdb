@@ -6,11 +6,11 @@ Cluster ID: {{ .Values.clusterId }}
 watzmann service:
   gRPC:    {{ include "watzdb.fullname" . }}-watzmann:{{ .Values.watzmann.grpcPort }}
   HTTP UI: {{ include "watzdb.fullname" . }}-watzmann:{{ .Values.watzmann.httpPort }}
-  Metrics: {{ include "watzdb.fullname" . }}-watzmann:{{ .Values.watzmann.promPort }}
+  Metrics: {{ include "watzdb.fullname" . }}-watzmann:{{ .Values.watzmann.httpPort }}/metrics
 
 watzlet headless service:
   DNS: {{ include "watzdb.fullname" . }}-watzlet
-  Ports: grpc={{ .Values.watzlet.grpcPort }}, raft={{ .Values.watzlet.raftPort }}, metrics={{ .Values.watzlet.promPort }}
+  Ports: grpc={{ .Values.watzlet.grpcPort }}, raft={{ .Values.watzlet.raftPort }}
 
 To port-forward the Watzmann UI:
   export POD=$(kubectl get pods -l app.kubernetes.io/component=watzmann,app.kubernetes.io/instance={{ include "watzdb.fullname" . }} -o jsonpath='{.items[0].metadata.name}')

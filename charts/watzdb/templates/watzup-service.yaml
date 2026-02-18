@@ -16,6 +16,3 @@ spec:
     - name: web
       port: {{ .Values.watzup.webPort }}
       targetPort: web
-    - name: metrics
-      port: {{ .Values.watzup.promPort }}
-      targetPort: metrics

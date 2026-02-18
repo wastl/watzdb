@@ -45,8 +45,6 @@ spec:
               containerPort: {{ .Values.watzmann.grpcPort }}
             - name: http
               containerPort: {{ .Values.watzmann.httpPort }}
-            - name: metrics
-              containerPort: {{ .Values.watzmann.promPort }}
             - name: raft
               containerPort: {{ .Values.watzmann.raftPort }}
           volumeMounts:

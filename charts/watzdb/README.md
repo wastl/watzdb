@@ -40,7 +40,7 @@ helm install watzdb-c1 ./charts/watzdb \
 ## Accessing services
 - Watzmann gRPC: `watzdb-cX-watzmann:<grpcPort>`
 - Watzmann UI (HTTP): `watzdb-cX-watzmann:<httpPort>`
-- Watzmann metrics: `watzdb-cX-watzmann:<promPort>`
+- Metrics endpoint is served on the same port: `/metrics`
 - Watzlet headless service: `watzdb-cX-watzlet` (per-pod DNS under this headless service)
 
 Port-forward UI example:
@@ -57,8 +57,9 @@ By default, each `watzlet` replica gets a `ReadWriteOnce` PVC with size `1Gi`. O
 ```
 
 ## Configuration via CLI args
-The chart uses CLI flags equivalent to the local `scripts/launch_cluster.sh` mapping:
-- watzmann: `--port`, `--http_port`, `--prom_port`, `--server_id`
-- watzlet: `--port`, `--prom_port`, `--db_path=/data`, `--shard_id`, `--server_id`, `--raft_endpoint=0.0.0.0:<raftPort>`
+The chart passes only the necessary flags:
+- watzmann: `--server_id`, `--config`, `--log_dir`
+- watzlet: `--shard_id`, `--config`, `--log_dir`
+- watzup: `--watzup_id`, `--config`, `--log_dir`
 
-Extra arguments can be injected with `watzmann.extraArgs` and `watzlet.extraArgs` arrays.
+Extra arguments can be injected with `watzmann.extraArgs`, `watzlet.extraArgs`, and `watzup.extraArgs` arrays.

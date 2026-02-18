@@ -11,27 +11,27 @@ data:
     clusters {
       {{- range $i := until (int $.Values.watzmann.replicas) }}
       watzmann {
-        rpc { port: {{ add $.Values.watzmann.grpcPort (mul $c 1000) (mul $i 1) }} }
-        web { port: {{ add $.Values.watzmann.httpPort (mul $c 100) (mul $i 1) }} }
-        prometheus { port: {{ add $.Values.watzmann.promPort (mul $c 100) (mul $i 1) }} }
-        raft { raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}-c{{ $c }}.{{ include "watzdb.fullname" $ }}-watzmann-headless:{{ add $.Values.watzmann.raftPort (mul $c 100) (mul $i 1) }}" }
+        rpc { port: {{ $.Values.watzmann.grpcPort }} }
+        web { port: {{ $.Values.watzmann.httpPort }} }
+        hostname: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann-headless"
+        raft { raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann-headless:{{ $.Values.watzmann.raftPort }}" }
       }
       {{- end }}
       {{- range $i := until (int $.Values.watzlet.replicas) }}
       watzlet {
-        rpc { port: {{ add $.Values.watzlet.grpcPort (mul $c 1000) (mul $i 1) }} }
-        web { port: {{ add $.Values.watzlet.webPort (mul $c 100) (mul $i 1) }} }
-        prometheus { port: {{ add $.Values.watzlet.promPort (mul $c 100) (mul $i 1) }} }
-        db_path: "/var/lib/watzdb/c{{ $c }}/shard-{{ $i }}"
-        raft { raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $i }}-c{{ $c }}.{{ include "watzdb.fullname" $ }}-watzlet-headless:{{ add $.Values.watzlet.raftPort (mul $c 100) (mul $i 1) }}" }
+        rpc { port: {{ $.Values.watzlet.grpcPort }} }
+        web { port: {{ $.Values.watzlet.webPort }} }
+        db_path: "/var/lib/watzdb/shard-{{ $i }}"
+        hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzlet-headless"
+        raft { raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzlet-headless:{{ $.Values.watzlet.raftPort }}" }
         heartbeat_interval_sec: {{ $.Values.watzlet.heartbeatInterval }}
       }
       {{- end }}
       {{- range $i := until (int $.Values.watzup.replicas) }}
       watzup {
-        rpc { port: {{ add $.Values.watzup.grpcPort (mul $c 1000) (mul $i 1) }} }
-        web { port: {{ add $.Values.watzup.webPort (mul $c 100) (mul $i 1) }} }
-        prometheus { port: {{ add $.Values.watzup.promPort (mul $c 100) (mul $i 1) }} }
+        rpc { port: {{ $.Values.watzup.grpcPort }} }
+        web { port: {{ $.Values.watzup.webPort }} }
+        hostname: "{{ include "watzdb.fullname" $ }}-watzup"
         heartbeat_interval_sec: {{ $.Values.watzup.heartbeatInterval }}
       }
       {{- end }}
