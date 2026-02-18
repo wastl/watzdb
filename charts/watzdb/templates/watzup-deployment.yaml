@@ -25,7 +25,7 @@ spec:
           args:
             - |
               TASK_ID=$(echo $(POD_NAME) | rev | cut -d- -f1 | rev)
-              LOG_DIR=/data/watzup-${TASK_ID}
+              LOG_DIR=/data/watzup-${TASK_ID}/logs
               mkdir -p $LOG_DIR
               /watzup \
                 --watzup_id=${TASK_ID} \

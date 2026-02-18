@@ -42,6 +42,7 @@ helm install watzdb-c1 ./charts/watzdb \
 - Watzmann UI (HTTP): `watzdb-cX-watzmann:<httpPort>`
 - Metrics endpoint is served on the same port: `/metrics`
 - Watzlet headless service: `watzdb-cX-watzlet` (per-pod DNS under this headless service)
+- Watzup Proxy: `watzdb-cX-watzup:<grpcPort>`
 
 Port-forward UI example:
 ```
@@ -49,12 +50,30 @@ kubectl port-forward deploy/watzdb-c1-watzmann 8080:8000
 open http://localhost:8080
 ```
 
-## Persistence
-By default, each `watzlet` replica gets a `ReadWriteOnce` PVC with size `1Gi`. Override via:
+## Persistence and External Storage
+The chart supports persistent storage for all components using a shared NFS server:
+- `watzmann` and `watzlet` use `StatefulSet`'s `volumeClaimTemplates` to create per-pod PVCs from a common `StorageClass`.
+- `watzup` uses a shared `PersistentVolumeClaim`.
+
+The `StorageClass` (named `watzdb-nfs`) uses the `nfs.csi.k8s.io` provisioner and is configured with:
+- NFS Server: `Values.nfs.server`
+- NFS Share: `Values.nfs.share`
+- Subdirectory: `Values.nfs.baseSubDir` + Release Name
+
+Inside the container, `/data` is the mount point. All relevant data is organized in subdirectories:
+- `watzmann`: `/data/watzmann-<task_id>/{logs, raft.log}`
+- `watzlet`: `/data/watzlet-<task_id>/{logs, raft.log, rocksdb/}`
+- `watzup`: `/data/watzup-<task_id>/{logs}`
+
+To configure the NFS server:
+```yaml
+nfs:
+  server: 192.168.178.2
+  share: /mnt/data4
+  baseSubDir: /watzdb
 ```
---set watzlet.storage.size=10Gi
---set watzlet.storage.storageClassName=fast-ssd
-```
+
+This ensures that even if pods are rescheduled, they can find their data on the NFS share based on the task name and ID.
 
 ## Configuration via CLI args
 The chart passes only the necessary flags:

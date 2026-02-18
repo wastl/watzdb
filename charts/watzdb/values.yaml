@@ -3,6 +3,10 @@
 # (use different release names) and/or by overriding `clusterId`.
 
 clusterId: 1
+nfs:
+  server: 192.168.178.2
+  share: /mnt/data4
+  baseSubDir: /watzdb
 storage:
   basePath: /mnt/data4
 
@@ -28,7 +32,7 @@ watzmann:
   storage:
     enabled: true
     size: 1Gi
-    storageClassName: "watzdb-local-storage"
+    storageClassName: "watzdb-nfs"
 
 # watzlet (data shards)
 watzlet:
@@ -40,7 +44,7 @@ watzlet:
   storage:
     enabled: true
     size: 1Gi
-    storageClassName: "watzdb-local-storage"
+    storageClassName: "watzdb-nfs"
   resources: {}
   nodeSelector: {}
   tolerations: []
@@ -61,7 +65,7 @@ watzup:
   storage:
     enabled: true
     size: 1Gi
-    storageClassName: "watzdb-local-storage"
+    storageClassName: "watzdb-nfs"
 
 serviceAccount:
   create: true

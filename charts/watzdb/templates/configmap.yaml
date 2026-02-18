@@ -14,16 +14,24 @@ data:
         rpc { port: {{ $.Values.watzmann.grpcPort }} }
         web { port: {{ $.Values.watzmann.httpPort }} }
         hostname: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann-headless"
-        raft { raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann-headless:{{ $.Values.watzmann.raftPort }}" }
+        raft { 
+          raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann-headless:{{ $.Values.watzmann.raftPort }}" 
+          log_mode: DISK
+          log_path: "/data/watzmann-{{ $i }}/raft.log"
+        }
       }
       {{- end }}
       {{- range $i := until (int $.Values.watzlet.replicas) }}
       watzlet {
         rpc { port: {{ $.Values.watzlet.grpcPort }} }
         web { port: {{ $.Values.watzlet.webPort }} }
-        db_path: "/var/lib/watzdb/shard-{{ $i }}"
+        db_path: "/data/watzlet-{{ $i }}/rocksdb"
         hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzlet-headless"
-        raft { raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzlet-headless:{{ $.Values.watzlet.raftPort }}" }
+        raft { 
+          raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzlet-headless:{{ $.Values.watzlet.raftPort }}" 
+          log_mode: DISK
+          log_path: "/data/watzlet-{{ $i }}/raft.log"
+        }
         heartbeat_interval_sec: {{ $.Values.watzlet.heartbeatInterval }}
       }
       {{- end }}
