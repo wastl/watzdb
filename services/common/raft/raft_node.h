@@ -2,7 +2,6 @@
 #define WATZDB_SERVICES_COMMON_RAFT_RAFT_NODE_H
 
 #include <libnuraft/nuraft.hxx>
-#include <libnuraft/asio_service.hxx>
 #include "services/common/system_info.h"
 #include <prometheus/registry.h>
 #include <string>
@@ -139,8 +138,6 @@ protected:
     std::shared_ptr<prometheus::Registry> registry_;
     nuraft::ptr<nuraft::state_machine> sm_;
     nuraft::ptr<StateManager> smgr_;
-    nuraft::ptr<nuraft::asio_service> asio_svc_;
-    
     nuraft::ptr<nuraft::rpc_listener> listener_;
     nuraft::ptr<nuraft::rpc_client_factory> client_factory_;
     nuraft::ptr<nuraft::delayed_task_scheduler> scheduler_;

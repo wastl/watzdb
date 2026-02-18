@@ -3,6 +3,7 @@
 #include "services/common/system_info.h"
 #include "services/common/absl_nuraft_logger.h"
 #include "absl/log/log.h"
+#include "grpc_transport.h"
 
 namespace watzdb::raft {
     class StateMachineProxy : public StateMachine {
@@ -16,7 +17,8 @@ namespace watzdb::raft {
             if (data.size() == 0)
                 return nullptr;
             if (!entry.ParseFromArray(data.data(), data.size() - 1)) {
-                LOG(ERROR) << "Failed to parse RaftLogEntry at index " << log_idx;
+                // Non-application entries may reach here with non-zero payload sizes; ignore gracefully.
+                LOG(WARNING) << "Ignoring non-application Raft log at index " << log_idx << " (parse failed)";
                 return nullptr;
             }
 
@@ -78,9 +80,6 @@ namespace watzdb::raft {
         }
 
         nuraft::ptr<leveldb_raft::AbslNuRaftLogger> logger = nuraft::cs_new<leveldb_raft::AbslNuRaftLogger>(6);
-        nuraft::asio_service::options asio_opts;
-        asio_opts.thread_pool_size_ = 4;
-        asio_svc_ = nuraft::cs_new<nuraft::asio_service>(asio_opts, logger);
 
         size_t colon = endpoint_.find(':');
         int port = (colon != std::string::npos) ? std::stoi(endpoint_.substr(colon + 1)) : 0;
@@ -90,14 +89,14 @@ namespace watzdb::raft {
             if (port == 0) {
                 LOG(ERROR) << "RAFT (" << srv_id_ << "): invalid endpoint '" << endpoint_ << "' (no port parsed); listener will not start";
             } else {
-                listener_ = asio_svc_->create_rpc_listener(port, logger_ptr_);
+                listener_ = nuraft::ptr<nuraft::rpc_listener>(new GrpcRpcListener(port));
                 if (!listener_) {
-                    LOG(ERROR) << "RAFT (" << srv_id_ << "): failed to create RPC listener on port " << port << ", endpoint '" << endpoint_ << "'";
+                    LOG(ERROR) << "RAFT (" << srv_id_ << "): failed to create gRPC RPC listener on port " << port << ", endpoint '" << endpoint_ << "'";
                 }
             }
         }
-        client_factory_ = std::dynamic_pointer_cast<nuraft::rpc_client_factory>(asio_svc_);
-        scheduler_ = std::dynamic_pointer_cast<nuraft::delayed_task_scheduler>(asio_svc_);
+        client_factory_ = nuraft::ptr<nuraft::rpc_client_factory>(new GrpcRpcClientFactory());
+        scheduler_ = nuraft::ptr<nuraft::delayed_task_scheduler>(new SimpleDelayedTaskScheduler());
         smgr_ptr_ = std::dynamic_pointer_cast<nuraft::state_mgr>(smgr_);
 
         nuraft::context* ctx = new nuraft::context(
@@ -281,19 +280,6 @@ namespace watzdb::raft {
         if (raft_instance_) {
             raft_instance_->shutdown();
             raft_instance_.reset();
-        }
-
-        // Ensure ASIO service is stopped after all sessions/listeners are gone
-        if (asio_svc_) {
-            asio_svc_->stop();
-            // Wait for ASIO worker threads to finish tasks and exit
-            for (int i = 0; i < 20; ++i) {
-                if (asio_svc_->get_active_workers() == 0)
-                    break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
-            asio_svc_.reset();
         }
 
         // Drop references to auxiliary components to enforce destruction order

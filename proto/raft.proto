@@ -22,3 +22,23 @@ message RaftLogEntry {
   RegisterWatzletRequest register_request = 6;
   RegisterWatzupRequest register_watzup_request = 7;
 }
+
+// gRPC-based NuRaft transport
+// This service carries NuRaft consensus messages between peers.
+// The payloads are binary-compatible with NuRaft's ASIO wire format
+// (see NuRaft `asio_service.cxx`). We encapsulate the raw frames in
+// a single unary RPC to leverage gRPC channels for connectivity.
+message RaftMessageRequest {
+  // Binary-encoded NuRaft request message (see NuRaft wire format docs).
+  bytes payload = 1;
+}
+
+message RaftMessageResponse {
+  // Binary-encoded NuRaft response message.
+  bytes payload = 1;
+}
+
+service RaftTransport {
+  // Sends a single NuRaft message to a peer and returns its response.
+  rpc SendMessage(RaftMessageRequest) returns (RaftMessageResponse);
+}

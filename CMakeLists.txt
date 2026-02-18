@@ -4,7 +4,6 @@ project(WatzDB)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-add_definitions(-DBOOST_ASIO_DISABLE_THREAD_PRIORITY)
 
 # 1. Custom Find modules and global options
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -23,25 +22,6 @@ include(StaticOptions)
 # Since gRPC/BoringSSL is used, we should use its crypto/ssl targets if available.
 # We define them BEFORE Dependencies.cmake so they are already targets when NuRaft is configured via FetchContent.
 # Actually, they are NOT yet targets. BoringSSL is defined in Dependencies.cmake.
-
-# 3. Third-party ExternalProjects
-include(ExternalProject)
-set(BOOST_EP_VERSION 1.90.0)
-set(BOOST_EP_DIR ${CMAKE_BINARY_DIR}/_boost_ep)
-set(BOOST_EP_PREFIX ${CMAKE_BINARY_DIR}/boost-install)
-set(BOOST_EP_URL https://archives.boost.io/release/${BOOST_EP_VERSION}/source/boost_1_90_0.tar.bz2)
-
-ExternalProject_Add(boost_ep
-        PREFIX ${BOOST_EP_DIR}
-        URL ${BOOST_EP_URL}
-        CONFIGURE_COMMAND ./bootstrap.sh --prefix=${BOOST_EP_PREFIX}
-        BUILD_COMMAND ./b2 -j8 cxxstd=17 link=static runtime-link=static threading=multi variant=release install --with-system --with-filesystem --with-thread --with-chrono --with-random --with-regex --with-date_time
-        BUILD_IN_SOURCE 1
-        INSTALL_COMMAND ""
-        LOG_DOWNLOAD 1
-        LOG_BUILD 1
-)
-set(BOOST_ROOT_HINT ${BOOST_EP_PREFIX} CACHE PATH "Path to boost install produced by boost_ep")
 
 # 4. Dependencies
 include(Dependencies)
@@ -132,15 +112,17 @@ add_library(watzdb_raft STATIC
         services/common/raft/state_machine.cc
         services/common/raft/raft_node.cc
         services/common/raft/raft_config.cc
+        services/common/raft/grpc_transport.cc
 )
 target_include_directories(watzdb_raft PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_raft PUBLIC
         watzdb_proto
         nuraft
-        prometheus-cpp::core
+        grpc++
         absl::log
         absl::status
         absl::strings
+        prometheus-cpp::core
 )
 
 add_library(watzdb_status STATIC
