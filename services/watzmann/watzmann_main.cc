@@ -20,7 +20,6 @@
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
 ABSL_FLAG(int32_t, rpc_port, 50061, "gRPC port to listen on");
 ABSL_FLAG(int32_t, web_port, 8080, "HTTP port to listen on");
-ABSL_FLAG(int32_t, prom_port, 9092, "Prometheus port");
 ABSL_FLAG(int32_t, prefix_len, 3, "Prefix length for sharding");
 ABSL_FLAG(int32_t, cluster_id, 0, "Cluster index to use from GlobalConfig (0-based)");
 ABSL_FLAG(int32_t, server_id, 1, "RAFT Server ID (0-based index in cluster; converted to 1-based internally)");
@@ -90,9 +89,6 @@ int main(int argc, char** argv) {
     }
     if (absl::GetFlag(FLAGS_web_port) != 8080) {
         watzmann_config.mutable_web()->set_port(absl::GetFlag(FLAGS_web_port));
-    }
-    if (absl::GetFlag(FLAGS_prom_port) != 9092) {
-        watzmann_config.mutable_prometheus()->set_port(absl::GetFlag(FLAGS_prom_port));
     }
     if (absl::GetFlag(FLAGS_raft_endpoint) != "localhost:6002") {
         watzmann_config.mutable_raft()->set_raft_endpoint(absl::GetFlag(FLAGS_raft_endpoint));

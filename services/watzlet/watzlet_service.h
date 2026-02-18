@@ -42,7 +42,6 @@ public:
     grpc::Status JoinCluster(grpc::ServerContext* context, const JoinClusterRequest* request, JoinClusterResponse* response) override;
 
     void SetWebPort(int32_t port) { web_port_ = port; }
-    void SetPromPort(int32_t port) { prom_port_ = port; }
     void SetRpcPort(int32_t port) { rpc_port_ = port; }
     void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
     void SetRaftNode(raft::RaftNode* raft_node) { raft_node_ = raft_node; }
@@ -59,7 +58,6 @@ private:
     int32_t cluster_id_;
     int32_t rpc_port_ = 0;
     int32_t web_port_ = 0;
-    int32_t prom_port_ = 0;
     std::string public_addr_;
     int32_t prefix_len_;
     int32_t num_shards_;

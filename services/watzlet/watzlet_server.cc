@@ -25,17 +25,13 @@ absl::Status WatzletServer::Initialize() {
     sys.AddListeningPort("RPC", config_.rpc().port());
     sys.AddListeningPort("Web", config_.web().port());
     sys.SetWebPort(config_.web().port());
-    sys.AddListeningPort("Prometheus", config_.prometheus().port());
-    sys.SetPrometheusPort(config_.prometheus().port());
     sys.SetDbPath(config_.db_path());
 
-    if (config_.prometheus().port() > 0) {
-        try {
-            registry_ = std::make_shared<prometheus::Registry>();
-            Metrics::Get().Initialize(registry_);
-        } catch (...) {
-            LOG(WARNING) << "Failed to initialize Prometheus registry";
-        }
+    try {
+        registry_ = std::make_shared<prometheus::Registry>();
+        Metrics::Get().Initialize(registry_);
+    } catch (...) {
+        LOG(WARNING) << "Failed to initialize Prometheus registry";
     }
 
     rocksdb::DB* db_raw;
@@ -64,7 +60,6 @@ absl::Status WatzletServer::Initialize() {
     
     service_->SetRpcPort(config_.rpc().port());
     service_->SetWebPort(config_.web().port());
-    service_->SetPromPort(config_.prometheus().port());
     if (config_.heartbeat_interval_sec() > 0) service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
 
     if (config_.has_raft() && !config_.raft().raft_endpoint().empty()) {

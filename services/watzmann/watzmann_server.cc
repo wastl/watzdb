@@ -28,17 +28,13 @@ namespace watzdb {
         sys.AddListeningPort("RPC", config_.rpc().port());
         sys.AddListeningPort("Web", config_.web().port());
         sys.SetWebPort(config_.web().port());
-        sys.AddListeningPort("Prometheus", config_.prometheus().port());
-        sys.SetPrometheusPort(config_.prometheus().port());
 
-    if (config_.prometheus().port() > 0) {
         try {
             registry_ = std::make_shared<prometheus::Registry>();
             Metrics::Get().Initialize(registry_);
         } catch (...) {
             LOG(WARNING) << "Failed to initialize Prometheus registry";
         }
-    }
 
         // Default to first cluster for prefix_len and shard count if multiple clusters exist
         int32_t prefix_len = global_config_.prefix_len();

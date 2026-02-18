@@ -4,7 +4,6 @@
 #include <memory>
 #include <string>
 #include <grpcpp/grpcpp.h>
-#include <prometheus/exposer.h>
 #include <prometheus/registry.h>
 #include "absl/status/status.h"
 #include <thread>

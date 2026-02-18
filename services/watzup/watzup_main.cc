@@ -20,7 +20,6 @@
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
 ABSL_FLAG(int32_t, rpc_port, 50071, "Port to listen on");
 ABSL_FLAG(int32_t, web_port, 8081, "HTTP port to listen on");
-ABSL_FLAG(int32_t, prom_port, 9093, "Prometheus port");
 ABSL_FLAG(int32_t, cluster_id, 0, "Cluster index to use from GlobalConfig (0-based)");
 ABSL_FLAG(int32_t, heartbeat_interval, 5, "Heartbeat interval in seconds");
 ABSL_FLAG(std::string, public_addr, "", "Public address (host:port) to report");
@@ -88,9 +87,6 @@ int main(int argc, char** argv) {
     }
     if (absl::GetFlag(FLAGS_web_port) != 8081) {
         watzup_config.mutable_web()->set_port(absl::GetFlag(FLAGS_web_port));
-    }
-    if (absl::GetFlag(FLAGS_prom_port) != 9093) {
-        watzup_config.mutable_prometheus()->set_port(absl::GetFlag(FLAGS_prom_port));
     }
 
     // Block signals in this thread and all future threads

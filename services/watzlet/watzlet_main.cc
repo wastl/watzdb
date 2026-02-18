@@ -20,7 +20,6 @@
 ABSL_FLAG(std::string, config, "", "Path to GlobalConfig textproto");
 ABSL_FLAG(int32_t, rpc_port, 50051, "Port to listen on");
 ABSL_FLAG(int32_t, web_port, 8082, "HTTP port to listen on");
-ABSL_FLAG(int32_t, prom_port, 9091, "Prometheus port");
 ABSL_FLAG(std::string, db_path, "/tmp/watzlet_db", "Path to RocksDB");
 ABSL_FLAG(int32_t, shard_id, 0, "Shard ID of this watzlet");
 ABSL_FLAG(int32_t, cluster_id, 0, "Cluster index to use from GlobalConfig (0-based)");
@@ -92,9 +91,6 @@ int main(int argc, char** argv) {
     }
     if (absl::GetFlag(FLAGS_web_port) != 8082) {
         watzlet_config.mutable_web()->set_port(absl::GetFlag(FLAGS_web_port));
-    }
-    if (absl::GetFlag(FLAGS_prom_port) != 9091) {
-        watzlet_config.mutable_prometheus()->set_port(absl::GetFlag(FLAGS_prom_port));
     }
     
     // Block signals in this thread and all future threads

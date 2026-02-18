@@ -25,14 +25,11 @@ absl::Status WatzupServer::Initialize() {
     sys.AddListeningPort("RPC", config_.rpc().port());
     sys.AddListeningPort("Web", config_.web().port());
     sys.SetWebPort(config_.web().port());
-    if (config_.prometheus().port() > 0) sys.AddListeningPort("Prometheus", config_.prometheus().port());
 
-    if (config_.prometheus().port() > 0) {
-        try {
-            registry_ = std::make_shared<prometheus::Registry>();
-            Metrics::Get().Initialize(registry_);
-        } catch (...) {}
-    }
+    try {
+        registry_ = std::make_shared<prometheus::Registry>();
+        Metrics::Get().Initialize(registry_);
+    } catch (...) {}
 
     // Get cluster_id and watzup_id by finding our config in the global list
     int32_t cluster_id = -1;
@@ -56,11 +53,9 @@ absl::Status WatzupServer::Initialize() {
     service_ = std::make_unique<WatzupProxyImpl>(cluster_id, global_config_);
     service_->SetRpcPort(config_.rpc().port());
     service_->SetWebPort(config_.web().port());
-    service_->SetPromPort(config_.prometheus().port());
     if (watzup_id != -1) service_->SetWatzupId(watzup_id);
     if (config_.heartbeat_interval_sec() > 0) service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
     
-    sys.SetPrometheusPort(config_.prometheus().port());
     std::string wm_url;
     if (global_config_.clusters(cluster_id).watzmann_size() > 0) {
         wm_url = absl::StrFormat("http://%s", ConfigUtils::GetWatzmannEndpoints(global_config_.clusters(cluster_id))[0]);

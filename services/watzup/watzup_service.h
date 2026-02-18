@@ -44,7 +44,6 @@ public:
     LastOpDebug GetLastOpDebug();
 
     void SetWebPort(int32_t port) { web_port_ = port; }
-    void SetPromPort(int32_t port) { prom_port_ = port; }
     void SetWatzupId(int32_t id) { watzup_id_ = id; }
 
     // Inject stubs for testing
@@ -98,7 +97,6 @@ private:
     int32_t local_cluster_id_;
     int32_t rpc_port_ = 0;
     int32_t web_port_ = 0;
-    int32_t prom_port_ = 0;
     int32_t watzup_id_ = 0;
     GlobalConfig config_;
     std::map<int32_t, std::unique_ptr<ClusterStubs>> clusters_;

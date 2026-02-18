@@ -33,12 +33,6 @@ message WebConfig {
 /**
  * Configuration for Prometheus metrics settings.
  */
-message PrometheusConfig {
-  /** Port for Prometheus metrics scraping. */
-  int32 port = 1;
-  /** Metrics export interval in seconds. */
-  int32 export_interval_sec = 2;
-}
 
 /**
  * Configuration for RAFT node settings.
@@ -76,12 +70,10 @@ message WatzmannConfig {
   RPCConfig rpc = 1;
   /** Web server configuration. */
   WebConfig web = 2;
-  /** Prometheus metrics configuration. */
-  PrometheusConfig prometheus = 3;
   /** RAFT-specific configuration for Watzmann. */
-  RaftConfig raft = 4;
+  RaftConfig raft = 3;
   /** Hostname or IP address to bind services on this node. */
-  string hostname = 5;
+  string hostname = 4;
 }
 
 /**
@@ -93,16 +85,14 @@ message WatzletConfig {
   RPCConfig rpc = 1;
   /** Web server configuration. */
   WebConfig web = 2;
-  /** Prometheus metrics configuration. */
-  PrometheusConfig prometheus = 3;
   /** Path to the RocksDB database files. */
-  string db_path = 4;
+  string db_path = 3;
   /** RAFT-specific configuration for Watzlet. */
-  RaftConfig raft = 5;
+  RaftConfig raft = 4;
   /** Interval in seconds between heartbeats to Watzmann. */
-  int32 heartbeat_interval_sec = 6;
+  int32 heartbeat_interval_sec = 5;
   /** Hostname or IP address to bind services on this node. */
-  string hostname = 7;
+  string hostname = 6;
 }
 
 /**
@@ -114,12 +104,10 @@ message WatzupConfig {
   RPCConfig rpc = 1;
   /** Web server configuration. */
   WebConfig web = 2;
-  /** Prometheus metrics configuration. */
-  PrometheusConfig prometheus = 3;
   /** Interval in seconds between heartbeats to Watzmann. */
-  int32 heartbeat_interval_sec = 4;
+  int32 heartbeat_interval_sec = 3;
   /** Hostname or IP address to bind services on this node. */
-  string hostname = 5;
+  string hostname = 4;
 }
 
 /**
