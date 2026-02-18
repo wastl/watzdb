@@ -538,13 +538,11 @@ void WatzupProxyImpl::ReportToWatzmann() {
         
         std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(host_for_advertise, rpc_port_);
         std::string web_address = ConfigUtils::GetPublicWebAddress(host_for_advertise, web_port_);
-        std::string prom_address = ConfigUtils::GetPublicPromAddress(host_for_advertise, prom_port_);
-        
+
         RegisterWatzupRequest req;
         req.set_watzup_id(watzup_id_);
         req.set_grpc_address(grpc_address);
         req.set_web_address(web_address);
-        req.set_prom_address(prom_address);
 
         bool success = false;
         auto it = clusters_.find(local_cluster_id_);

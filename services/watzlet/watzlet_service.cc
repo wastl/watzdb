@@ -314,12 +314,10 @@ void WatzletServiceImpl::ReportToWatzmann() {
             gethostname(hostname, sizeof(hostname));
             std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(hostname, rpc_port_);
             std::string web_address = ConfigUtils::GetPublicWebAddress(hostname, web_port_);
-            std::string prom_address = ConfigUtils::GetPublicPromAddress(hostname, prom_port_);
 
             req.set_grpc_address(grpc_address);
             req.set_web_address(web_address);
-            req.set_prom_address(prom_address);
-            
+
             bool current_leader = IsLeader();
             req.set_is_leader(current_leader);
             LOG(INFO) << "Watzlet " << shard_id_ << " registering with GRPC address: " << grpc_address << " (leader=" << current_leader << ")";

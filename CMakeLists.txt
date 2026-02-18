@@ -4,6 +4,12 @@ project(WatzDB)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(MSVC)
+    add_compile_options(/wd4996)
+else()
+    add_compile_options(-Wno-deprecated-declarations)
+endif()
+
 
 # 1. Custom Find modules and global options
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")

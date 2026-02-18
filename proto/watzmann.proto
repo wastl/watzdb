@@ -20,8 +20,6 @@ message RegisterWatzletRequest {
   bool is_leader = 5;
   /** Web status interface address (host:port). */
   string web_address = 6;
-  /** Prometheus metrics address (host:port). */
-  string prom_address = 7;
 }
 
 /**
@@ -34,8 +32,6 @@ message RegisterWatzupRequest {
   string grpc_address = 2;
   /** Web status interface address (host:port). */
   string web_address = 3;
-  /** Prometheus metrics address (host:port). */
-  string prom_address = 4;
 }
 
 /**
@@ -99,7 +95,6 @@ message WatzletSnapshot {
   int32 id = 1;
   string grpc_address = 2;
   string web_address = 3;
-  string prom_address = 4;
   int64 num_keys = 5;
   int64 data_size = 6;
   bool is_leader = 7;
@@ -109,7 +104,6 @@ message WatzupSnapshot {
   int32 id = 1;
   string grpc_address = 2;
   string web_address = 3;
-  string prom_address = 4;
 }
 
 message ShardLeader {

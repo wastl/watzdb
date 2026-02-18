@@ -122,7 +122,6 @@ void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
     info.id = request.watzlet_id();
     info.grpc_address = request.grpc_address();
     info.web_address = request.web_address();
-    info.prom_address = request.prom_address();
     info.last_seen = std::chrono::system_clock::now();
     info.is_leader = request.is_leader();
     
@@ -142,7 +141,6 @@ void WatzmannServiceImpl::ApplyRegisterWatzup(const RegisterWatzupRequest& reque
     info.id = request.watzup_id();
     info.grpc_address = request.grpc_address();
     info.web_address = request.web_address();
-    info.prom_address = request.prom_address();
     info.last_seen = std::chrono::system_clock::now();
 }
 
@@ -245,7 +243,6 @@ std::string WatzmannServiceImpl::ExportSnapshot() {
         w->set_id(info.id);
         w->set_grpc_address(info.grpc_address);
         w->set_web_address(info.web_address);
-        w->set_prom_address(info.prom_address);
         w->set_num_keys(info.num_keys);
         w->set_data_size(info.data_size);
         w->set_is_leader(info.is_leader);
@@ -255,7 +252,6 @@ std::string WatzmannServiceImpl::ExportSnapshot() {
         u->set_id(info.id);
         u->set_grpc_address(info.grpc_address);
         u->set_web_address(info.web_address);
-        u->set_prom_address(info.prom_address);
     }
     for (const auto& [shard, addr2] : leaders_) {
         auto* l = snap.add_leaders();
@@ -281,7 +277,6 @@ void WatzmannServiceImpl::ImportSnapshot(const std::string& data) {
         info.id = w.id();
         info.grpc_address = w.grpc_address();
         info.web_address = w.web_address();
-        info.prom_address = w.prom_address();
         info.num_keys = w.num_keys();
         info.data_size = w.data_size();
         info.is_leader = w.is_leader();
@@ -293,7 +288,6 @@ void WatzmannServiceImpl::ImportSnapshot(const std::string& data) {
         info.id = u.id();
         info.grpc_address = u.grpc_address();
         info.web_address = u.web_address();
-        info.prom_address = u.prom_address();
         info.last_seen = std::chrono::system_clock::now();
         new_watzups[std::to_string(info.id)] = info;
     }

@@ -21,7 +21,6 @@ struct WatzletInfo {
     int32_t id; // shard id
     std::string grpc_address;
     std::string web_address;
-    std::string prom_address;
     int64_t num_keys;
     int64_t data_size;
     bool is_leader;
@@ -32,7 +31,6 @@ struct WatzupInfo {
     int32_t id;
     std::string grpc_address;
     std::string web_address;
-    std::string prom_address;
     std::chrono::system_clock::time_point last_seen;
 };
 
