@@ -13,7 +13,7 @@ std::string SystemStatusModule::GetModuleName() const { return "Status"; }
 std::string SystemStatusModule::GetModuleId() const { return "status"; }
 
 std::string SystemStatusModule::GetHtml() {
-    ctemplate::StringToTemplateCache("sys", templates::system_info, ctemplate::DO_NOT_STRIP);
+    ctemplate::StringToTemplateCache("sys", templates::system_info, templates::system_info_size, ctemplate::DO_NOT_STRIP);
     ctemplate::TemplateDictionary dict("sys_dict");
     auto& sys = SystemInfo::Get();
     auto proc = sys.GetProcessInfo();
@@ -24,13 +24,6 @@ std::string SystemStatusModule::GetHtml() {
     dict.SetValue("RSS", std::to_string(proc.mem_rss / 1024 / 1024));
     dict.SetValue("THREADS", std::to_string(sys.GetNumThreads()));
 
-    if (!sys.GetLogFile().empty()) dict.SetValue("LOG_FILE", sys.GetLogFile());
-    if (!sys.GetDbPath().empty()) dict.SetValue("DB_PATH", sys.GetDbPath());
-    if (!sys.GetRaftLogPath().empty()) dict.SetValue("RAFT_LOG_PATH", sys.GetRaftLogPath());
-    
-    if (sys.GetPrometheusPort() > 0) {
-        dict.SetValue("PROM_URL", absl::StrFormat("http://localhost:%d/metrics", sys.GetPrometheusPort()));
-    }
 
     for (const auto& port : sys.GetListeningPorts()) {
         auto* p_dict = dict.AddSectionDictionary("PORTS");

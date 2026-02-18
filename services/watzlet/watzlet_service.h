@@ -27,7 +27,7 @@ public:
     // Test-only helper to bypass RAFT leader requirement in unit/integration tests
     void SetLeaderForTests(bool is_leader) { force_leader_for_tests_.store(is_leader); }
 
-    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req = nullptr, const google::protobuf::Message* res = nullptr);
+    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text = "", const std::string& res_text = "");
     bool IsCorrectShard(const std::string& key);
     bool IsLeader();
     void TriggerReport();
@@ -74,7 +74,7 @@ private:
     std::condition_variable report_cv_;
     std::mutex report_mutex_;
     std::thread reporting_thread_;
-    int32_t heartbeat_interval_sec_ = 5;
+    int32_t heartbeat_interval_sec_ = 30;
     bool last_leader_state_{false};
     raft::RaftNode* raft_node_ = nullptr;
 };

@@ -1,5 +1,6 @@
 #include "watzmann_service.h"
 #include "services/common/monitoring/metrics.h"
+#include <google/protobuf/text_format.h>
 #include "absl/log/log.h"
 #include <chrono>
 #include <thread>
@@ -10,8 +11,8 @@ WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards)
     : prefix_len_(prefix_len), num_shards_(num_shards) {
 }
 
-void WatzmannServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req, const google::protobuf::Message* res) {
-    Metrics::Get().RecordRpc("Watzmann", method, status, latency_ms, req, res);
+void WatzmannServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text, const std::string& res_text) {
+    Metrics::Get().RecordRpc("Watzmann", method, status, latency_ms, req_text, res_text);
 }
 
 grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) {
@@ -55,7 +56,13 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
 
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    RecordMetrics("RegisterWatzlet", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
+    
+    std::string req_text, res_text;
+    google::protobuf::TextFormat::Printer printer;
+    printer.SetSingleLineMode(true);
+    printer.PrintToString(*request, &req_text);
+    printer.PrintToString(*response, &res_text);
+    RecordMetrics("RegisterWatzlet", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
 
     return grpc::Status::OK;
 }
@@ -98,7 +105,13 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
 
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    RecordMetrics("RegisterWatzup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
+
+    std::string req_text, res_text;
+    google::protobuf::TextFormat::Printer printer;
+    printer.SetSingleLineMode(true);
+    printer.PrintToString(*request, &req_text);
+    printer.PrintToString(*response, &res_text);
+    RecordMetrics("RegisterWatzup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
 
     return grpc::Status::OK;
 }
@@ -179,7 +192,13 @@ grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const Loo
 
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    RecordMetrics("Lookup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
+
+    std::string req_text, res_text;
+    google::protobuf::TextFormat::Printer printer;
+    printer.SetSingleLineMode(true);
+    printer.PrintToString(*request, &req_text);
+    printer.PrintToString(*response, &res_text);
+    RecordMetrics("Lookup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
 
     return grpc::Status::OK;
 }

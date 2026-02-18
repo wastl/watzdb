@@ -9,6 +9,8 @@
 #include "services/common/status/rpc_module.h"
 #include "services/common/status/log_module.h"
 #include "services/common/status/threads_module.h"
+#include "services/common/status/storage_module.h"
+#include "services/common/status/monitoring_module.h"
 #include "services/common/interceptor/interceptor.h"
 
 #include "services/common/config/config_utils.h"
@@ -68,6 +70,8 @@ absl::Status WatzupServer::Initialize() {
 
     status_server_ = std::make_unique<StatusServerBase>("Watzup Status", config_.web());
     status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
+    status_server_->AddModule(std::make_shared<StorageStatusModule>());
+    status_server_->AddModule(std::make_shared<MonitoringStatusModule>());
     status_server_->AddModule(std::make_shared<ThreadsStatusModule>());
     status_server_->AddModule(std::make_shared<WatzupStatusModule>(std::to_string(cluster_id), wm_url));
     status_server_->AddModule(std::make_shared<QueryStatusModule>(service_.get()));

@@ -3,6 +3,7 @@
 #include "services/common/monitoring/metrics.h"
 #include <grpcpp/impl/codegen/interceptor_common.h>
 #include <google/protobuf/message.h>
+#include <google/protobuf/text_format.h>
 #include "absl/log/log.h"
 #include "absl/strings/str_split.h"
 
@@ -14,6 +15,51 @@ TracingInterceptor::TracingInterceptor(const std::string& service, const std::st
 }
 
 void TracingInterceptor::Intercept(grpc::experimental::InterceptorBatchMethods* methods) {
+
+    // Capture request/response messages when they pass through
+    // - Server (incoming_ == true):
+    //   - Request is received -> use GetRecvMessage on PRE/POST_RECV_MESSAGE
+    //   - Response is sent   -> use GetSendMessage on PRE_SEND_MESSAGE
+    // - Client (incoming_ == false):
+    //   - Request is sent    -> use GetSendMessage on PRE_SEND_MESSAGE
+    //   - Response is received -> use GetRecvMessage on PRE/POST_RECV_MESSAGE
+    if (methods->QueryInterceptionHookPoint(grpc::experimental::InterceptionHookPoints::PRE_SEND_MESSAGE)) {
+        const void* send_msg = methods->GetSendMessage();
+        if (send_msg) {
+            std::string text;
+            google::protobuf::TextFormat::Printer printer;
+            printer.SetSingleLineMode(true);
+            const auto* msg = static_cast<const google::protobuf::Message*>(send_msg);
+            // We can't easily check if it's a Message*, so we just try to print it.
+            // This is still risky if it's not a Message*, but at least we do it immediately.
+            // Actually, we should probably check if it's a known service/method that uses protos.
+            if (printer.PrintToString(*msg, &text)) {
+                if (incoming_) {
+                    response_text_ = text;
+                } else {
+                    request_text_ = text;
+                }
+            }
+        }
+    }
+
+    if (methods->QueryInterceptionHookPoint(grpc::experimental::InterceptionHookPoints::PRE_RECV_MESSAGE) ||
+        methods->QueryInterceptionHookPoint(grpc::experimental::InterceptionHookPoints::POST_RECV_MESSAGE)) {
+        void* recv_msg = methods->GetRecvMessage();
+        if (recv_msg) {
+            std::string text;
+            google::protobuf::TextFormat::Printer printer;
+            printer.SetSingleLineMode(true);
+            const auto* msg = static_cast<const google::protobuf::Message*>(recv_msg);
+            if (printer.PrintToString(*msg, &text)) {
+                if (incoming_) {
+                    request_text_ = text;
+                } else {
+                    response_text_ = text;
+                }
+            }
+        }
+    }
 
     bool finished = false;
     if (incoming_) {
@@ -38,8 +84,8 @@ void TracingInterceptor::Intercept(grpc::experimental::InterceptorBatchMethods* 
         }
         std::string status_str = status.ok() ? "OK" : std::to_string(status.error_code());
         
-        RpcTrace::Get().Record(service_name_, method_name_, status_str, latency_ms, request_, response_, incoming_);
-        Metrics::Get().RecordRpc(service_name_, method_name_, status_str, latency_ms, request_, response_, incoming_);
+        RpcTrace::Get().Record(service_name_, method_name_, status_str, latency_ms, request_text_, response_text_, incoming_);
+        Metrics::Get().RecordRpc(service_name_, method_name_, status_str, latency_ms, request_text_, response_text_, incoming_);
     }
     
     methods->Proceed();

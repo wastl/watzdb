@@ -13,29 +13,6 @@
     </div>
 </div>
 
-<div class="card mb-4">
-    <header class="card-header"><p class="card-header-title">Storage</p></header>
-    <div class="card-content">
-        <div class="content">
-            <ul>
-                {{#LOG_FILE}}<li><strong>Log File:</strong> <code>{{LOG_FILE}}</code> [<a href="/logs">View Logs</a>]</li>{{/LOG_FILE}}
-                {{#DB_PATH}}<li><strong>Database (RocksDB):</strong> <code>{{DB_PATH}}</code></li>{{/DB_PATH}}
-                {{#RAFT_LOG_PATH}}<li><strong>RAFT Log:</strong> <code>{{RAFT_LOG_PATH}}</code></li>{{/RAFT_LOG_PATH}}
-            </ul>
-        </div>
-    </div>
-</div>
-
-<div class="card mb-4">
-    <header class="card-header"><p class="card-header-title">Monitoring</p></header>
-    <div class="card-content">
-        <div class="content">
-            <ul>
-                {{#PROM_URL}}<li><strong>Prometheus Metrics:</strong> <a href="{{PROM_URL}}">{{PROM_URL}}</a></li>{{/PROM_URL}}
-            </ul>
-        </div>
-    </div>
-</div>
 
 <div class="card mb-4">
     <header class="card-header"><p class="card-header-title">Networking</p></header>

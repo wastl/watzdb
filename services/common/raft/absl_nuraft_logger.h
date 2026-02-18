@@ -64,7 +64,7 @@ private:
         return absl::StrFormat("[NuRaft l=%d %s] ", level, func_name);
     }
 
-    int level_ = 6; // default to the most verbose
+    int level_ = 4; // default to INFO level
 };
 
 } // namespace leveldb_raft

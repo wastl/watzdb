@@ -1,0 +1,21 @@
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Storage Locations</p></header>
+    <div class="card-content">
+        <div class="content">
+            <table class="table is-striped is-narrow is-fullwidth">
+                <thead><tr><th>Type</th><th>Path</th><th>Files</th><th>Size (MB)</th><th>IOPS</th></tr></thead>
+                <tbody>
+                    {{#ITEMS}}
+                    <tr>
+                        <td>{{LABEL}}</td>
+                        <td>{{#HAS_LINK}}<a href="{{LINK}}"><code>{{PATH}}</code></a>{{/HAS_LINK}}{{#NO_LINK}}<code>{{PATH}}</code>{{/NO_LINK}}</td>
+                        <td>{{FILES}}</td>
+                        <td>{{SIZE_MB}}</td>
+                        <td>{{#HAS_IOPS}}R {{READ_IOPS}} / W {{WRITE_IOPS}}{{/HAS_IOPS}}{{#NO_IOPS}}N/A{{/NO_IOPS}}</td>
+                    </tr>
+                    {{/ITEMS}}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

@@ -27,6 +27,11 @@ public:
     grpc::Status Scan(grpc::ServerContext* context, const WatzupScanRequest* request, grpc::ServerWriter<WatzupScanResponse>* writer) override;
     grpc::Status WriteBatch(grpc::ServerContext* context, grpc::ServerReader<WatzupWriteBatchRequest>* reader, WatzupWriteBatchResponse* response) override;
 
+    // Helper for status UI: perform a scan and collect results in-memory (non-streaming)
+    bool DebugScanCollect(const std::string& start_key, const std::string& end_key, int32_t limit,
+                          std::vector<std::pair<std::string, std::string>>& out_kvs,
+                          std::string* status_text);
+
     void TriggerReport();
     void SetRpcPort(int32_t port) { rpc_port_ = port; }
     

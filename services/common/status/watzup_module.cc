@@ -11,7 +11,7 @@ std::string WatzupStatusModule::GetModuleName() const { return "Registration"; }
 std::string WatzupStatusModule::GetModuleId() const { return "config"; }
 
 std::string WatzupStatusModule::GetHtml() {
-    ctemplate::StringToTemplateCache("watzup", templates::watzup_info, ctemplate::DO_NOT_STRIP);
+    ctemplate::StringToTemplateCache("watzup", templates::watzup_info, templates::watzup_info_size, ctemplate::DO_NOT_STRIP);
     ctemplate::TemplateDictionary dict("watzup");
     dict.SetValue("CLUSTER_ID", cluster_id_);
     dict.SetValue("STATUS", "Registered"); // Simple for now

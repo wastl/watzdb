@@ -12,6 +12,8 @@
 #include "services/common/status/rpc_module.h"
 #include "services/common/status/log_module.h"
 #include "services/common/status/threads_module.h"
+#include "services/common/status/storage_module.h"
+#include "services/common/status/monitoring_module.h"
 #include "services/common/raft/raft_node.h"
 #include "services/common/config/config_utils.h"
 #include "services/common/interceptor/interceptor.h"
@@ -66,10 +68,14 @@ namespace watzdb {
                 LOG(ERROR) << "Failed to initialize RaftNode: " << status.message();
                 return status;
             }
+            // Update participants list for status UI
+            raft_node_->UpdateParticipants();
         }
 
         status_server_ = std::make_unique<StatusServerBase>("Watzmann Status", config_.web());
         status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
+        status_server_->AddModule(std::make_shared<StorageStatusModule>());
+        status_server_->AddModule(std::make_shared<MonitoringStatusModule>());
         status_server_->AddModule(std::make_shared<ThreadsStatusModule>());
         status_server_->AddModule(std::make_shared<ClusterStatusModule>(service_.get()));
         if (raft_node_) {

@@ -11,7 +11,7 @@ std::string ThreadsStatusModule::GetModuleName() const { return "Threads"; }
 std::string ThreadsStatusModule::GetModuleId() const { return "threads"; }
 
 std::string ThreadsStatusModule::GetHtml() {
-    ctemplate::StringToTemplateCache("threads", templates::thread_info, ctemplate::DO_NOT_STRIP);
+    ctemplate::StringToTemplateCache("threads", templates::thread_info, templates::thread_info_size, ctemplate::DO_NOT_STRIP);
     ctemplate::TemplateDictionary dict("threads_dict");
     auto& sys = SystemInfo::Get();
     

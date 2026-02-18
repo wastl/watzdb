@@ -11,7 +11,7 @@ StatusServerBase::StatusServerBase(const std::string& title, const WebConfig& co
     : title_(title), config_(config) {
     http_svr_ = std::make_unique<httplib::Server>();
     try {
-        ctemplate::StringToTemplateCache("base", templates::base, ctemplate::DO_NOT_STRIP);
+        ctemplate::StringToTemplateCache("base", templates::base, templates::base_size, ctemplate::DO_NOT_STRIP);
     } catch (...) {}
 }
 

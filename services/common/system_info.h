@@ -77,6 +77,17 @@ public:
     void SetPrometheusPort(int port) { prom_port_ = port; }
     int GetPrometheusPort() const { return prom_port_; }
 
+    struct StorageStats {
+        std::string path;
+        long size_bytes = 0;
+        int file_count = 0;
+        // Simplified IOPS placeholder
+        double read_iops = 0;
+        double write_iops = 0;
+    };
+
+    StorageStats GetStorageStats(const std::string& path) const;
+
     void SetWatzmannUrl(const std::string& url) { watzmann_url_ = url; }
     std::string GetWatzmannUrl() const { return watzmann_url_; }
 

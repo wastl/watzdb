@@ -12,6 +12,8 @@
 #include <thread>
 #include <atomic>
 #include "absl/log/log.h"
+#include <sys/stat.h>
+#include <filesystem>
 
 namespace watzdb {
 
@@ -240,6 +242,29 @@ int SystemInfo::GetNumThreads() const {
         closedir(task_dir);
     }
     return count;
+}
+
+SystemInfo::StorageStats SystemInfo::GetStorageStats(const std::string& path) const {
+    StorageStats stats;
+    stats.path = path;
+    if (path.empty()) return stats;
+
+    try {
+        if (std::filesystem::is_directory(path)) {
+            for (const auto& entry : std::filesystem::recursive_directory_iterator(path)) {
+                if (std::filesystem::is_regular_file(entry)) {
+                    stats.size_bytes += std::filesystem::file_size(entry);
+                    stats.file_count++;
+                }
+            }
+        } else if (std::filesystem::exists(path)) {
+            stats.size_bytes = std::filesystem::file_size(path);
+            stats.file_count = 1;
+        }
+    } catch (...) {
+        // Ignore errors for non-existent paths or permissions
+    }
+    return stats;
 }
 
 void SystemInfo::Shutdown() {

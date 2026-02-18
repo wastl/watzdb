@@ -56,7 +56,7 @@ void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
 }
 
 void Metrics::RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms,
-                         const google::protobuf::Message* request, const google::protobuf::Message* response, bool incoming) {
+                         const std::string& request_text, const std::string& response_text, bool incoming) {
     if (status == "OK") {
         VLOG(1) << "RPC " << service << "." << method << " succeeded in " << latency_ms << "ms";
     } else {
@@ -99,33 +99,8 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
     char buf[100];
     std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", std::localtime(&now_c));
     info.start_time = buf;
-
-    if (request) {
-        try {
-            google::protobuf::TextFormat::Printer printer;
-            printer.SetSingleLineMode(true);
-            if (!printer.PrintToString(*request, &info.request_text)) {
-                info.request_text = "[Failed to serialize request to text]";
-            }
-        } catch (const std::exception& e) {
-            info.request_text = std::string("[Exception during serialization: ") + e.what() + "]";
-        } catch (...) {
-            info.request_text = "[Unknown exception during serialization]";
-        }
-    }
-    if (response) {
-        try {
-            google::protobuf::TextFormat::Printer printer;
-            printer.SetSingleLineMode(true);
-            if (!printer.PrintToString(*response, &info.response_text)) {
-                info.response_text = "[Failed to serialize response to text]";
-            }
-        } catch (const std::exception& e) {
-            info.response_text = std::string("[Exception during serialization: ") + e.what() + "]";
-        } catch (...) {
-            info.response_text = "[Unknown exception during serialization]";
-        }
-    }
+    info.request_text = request_text;
+    info.response_text = response_text;
 
     if (incoming) {
         incoming_requests_.push_front(info);

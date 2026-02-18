@@ -1,5 +1,6 @@
 #include "watzlet_service.h"
 #include "watzmann.grpc.pb.h"
+#include <google/protobuf/text_format.h>
 #include "services/common/config/config_utils.h"
 #include "services/common/monitoring/metrics.h"
 #include "absl/log/log.h"
@@ -46,8 +47,8 @@ WatzletServiceImpl::~WatzletServiceImpl() {
     if (reporting_thread_.joinable()) reporting_thread_.join();
 }
 
-void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req, const google::protobuf::Message* res) {
-    Metrics::Get().RecordRpc("Watzlet", method, status, latency_ms, req, res);
+void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text, const std::string& res_text) {
+    Metrics::Get().RecordRpc("Watzlet", method, status, latency_ms, req_text, res_text);
 }
 
 bool WatzletServiceImpl::IsCorrectShard(const std::string& key) {
@@ -72,7 +73,13 @@ grpc::Status WatzletServiceImpl::Put(grpc::ServerContext* context, const PutRequ
     auto status = PutInternal(context, request, response);
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    RecordMetrics("Put", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, request, response);
+
+    std::string req_text, res_text;
+    google::protobuf::TextFormat::Printer printer;
+    printer.SetSingleLineMode(true);
+    printer.PrintToString(*request, &req_text);
+    printer.PrintToString(*response, &res_text);
+    RecordMetrics("Put", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
     return status;
 }
 

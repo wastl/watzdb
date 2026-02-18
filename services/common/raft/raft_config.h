@@ -40,7 +40,7 @@ namespace watzdb::raft {
         /** @brief Whether to create and start a network listener (disable in some unit tests). */
         bool enable_listener = true;
         /** @brief Heartbeat interval in milliseconds. */
-        int heartbeat_interval_ms = 500;
+        int heartbeat_interval_ms = 1000;
         /** @brief Election timeout lower bound in milliseconds. */
         int election_timeout_lower_ms = 2000;
         /** @brief Election timeout upper bound in milliseconds. */

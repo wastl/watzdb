@@ -21,6 +21,8 @@ void QueryStatusModule::HandleRequest(const httplib::Request& req) {
         last_result_.value = req.has_param("value") ? req.get_param_value("value") : "";
         last_result_.has_result = true;
         
+        last_result_.scan_results.clear();
+        
         grpc::ServerContext context;
         if (last_result_.op == "GET") {
             WatzupGetRequest g_req;
@@ -29,7 +31,7 @@ void QueryStatusModule::HandleRequest(const httplib::Request& req) {
             auto status = service_->Get(&context, &g_req, &g_res);
             last_result_.status = status.ok() ? "OK" : absl::StrFormat("gRPC Error: %s", status.error_message());
             if (status.ok()) {
-                last_result_.status = absl::StrFormat("Status: %d", g_res.status().code());
+                last_result_.status = absl::StrFormat("Status: %d (%s)", g_res.status().code(), g_res.status().message());
                 last_result_.value_result = g_res.value();
             }
         } else if (last_result_.op == "PUT") {
@@ -38,21 +40,30 @@ void QueryStatusModule::HandleRequest(const httplib::Request& req) {
             p_req.set_value(last_result_.value);
             WatzupPutResponse p_res;
             auto status = service_->Put(&context, &p_req, &p_res);
-            last_result_.status = status.ok() ? absl::StrFormat("Status: %d", p_res.status().code()) : absl::StrFormat("gRPC Error: %s", status.error_message());
+            last_result_.status = status.ok() ? absl::StrFormat("Status: %d (%s)", p_res.status().code(), p_res.status().message()) : absl::StrFormat("gRPC Error: %s", status.error_message());
             last_result_.value_result = "";
         } else if (last_result_.op == "DELETE") {
             WatzupDeleteRequest d_req;
             d_req.set_key(last_result_.key);
             WatzupDeleteResponse d_res;
             auto status = service_->Delete(&context, &d_req, &d_res);
-            last_result_.status = status.ok() ? absl::StrFormat("Status: %d", d_res.status().code()) : absl::StrFormat("gRPC Error: %s", status.error_message());
+            last_result_.status = status.ok() ? absl::StrFormat("Status: %d (%s)", d_res.status().code(), d_res.status().message()) : absl::StrFormat("gRPC Error: %s", status.error_message());
+            last_result_.value_result = "";
+        } else if (last_result_.op == "SCAN") {
+            std::vector<std::pair<std::string, std::string>> out;
+            std::string status_text;
+            bool ok = service_->DebugScanCollect(last_result_.key, last_result_.value, 100, out, &status_text);
+            last_result_.status = ok ? status_text : absl::StrFormat("gRPC Error: %s", status_text);
+            for (const auto& kv : out) {
+                last_result_.scan_results.push_back({kv.first, kv.second});
+            }
             last_result_.value_result = "";
         }
     }
 }
 
 std::string QueryStatusModule::GetHtml() {
-    ctemplate::StringToTemplateCache("query", templates::query, ctemplate::DO_NOT_STRIP);
+    ctemplate::StringToTemplateCache("query", templates::query, templates::query_size, ctemplate::DO_NOT_STRIP);
     ctemplate::TemplateDictionary dict("query_dict");
     
     dict.SetValue("KEY", last_result_.key);
@@ -60,13 +71,24 @@ std::string QueryStatusModule::GetHtml() {
     if (last_result_.op == "GET") dict.SetValue("OP_GET_SELECTED", "selected");
     else if (last_result_.op == "PUT") dict.SetValue("OP_PUT_SELECTED", "selected");
     else if (last_result_.op == "DELETE") dict.SetValue("OP_DELETE_SELECTED", "selected");
+    else if (last_result_.op == "SCAN") dict.SetValue("OP_SCAN_SELECTED", "selected");
 
     auto debug = service_->GetLastOpDebug();
     if (last_result_.has_result) {
         dict.ShowSection("HAS_RESULT");
         dict.SetValue("STATUS", last_result_.status);
-        if (!last_result_.value_result.empty()) {
+        if (last_result_.op == "GET" && !last_result_.value_result.empty()) {
+            dict.ShowSection("SHOW_VALUE");
             dict.SetValue("VALUE_RESULT", last_result_.value_result);
+        }
+        
+        if (!last_result_.scan_results.empty()) {
+            dict.ShowSection("SHOW_SCAN_RESULTS");
+            for (const auto& kv : last_result_.scan_results) {
+                auto* kv_dict = dict.AddSectionDictionary("SCAN_RESULTS");
+                kv_dict->SetValue("K", kv.k);
+                kv_dict->SetValue("V", kv.v);
+            }
         }
         dict.SetValue("CLUSTER_ID", std::to_string(debug.cluster_id));
         dict.SetValue("WATZLET_ADDR", debug.watzlet_address);

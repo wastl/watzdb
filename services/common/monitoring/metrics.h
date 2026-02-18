@@ -20,7 +20,7 @@ public:
     void Initialize(std::shared_ptr<prometheus::Registry> registry);
 
     void RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms, 
-                   const google::protobuf::Message* request = nullptr, const google::protobuf::Message* response = nullptr, bool incoming = true);
+                   const std::string& request_text = "", const std::string& response_text = "", bool incoming = true);
 
     void UpdateProcessMetrics();
 

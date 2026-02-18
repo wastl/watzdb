@@ -47,3 +47,23 @@
         </div>
     </div>
 </div>
+
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Last 5 Outgoing Requests</p></header>
+    <div class="card-content">
+        <div class="content">
+            {{#OUTGOING}}
+            <div class="box">
+                <strong>{{SERVICE}}/{{METHOD}}</strong> - {{STATUS}} ({{LATENCY}} ms) at {{TIME}}<br/>
+                <details>
+                    <summary>Request/Response</summary>
+                    <div class="columns">
+                        <div class="column"><h6>Request</h6><pre>{{REQUEST}}</pre></div>
+                        <div class="column"><h6>Response</h6><pre>{{RESPONSE}}</pre></div>
+                    </div>
+                </details>
+            </div>
+            {{/OUTGOING}}
+        </div>
+    </div>
+</div>

@@ -101,7 +101,7 @@ std::string LogStatusModule::GetHtml() {
     content << "</pre>";
     content << nav.str();
 
-    ctemplate::StringToTemplateCache("logs", templates::logs_info, ctemplate::DO_NOT_STRIP);
+    ctemplate::StringToTemplateCache("logs", templates::logs_info, templates::logs_info_size, ctemplate::DO_NOT_STRIP);
     ctemplate::TemplateDictionary dict("logs");
     dict.SetValue("LOG_CONTENT", content.str());
 

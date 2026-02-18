@@ -5,24 +5,46 @@
             <div class="field has-addons">
                 <div class="control">
                     <span class="select">
-                        <select name="op">
+                        <select name="op" id="op-select" onchange="updateForm()">
                             <option value="GET" {{OP_GET_SELECTED}}>GET</option>
                             <option value="PUT" {{OP_PUT_SELECTED}}>PUT</option>
                             <option value="DELETE" {{OP_DELETE_SELECTED}}>DELETE</option>
+                            <option value="SCAN" {{OP_SCAN_SELECTED}}>SCAN</option>
                         </select>
                     </span>
                 </div>
                 <div class="control is-expanded">
-                    <input class="input" type="text" name="key" placeholder="Key" value="{{KEY}}">
+                    <input class="input" type="text" name="key" id="key-input" placeholder="Key" value="{{KEY}}">
                 </div>
                 <div class="control is-expanded">
-                    <input class="input" type="text" name="value" placeholder="Value (for PUT)" value="{{VALUE}}">
+                    <input class="input" type="text" name="value" id="value-input" placeholder="Value (for PUT)" value="{{VALUE}}">
                 </div>
                 <div class="control">
                     <button class="button is-link" type="submit">Execute</button>
                 </div>
             </div>
         </form>
+        <script>
+            function updateForm() {
+                var op = document.getElementById('op-select').value;
+                var keyInput = document.getElementById('key-input');
+                var valueInput = document.getElementById('value-input');
+                
+                if (op === 'GET' || op === 'DELETE') {
+                    keyInput.placeholder = 'Key';
+                    valueInput.style.display = 'none';
+                } else if (op === 'PUT') {
+                    keyInput.placeholder = 'Key';
+                    valueInput.style.display = 'block';
+                    valueInput.placeholder = 'Value';
+                } else if (op === 'SCAN') {
+                    keyInput.placeholder = 'Start Key';
+                    valueInput.style.display = 'block';
+                    valueInput.placeholder = 'End Key';
+                }
+            }
+            updateForm();
+        </script>
     </div>
 </div>
 
@@ -32,7 +54,19 @@
     <div class="card-content">
         <div class="content">
             <p><strong>Status:</strong> {{STATUS}}</p>
-            {{#VALUE_RESULT}}<p><strong>Value:</strong> <code>{{VALUE_RESULT}}</code></p>{{/VALUE_RESULT}}
+            {{#SHOW_VALUE}}<p><strong>Value:</strong> <code>{{VALUE_RESULT}}</code></p>{{/SHOW_VALUE}}
+            {{#SHOW_SCAN_RESULTS}}
+            <table class="table is-striped is-narrow is-fullwidth">
+                <thead>
+                    <tr><th>Key</th><th>Value</th></tr>
+                </thead>
+                <tbody>
+                    {{#SCAN_RESULTS}}
+                    <tr><td><code>{{K}}</code></td><td><code>{{V}}</code></td></tr>
+                    {{/SCAN_RESULTS}}
+                </tbody>
+            </table>
+            {{/SHOW_SCAN_RESULTS}}
             <hr>
             <h5>Forwarding Details</h5>
             <ul>

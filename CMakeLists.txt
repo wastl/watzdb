@@ -137,6 +137,8 @@ add_library(watzdb_status STATIC
         services/common/status/watzup_module.cc
         services/common/status/query_module.cc
         services/common/status/rpc_trace.cc
+        services/common/status/storage_module.cc
+        services/common/status/monitoring_module.cc
 )
 target_include_directories(watzdb_status PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_status PUBLIC

@@ -1,0 +1,33 @@
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Prometheus</p></header>
+    <div class="card-content">
+        <div class="content">
+            {{#HAS_PROM}}<p>Metrics endpoint: <a href="{{PROM_URL}}">{{PROM_URL}}</a></p>{{/HAS_PROM}}
+            {{#NO_PROM}}<p>Prometheus is not enabled for this task.</p>{{/NO_PROM}}
+        </div>
+    </div>
+</div>
+
+{{#HAS_PROM}}
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">RPC Traffic (last hour)</p></header>
+    <div class="card-content">
+        <div class="columns">
+            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#RPC_IN}}{{SRC}}{{/RPC_IN}}"></iframe></div>
+            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#RPC_OUT}}{{SRC}}{{/RPC_OUT}}"></iframe></div>
+            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#RPC_ERR}}{{SRC}}{{/RPC_ERR}}"></iframe></div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">System (last hour)</p></header>
+    <div class="card-content">
+        <div class="columns">
+            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#MEM}}{{SRC}}{{/MEM}}"></iframe></div>
+            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#CPU}}{{SRC}}{{/CPU}}"></iframe></div>
+            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#DISK}}{{SRC}}{{/DISK}}"></iframe></div>
+        </div>
+    </div>
+</div>
+{{/HAS_PROM}}

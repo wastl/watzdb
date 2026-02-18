@@ -23,8 +23,8 @@ public:
                 const std::string& method,
                 const std::string& status,
                 double latency_ms,
-                const google::protobuf::Message* request = nullptr,
-                const google::protobuf::Message* response = nullptr,
+                const std::string& request_text = "",
+                const std::string& response_text = "",
                 bool incoming = true);
 
     std::vector<RpcStats> GetRpcStats() const;

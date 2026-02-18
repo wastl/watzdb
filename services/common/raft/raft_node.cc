@@ -1,7 +1,7 @@
 #include "raft_node.h"
 #include "state_machine.h"
 #include "services/common/system_info.h"
-#include "services/common/absl_nuraft_logger.h"
+#include "absl_nuraft_logger.h"
 #include "absl/log/log.h"
 #include "grpc_transport.h"
 

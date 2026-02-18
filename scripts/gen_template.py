@@ -18,6 +18,13 @@ if ')RAW"' in content:
     sys.exit(1)
 
 with open(output_file, 'w') as f:
-    f.write(f"namespace watzdb {{ namespace templates {{ const char* {var_name} = R\"RAW(\n")
+    # Emit both the string and its size so C++ can use the 4-arg ctemplate API safely
+    f.write(f"namespace watzdb {{ namespace templates {{ ")
+    f.write(f"const char* {var_name} = R\"RAW(\n")
     f.write(content)
-    f.write("\n)RAW\"; } }\n")
+    f.write("\n)RAW\"; ")
+    # Use sizeof on the same raw string to ensure compile-time accurate size (minus null terminator)
+    f.write(f"constexpr size_t {var_name}_size = sizeof(R\"RAW(\n")
+    f.write(content)
+    f.write("\n)RAW\") - 1; ")
+    f.write("} }\n")

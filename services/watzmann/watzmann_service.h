@@ -57,7 +57,7 @@ public:
     bool IsLeader();
 
 private:
-    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req = nullptr, const google::protobuf::Message* res = nullptr);
+    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text = "", const std::string& res_text = "");
 
     int32_t prefix_len_;
     int32_t num_shards_;

@@ -1,6 +1,7 @@
 #include "watzup_service.h"
 #include "absl/log/log.h"
 #include "services/common/monitoring/metrics.h"
+#include <google/protobuf/text_format.h>
 #include "absl/strings/str_format.h"
 #include <algorithm>
 #include <random>
@@ -9,11 +10,17 @@
 #include <thread>
 #include "services/common/net_util.h"
 #include "services/common/config/config_utils.h"
+#include "services/common/interceptor/interceptor.h"
 
 namespace watzdb {
 
 static void RecordProxyRpc(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req, const google::protobuf::Message* res) {
-    Metrics::Get().RecordRpc("WatzupProxy", method, status, latency_ms, req, res, true);
+    std::string req_text, res_text;
+    google::protobuf::TextFormat::Printer printer;
+    printer.SetSingleLineMode(true);
+    if (req) printer.PrintToString(*req, &req_text);
+    if (res) printer.PrintToString(*res, &res_text);
+    Metrics::Get().RecordRpc("WatzupProxy", method, status, latency_ms, req_text, res_text, true);
 }
 
 WatzupProxyImpl::WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& config)
@@ -40,7 +47,10 @@ WatzupProxyImpl::WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& c
             
             grpc::ChannelArguments args;
             args.SetLoadBalancingPolicyName("round_robin");
-            auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
+            std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
+            interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
+            auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
+                target, grpc::InsecureChannelCredentials(), args, std::move(interceptors));
             stubs->watzmann_stub = Watzmann::NewStub(channel);
         }
         
@@ -64,7 +74,10 @@ WatzupProxyImpl::~WatzupProxyImpl() {
 Watzlet::StubInterface* WatzupProxyImpl::GetWatzletStub(const std::string& address, ClusterStubs& stubs) {
     std::lock_guard<std::mutex> lock(stubs.mutex);
     if (stubs.watzlet_stubs.find(address) == stubs.watzlet_stubs.end()) {
-        auto channel = grpc::CreateChannel(address, grpc::InsecureChannelCredentials());
+        std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
+        interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
+        auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
+            address, grpc::InsecureChannelCredentials(), grpc::ChannelArguments(), std::move(interceptors));
         stubs.watzlet_stubs[address] = Watzlet::NewStub(channel);
     }
     return stubs.watzlet_stubs[address].get();
@@ -331,6 +344,46 @@ record:
     return final_status;
 }
 
+bool WatzupProxyImpl::DebugScanCollect(const std::string& start_key, const std::string& end_key, int32_t limit,
+                          std::vector<std::pair<std::string, std::string>>& out_kvs,
+                          std::string* status_text) {
+    if (status_text) *status_text = "Error";
+    LookupResponse lookup = LookupKey(start_key, local_cluster_id_);
+    if (lookup.status().code() == Status::OK) {
+        std::vector<std::string> addresses;
+        if (!lookup.leader_address().empty()) addresses.push_back(lookup.leader_address());
+        for (const auto& addr : lookup.follower_addresses()) addresses.push_back(addr);
+        static thread_local std::mt19937 g(std::random_device{}());
+        std::shuffle(addresses.begin(), addresses.end(), g);
+        for (const auto& addr : addresses) {
+            auto stub = GetWatzletStub(addr, *clusters_[local_cluster_id_]);
+            grpc::ClientContext cctx;
+            watzdb::ScanRequest wreq;
+            wreq.set_start_key(start_key);
+            wreq.set_end_key(end_key);
+            wreq.set_limit(limit);
+            auto reader = stub->Scan(&cctx, wreq);
+            watzdb::ScanResponse wresp;
+            bool any = false;
+            while (reader->Read(&wresp)) {
+                any = true;
+                for (const auto& kv : wresp.kvs()) {
+                    out_kvs.emplace_back(kv.key(), kv.value());
+                    if ((int)out_kvs.size() >= limit && limit > 0) break;
+                }
+                if ((int)out_kvs.size() >= limit && limit > 0) break;
+            }
+            auto s = reader->Finish();
+            if (s.ok()) {
+                if (status_text) *status_text = any ? "OK" : "OK (no results)";
+                return true;
+            }
+        }
+    }
+    if (status_text) *status_text = "Failed to perform Scan in cluster";
+    return false;
+}
+
 grpc::Status WatzupProxyImpl::WriteBatch(grpc::ServerContext* context, grpc::ServerReader<WatzupWriteBatchRequest>* reader, WatzupWriteBatchResponse* response) {
     LOG(INFO) << "Watzup: WriteBatch called";
     auto start = std::chrono::steady_clock::now();
@@ -437,7 +490,12 @@ void WatzupProxyImpl::ReportToWatzmann() {
                 auto s = stub->RegisterWatzup(&context, req, &resp);
                 success = s.ok() && resp.status().code() == Status::OK;
                 
-                Metrics::Get().RecordRpc("Watzmann", "RegisterWatzup", success ? "OK" : "Error", 0.0, &req, &resp, false);
+                std::string req_str, res_str;
+                google::protobuf::TextFormat::Printer printer;
+                printer.SetSingleLineMode(true);
+                printer.PrintToString(req, &req_str);
+                printer.PrintToString(resp, &res_str);
+                Metrics::Get().RecordRpc("Watzmann", "RegisterWatzup", success ? "OK" : "Error", 0.0, req_str, res_str, false);
                 
                 if (success) {
                     VLOG(1) << "Registered Watzup with Watzmann: " << grpc_address;

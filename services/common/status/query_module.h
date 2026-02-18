@@ -25,6 +25,11 @@ private:
         std::string value;
         std::string status;
         std::string value_result;
+        struct KV {
+            std::string k;
+            std::string v;
+        };
+        std::vector<KV> scan_results;
         bool has_result = false;
     };
     QueryResult last_result_;

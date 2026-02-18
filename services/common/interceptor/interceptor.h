@@ -21,8 +21,8 @@ private:
     std::string service_name_;
     std::string method_name_;
     std::chrono::steady_clock::time_point start_time_;
-    const google::protobuf::Message* request_ = nullptr;
-    const google::protobuf::Message* response_ = nullptr;
+    std::string request_text_;
+    std::string response_text_;
 };
 
 class TracingInterceptorFactory : public grpc::experimental::ServerInterceptorFactoryInterface {

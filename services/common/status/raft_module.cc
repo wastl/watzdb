@@ -10,7 +10,7 @@ std::string RaftStatusModule::GetModuleName() const { return "Raft"; }
 std::string RaftStatusModule::GetModuleId() const { return "raft"; }
 
 std::string RaftStatusModule::GetHtml() {
-    ctemplate::StringToTemplateCache("raft", templates::raft_info, ctemplate::DO_NOT_STRIP);
+    ctemplate::StringToTemplateCache("raft", templates::raft_info, templates::raft_info_size, ctemplate::DO_NOT_STRIP);
     ctemplate::TemplateDictionary dict("raft_dict");
     auto status = RaftStatusManager::Get().GetStatus();
     auto participants = SystemInfo::Get().GetRaftParticipants();

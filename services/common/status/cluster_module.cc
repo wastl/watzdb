@@ -13,7 +13,7 @@ std::string ClusterStatusModule::GetModuleName() const { return "Cluster"; }
 std::string ClusterStatusModule::GetModuleId() const { return "cluster"; }
 
 std::string ClusterStatusModule::GetHtml() {
-    ctemplate::StringToTemplateCache("cluster", templates::cluster_info, ctemplate::DO_NOT_STRIP);
+    ctemplate::StringToTemplateCache("cluster", templates::cluster_info, templates::cluster_info_size, ctemplate::DO_NOT_STRIP);
     ctemplate::TemplateDictionary dict("cluster_dict");
     auto watzlets = service_->GetWatzlets();
     auto watzups = service_->GetWatzups();

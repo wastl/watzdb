@@ -15,8 +15,8 @@ void RpcTrace::Record(const std::string& service,
                       const std::string& method,
                       const std::string& status,
                       double latency_ms,
-                      const google::protobuf::Message* request,
-                      const google::protobuf::Message* response,
+                      const std::string& request_text,
+                      const std::string& response_text,
                       bool incoming) {
     RpcRequestInfo info;
     info.service = service;
@@ -29,29 +29,8 @@ void RpcTrace::Record(const std::string& service,
     char buf[100];
     std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", std::localtime(&now_c));
     info.start_time = buf;
-
-    if (request) {
-        try {
-            google::protobuf::TextFormat::Printer printer;
-            printer.SetSingleLineMode(true);
-            if (!printer.PrintToString(*request, &info.request_text)) {
-                info.request_text = "[Failed to serialize request to text]";
-            }
-        } catch (...) {
-            info.request_text = "[Exception during serialization]";
-        }
-    }
-    if (response) {
-        try {
-            google::protobuf::TextFormat::Printer printer;
-            printer.SetSingleLineMode(true);
-            if (!printer.PrintToString(*response, &info.response_text)) {
-                info.response_text = "[Failed to serialize response to text]";
-            }
-        } catch (...) {
-            info.response_text = "[Exception during serialization]";
-        }
-    }
+    info.request_text = request_text;
+    info.response_text = response_text;
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
