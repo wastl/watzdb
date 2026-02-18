@@ -97,6 +97,13 @@ int main(int argc, char** argv) {
         watzlet_config.mutable_prometheus()->set_port(absl::GetFlag(FLAGS_prom_port));
     }
     
+    // Block signals in this thread and all future threads
+    sigset_t set;
+    sigemptyset(&set);
+    sigaddset(&set, SIGINT);
+    sigaddset(&set, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &set, nullptr);
+
     watzdb::WatzletServer server(watzlet_config, global_config);
     auto status = server.Initialize();
     if (!status.ok()) {
@@ -105,18 +112,17 @@ int main(int argc, char** argv) {
     }
     
     watzdb::SystemInfo::Get().SetShutdownCallback([&server]() {
-        LOG(INFO) << "Shutdown signal received, stopping Watzlet...";
         server.Stop();
     });
     
-    std::signal(SIGINT, [](int) { 
-        LOG(INFO) << "Caught SIGINT";
-        watzdb::SystemInfo::Get().Shutdown(); 
+    std::thread signal_thread([&set]() {
+        int sig;
+        if (sigwait(&set, &sig) == 0) {
+            LOG(INFO) << "Caught signal " << sig;
+            watzdb::SystemInfo::Get().Shutdown();
+        }
     });
-    std::signal(SIGTERM, [](int) { 
-        LOG(INFO) << "Caught SIGTERM";
-        watzdb::SystemInfo::Get().Shutdown(); 
-    });
+    signal_thread.detach();
 
     server.Run();
 

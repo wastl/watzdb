@@ -94,6 +94,35 @@ message WatzmannJoinClusterResponse {
     Status status = 1;
 }
 
+// Snapshot messages for Watzmann state persistence
+message WatzletSnapshot {
+  int32 id = 1;
+  string grpc_address = 2;
+  string web_address = 3;
+  string prom_address = 4;
+  int64 num_keys = 5;
+  int64 data_size = 6;
+  bool is_leader = 7;
+}
+
+message WatzupSnapshot {
+  int32 id = 1;
+  string grpc_address = 2;
+  string web_address = 3;
+  string prom_address = 4;
+}
+
+message ShardLeader {
+  int32 shard_id = 1;
+  string leader_address = 2;
+}
+
+message WatzmannSnapshot {
+  repeated WatzletSnapshot watzlets = 1;
+  repeated WatzupSnapshot watzups = 2;
+  repeated ShardLeader leaders = 3;
+}
+
 /**
  * Control plane service for managing WatzDB clusters.
  */

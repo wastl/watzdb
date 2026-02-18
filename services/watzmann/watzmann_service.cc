@@ -32,11 +32,12 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
             } else {
                 LOG(ERROR) << "Watzmann: Raft error for RegisterWatzlet: " << status.message();
                 if (status.code() == absl::StatusCode::kFailedPrecondition) {
-                    // In minimal single-node setups, leadership may not be established yet.
-                    // Apply the registration locally and return OK to keep tests stable.
-                    ApplyRegister(*request);
-                    response->mutable_status()->set_code(Status::OK);
-                    return grpc::Status::OK;
+                    // This node is not the leader. NuRaft auto-forwarding will handle it if enabled,
+                    // but SendEntry returned FailedPrecondition if it's still not accepted.
+                    // We should return NOT_LEADER so the client can retry with the correct leader if they want,
+                    // or just return the error.
+                    response->mutable_status()->set_code(Status::NOT_LEADER);
+                    response->mutable_status()->set_message(std::string(status.message()));
                 } else {
                     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
                     response->mutable_status()->set_message(std::string(status.message()));
@@ -84,11 +85,8 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
             } else {
                 LOG(ERROR) << "Watzmann: Raft error for RegisterWatzup: " << status.message();
                 if (status.code() == absl::StatusCode::kFailedPrecondition) {
-                    // In minimal single-node setups, leadership may not be established yet.
-                    // Apply the registration locally and return OK to keep tests stable.
-                    ApplyRegisterWatzup(*request);
-                    response->mutable_status()->set_code(Status::OK);
-                    return grpc::Status::OK;
+                    response->mutable_status()->set_code(Status::NOT_LEADER);
+                    response->mutable_status()->set_message(std::string(status.message()));
                 } else {
                     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
                     response->mutable_status()->set_message(std::string(status.message()));
@@ -237,6 +235,75 @@ grpc::Status WatzmannServiceImpl::JoinCluster(grpc::ServerContext* context, cons
     }
 
     return grpc::Status::OK;
+}
+
+std::string WatzmannServiceImpl::ExportSnapshot() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    WatzmannSnapshot snap;
+    for (const auto& [addr, info] : watzlets_) {
+        auto* w = snap.add_watzlets();
+        w->set_id(info.id);
+        w->set_grpc_address(info.grpc_address);
+        w->set_web_address(info.web_address);
+        w->set_prom_address(info.prom_address);
+        w->set_num_keys(info.num_keys);
+        w->set_data_size(info.data_size);
+        w->set_is_leader(info.is_leader);
+    }
+    for (const auto& [id_str, info] : watzups_) {
+        auto* u = snap.add_watzups();
+        u->set_id(info.id);
+        u->set_grpc_address(info.grpc_address);
+        u->set_web_address(info.web_address);
+        u->set_prom_address(info.prom_address);
+    }
+    for (const auto& [shard, addr2] : leaders_) {
+        auto* l = snap.add_leaders();
+        l->set_shard_id(shard);
+        l->set_leader_address(addr2);
+    }
+    return snap.SerializeAsString();
+}
+
+void WatzmannServiceImpl::ImportSnapshot(const std::string& data) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    WatzmannSnapshot snap;
+    if (!snap.ParseFromString(data)) {
+        // Ignore invalid snapshot payloads
+        return;
+    }
+    std::map<std::string, WatzletInfo> new_watzlets;
+    std::map<std::string, WatzupInfo> new_watzups;
+    std::map<int32_t, std::string> new_leaders;
+
+    for (const auto& w : snap.watzlets()) {
+        WatzletInfo info;
+        info.id = w.id();
+        info.grpc_address = w.grpc_address();
+        info.web_address = w.web_address();
+        info.prom_address = w.prom_address();
+        info.num_keys = w.num_keys();
+        info.data_size = w.data_size();
+        info.is_leader = w.is_leader();
+        info.last_seen = std::chrono::system_clock::now();
+        new_watzlets[info.grpc_address] = info;
+    }
+    for (const auto& u : snap.watzups()) {
+        WatzupInfo info;
+        info.id = u.id();
+        info.grpc_address = u.grpc_address();
+        info.web_address = u.web_address();
+        info.prom_address = u.prom_address();
+        info.last_seen = std::chrono::system_clock::now();
+        new_watzups[std::to_string(info.id)] = info;
+    }
+    for (const auto& l : snap.leaders()) {
+        new_leaders[l.shard_id()] = l.leader_address();
+    }
+
+    watzlets_.swap(new_watzlets);
+    watzups_.swap(new_watzups);
+    leaders_.swap(new_leaders);
 }
 
 } // namespace watzdb

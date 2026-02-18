@@ -59,6 +59,11 @@ public:
      */
     virtual absl::Status ApplyEntry(const RaftLogEntry& entry) = 0;
 
+    // Snapshot hooks for application state. Default: empty snapshot, no-op apply.
+    // Derived classes should override to persist/restore their state.
+    virtual std::string SerializeSnapshot() { return std::string(); }
+    virtual absl::Status ApplySnapshot(const std::string& snapshot_bytes, uint64_t /*last_idx*/, uint64_t /*last_term*/) { return absl::OkStatus(); }
+
     /**
      * @brief Join an existing cluster by adding this node or another server.
      * @param server_id ID of the server to add.

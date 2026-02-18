@@ -245,6 +245,11 @@ target_link_libraries(watzdb_cpp_client PRIVATE watzdb_proto)
 # target_link_options(watzdb_cpp_client PRIVATE -static)
 add_dependencies(watzdb_cpp_client watzdb_proto_gen)
 
+# C++ CSV Importer
+add_executable(import_csv_cpp clients/cpp/import_csv.cc)
+target_link_libraries(import_csv_cpp PRIVATE watzdb_proto absl::flags_parse rapidcsv)
+add_dependencies(import_csv_cpp watzdb_proto_gen)
+
 # 8. Tests
 enable_testing()
 find_package(GTest REQUIRED)
@@ -293,6 +298,7 @@ add_watz_test_target(RaftTests
         tests/raft/raft_integration_test.cc
         tests/raft/raft_persistence_test.cc
         tests/raft/raft_corner_test.cc
+        tests/raft/raft_snapshot_test.cc
 )
 
 # StatusTests

@@ -14,6 +14,7 @@ protected:
         
         auto* watzmann = cluster->add_watzmann();
         watzmann->mutable_rpc()->set_port(50001);
+        watzmann->set_hostname("host1");
         
         auto* watzlet = cluster->add_watzlet();
         watzlet->mutable_rpc()->set_port(50101);
@@ -58,7 +59,7 @@ TEST_F(ConfigUtilsTest, GetWatzmannEndpoints) {
     GlobalConfig config = CreateSampleConfig();
     auto endpoints = ConfigUtils::GetWatzmannEndpoints(config.clusters(0));
     ASSERT_EQ(endpoints.size(), 1);
-    EXPECT_EQ(endpoints[0], "localhost:50001");
+    EXPECT_EQ(endpoints[0], "host1:50001");
 }
 
 TEST_F(ConfigUtilsTest, GetClusterConfig) {

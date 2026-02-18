@@ -48,6 +48,17 @@ void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
         .Help("Current number of threads")
         .Register(*registry_);
 
+    // Additional gauges for Monitoring charts
+    cpu_seconds_total_family_ = &prometheus::BuildGauge()
+        .Name("process_cpu_seconds_total")
+        .Help("Total user+system CPU time consumed by the process in seconds")
+        .Register(*registry_);
+
+    disk_used_bytes_family_ = &prometheus::BuildGauge()
+        .Name("disk_used_bytes")
+        .Help("Approximate disk usage in bytes for the primary data path (DB if present)")
+        .Register(*registry_);
+
     auto& found_family = prometheus::BuildGauge()
         .Name("found")
         .Help("Set to one if the task is found")
@@ -124,6 +135,17 @@ void Metrics::UpdateProcessMetrics() {
     }
     if (num_threads_family_) {
         num_threads_family_->Add({}).Set(SystemInfo::Get().GetNumThreads());
+    }
+    if (cpu_seconds_total_family_) {
+        cpu_seconds_total_family_->Add({}).Set(info.cpu_usage);
+    }
+    if (disk_used_bytes_family_) {
+        auto& sys = SystemInfo::Get();
+        auto stats = sys.GetStorageStats(sys.GetDbPath());
+        // Fallback to raft log or log file if DB path not set
+        if (stats.path.empty()) stats = sys.GetStorageStats(sys.GetRaftLogPath());
+        if (stats.path.empty()) stats = sys.GetStorageStats(sys.GetLogFile());
+        disk_used_bytes_family_->Add({}).Set((double)stats.size_bytes);
     }
 }
 

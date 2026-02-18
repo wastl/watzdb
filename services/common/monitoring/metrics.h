@@ -38,9 +38,12 @@ private:
     prometheus::Family<prometheus::Counter>* rpc_error_family_{nullptr};
     prometheus::Family<prometheus::Histogram>* rpc_latency_family_{nullptr};
     
+    // Process/resource gauges
     prometheus::Family<prometheus::Gauge>* mem_rss_family_{nullptr};
     prometheus::Family<prometheus::Gauge>* mem_vss_{nullptr};
     prometheus::Family<prometheus::Gauge>* num_threads_family_{nullptr};
+    prometheus::Family<prometheus::Gauge>* cpu_seconds_total_family_{nullptr};
+    prometheus::Family<prometheus::Gauge>* disk_used_bytes_family_{nullptr};
 
     struct MethodStats {
         long calls = 0;

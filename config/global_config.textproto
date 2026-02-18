@@ -4,26 +4,26 @@ clusters {
     rpc { port: 50061 }
     web { port: 8080 }
     prometheus { port: 9092 }
-    raft { raft_endpoint: "localhost:6002" }
+    raft { raft_endpoint: "localhost:6002", log_mode: DISK, log_path: "/tmp/watzdb/raft/watzmann_0.bin" }
   }
   watzmann {
     rpc { port: 50062 }
     web { port: 8081 }
     prometheus { port: 9093 }
-    raft { raft_endpoint: "localhost:6003" }
+    raft { raft_endpoint: "localhost:6003", log_mode: DISK, log_path: "/tmp/watzdb/raft/watzmann_1.bin" }
   }
   watzmann {
     rpc { port: 50063 }
     web { port: 8082 }
     prometheus { port: 9094 }
-    raft { raft_endpoint: "localhost:6004" }
+    raft { raft_endpoint: "localhost:6004", log_mode: DISK, log_path: "/tmp/watzdb/raft/watzmann_2.bin" }
   }
   watzlet {
     rpc { port: 50051 }
     web { port: 8083 }
     prometheus { port: 9091 }
     db_path: "/tmp/watzlet_db_0"
-    raft { raft_endpoint: "localhost:6001" }
+    raft { raft_endpoint: "localhost:6001", log_mode: DISK, log_path: "/tmp/watzdb/raft/watzlet_0.bin" }
     heartbeat_interval_sec: 5
   }
   watzup {

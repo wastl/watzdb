@@ -20,6 +20,17 @@ public:
     WatzmannRaftNode(const raft::RaftConfig& config, WatzmannServiceImpl* service)
         : raft::RaftNode(config), service_(service) {}
 
+    std::string SerializeSnapshot() override {
+        if (!service_) return std::string();
+        return service_->ExportSnapshot();
+    }
+
+    absl::Status ApplySnapshot(const std::string& snapshot_bytes, uint64_t /*last_idx*/, uint64_t /*last_term*/) override {
+        if (!service_) return absl::FailedPreconditionError("Service not set");
+        service_->ImportSnapshot(snapshot_bytes);
+        return absl::OkStatus();
+    }
+
     absl::Status ApplyEntry(const RaftLogEntry& entry) override {
         if (!service_) return absl::FailedPreconditionError("Service not set");
 

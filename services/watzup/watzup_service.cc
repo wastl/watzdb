@@ -26,11 +26,10 @@ static void RecordProxyRpc(const std::string& method, const std::string& status,
 WatzupProxyImpl::WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& config)
     : local_cluster_id_(local_cluster_id), config_(config) {
     
-    // Initialize stubs for all clusters
+    // Initialize clusters with target endpoints; channels are created lazily
     for (int i = 0; i < config_.clusters_size(); ++i) {
         auto stubs = std::make_unique<ClusterStubs>();
         const auto& cluster = config_.clusters(i);
-        
         std::vector<std::string> endpoints = ConfigUtils::GetWatzmannEndpoints(cluster);
         std::string target;
         if (endpoints.size() > 1) {
@@ -38,22 +37,16 @@ WatzupProxyImpl::WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& c
         } else if (endpoints.size() == 1) {
             target = ResolveToIp(endpoints[0]);
         }
-        
         if (!target.empty()) {
             if (target.find(':') != std::string::npos && target.find("ipv4:") == std::string::npos) {
                 target = "ipv4:" + target;
             }
-            LOG(INFO) << "Watzup connecting to Watzmann for cluster " << i << " via target: " << target;
-            
-            grpc::ChannelArguments args;
-            args.SetLoadBalancingPolicyName("round_robin");
-            std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
-            interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
-            auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
-                target, grpc::InsecureChannelCredentials(), args, std::move(interceptors));
-            stubs->watzmann_stub = Watzmann::NewStub(channel);
+            LOG(INFO) << "Watzup prepared Watzmann target for cluster " << i << ": " << target;
+            stubs->watzmann.channel.reset();
+            stubs->watzmann.stub.reset();
+            stubs->watzmann.last_used = std::chrono::steady_clock::now();
+            stubs->watzmann_target = target;
         }
-        
         clusters_[i] = std::move(stubs);
     }
     
@@ -71,16 +64,78 @@ WatzupProxyImpl::~WatzupProxyImpl() {
     }
 }
 
-Watzlet::StubInterface* WatzupProxyImpl::GetWatzletStub(const std::string& address, ClusterStubs& stubs) {
-    std::lock_guard<std::mutex> lock(stubs.mutex);
-    if (stubs.watzlet_stubs.find(address) == stubs.watzlet_stubs.end()) {
+Watzmann::StubInterface* WatzupProxyImpl::GetWatzmannStub(int32_t cluster_id) {
+    auto it = clusters_.find(cluster_id);
+    if (it == clusters_.end()) return nullptr;
+    auto& cs = *it->second;
+    if (cs.watzmann_target.empty()) return nullptr;
+    auto now = std::chrono::steady_clock::now();
+    // Respect already injected stub (used in tests)
+    if (cs.watzmann.stub) {
+        cs.watzmann.last_used = now;
+        return cs.watzmann.stub.get();
+    }
+    bool need_recreate = false;
+    if (!cs.watzmann.channel || now - cs.watzmann.last_used > kChannelIdleTimeout ||
+        cs.watzmann.channel->GetState(true) == GRPC_CHANNEL_SHUTDOWN) {
+        need_recreate = true;
+    }
+    if (need_recreate) {
+        grpc::ChannelArguments args;
+        args.SetLoadBalancingPolicyName("round_robin");
+        args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
+        args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
+        args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
+        args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
         std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
         interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
         auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
-            address, grpc::InsecureChannelCredentials(), grpc::ChannelArguments(), std::move(interceptors));
-        stubs.watzlet_stubs[address] = Watzlet::NewStub(channel);
+            cs.watzmann_target, grpc::InsecureChannelCredentials(), args, std::move(interceptors));
+        cs.watzmann.channel = channel;
+        cs.watzmann.stub = Watzmann::NewStub(channel);
     }
-    return stubs.watzlet_stubs[address].get();
+    cs.watzmann.last_used = now;
+    return cs.watzmann.stub.get();
+}
+
+Watzlet::StubInterface* WatzupProxyImpl::GetWatzletStub(const std::string& address, ClusterStubs& stubs) {
+    std::lock_guard<std::mutex> lock(stubs.mutex);
+    auto now = std::chrono::steady_clock::now();
+    auto it = stubs.watzlet_stubs.find(address);
+    bool need_recreate = false;
+    if (it == stubs.watzlet_stubs.end()) {
+        need_recreate = true;
+    } else {
+        auto& t = it->second;
+        // Respect already injected stub (used in tests)
+        if (t.stub) {
+            t.last_used = now;
+            return t.stub.get();
+        }
+        if (!t.channel || now - t.last_used > kChannelIdleTimeout ||
+            t.channel->GetState(true) == GRPC_CHANNEL_SHUTDOWN) {
+            need_recreate = true;
+        }
+    }
+    if (need_recreate) {
+        std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
+        interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
+        grpc::ChannelArguments args;
+        args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
+        args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
+        args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
+        args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
+        auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
+            address, grpc::InsecureChannelCredentials(), args, std::move(interceptors));
+        ClusterStubs::TimedWatzletStub t;
+        t.channel = channel;
+        t.stub = Watzlet::NewStub(channel);
+        t.last_used = now;
+        stubs.watzlet_stubs[address] = std::move(t);
+    } else {
+        it->second.last_used = now;
+    }
+    return stubs.watzlet_stubs[address].stub.get();
 }
 
 LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, int32_t cluster_id) {
@@ -91,7 +146,7 @@ LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, int32_t cluste
         return resp;
     }
 
-    auto& stub = clusters_[cluster_id]->watzmann_stub;
+    auto* stub = GetWatzmannStub(cluster_id);
     if (!stub) {
         resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
         resp.mutable_status()->set_message(absl::StrFormat("No Watzmann stub for cluster: %d", cluster_id));
@@ -466,12 +521,24 @@ void WatzupProxyImpl::ReportToWatzmann() {
     const int max_retry_delay_ms = 5000;
 
     while (!stop_reporting_.load()) {
-        char hostname[256];
-        gethostname(hostname, sizeof(hostname));
+        std::string host_for_advertise;
+        do {
+            auto cl_st = ConfigUtils::GetClusterConfig(config_, local_cluster_id_);
+            if (cl_st.ok() && watzup_id_ >= 0 && watzup_id_ < cl_st->watzup_size()) {
+                const auto& wc = cl_st->watzup(watzup_id_);
+                if (!wc.hostname().empty()) {
+                    host_for_advertise = wc.hostname();
+                    break;
+                }
+            }
+            char hn[256];
+            gethostname(hn, sizeof(hn));
+            host_for_advertise = hn;
+        } while(false);
         
-        std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(hostname, rpc_port_);
-        std::string web_address = ConfigUtils::GetPublicWebAddress(hostname, web_port_);
-        std::string prom_address = ConfigUtils::GetPublicPromAddress(hostname, prom_port_);
+        std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(host_for_advertise, rpc_port_);
+        std::string web_address = ConfigUtils::GetPublicWebAddress(host_for_advertise, web_port_);
+        std::string prom_address = ConfigUtils::GetPublicPromAddress(host_for_advertise, prom_port_);
         
         RegisterWatzupRequest req;
         req.set_watzup_id(watzup_id_);
@@ -482,7 +549,7 @@ void WatzupProxyImpl::ReportToWatzmann() {
         bool success = false;
         auto it = clusters_.find(local_cluster_id_);
         if (it != clusters_.end()) {
-            auto& stub = it->second->watzmann_stub;
+            auto* stub = GetWatzmannStub(local_cluster_id_);
             if (stub) {
                 grpc::ClientContext context;
                 context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));

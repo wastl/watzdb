@@ -8,9 +8,10 @@
 namespace watzdb::raft {
     class StateMachineProxy : public StateMachine {
     public:
+        using StateMachine::StateMachine;
+    public:
         StateMachineProxy(RaftNode* node, std::shared_ptr<prometheus::Registry> reg, const std::string& name)
-            : StateMachine(reg, name), node_(node) {
-        }
+            : StateMachine(reg, name), node_(node) {}
 
         nuraft::ptr<nuraft::buffer> commit(const nuraft::ulong log_idx, nuraft::buffer& data) override {
             RaftLogEntry entry;
@@ -31,8 +32,71 @@ namespace watzdb::raft {
             return nullptr;
         }
 
+        // Snapshot plumbing: keep snapshot bytes in memory for send/receive.
+        void save_snapshot_data(nuraft::snapshot& /*s*/, const nuraft::ulong offset, nuraft::buffer& data) override {
+            // Receiving snapshot chunks from leader when syncing
+            std::lock_guard<std::mutex> lk(snapshot_mu_);
+            if (offset == 0) snapshot_bytes_.clear();
+            const size_t n = data.size();
+            snapshot_bytes_.insert(snapshot_bytes_.end(), data.data_begin(), data.data_begin() + n);
+        }
+
+        int read_snapshot_data(nuraft::snapshot& /*s*/, const nuraft::ulong offset, nuraft::buffer& data) override {
+            // Sending our snapshot bytes to a follower.
+            std::lock_guard<std::mutex> lk(snapshot_mu_);
+            if (offset >= snapshot_bytes_.size()) return 0;
+            size_t remain = snapshot_bytes_.size() - static_cast<size_t>(offset);
+            size_t to_copy = std::min(static_cast<size_t>(data.size()), remain);
+            std::memcpy(data.data_begin(), snapshot_bytes_.data() + offset, to_copy);
+            data.pos(0);
+            data.pos(to_copy);
+            return static_cast<int>(to_copy);
+        }
+
+        bool apply_snapshot(nuraft::snapshot& s) override {
+            // Apply received snapshot to application state.
+            std::string bytes;
+            {
+                std::lock_guard<std::mutex> lk(snapshot_mu_);
+                bytes.assign(reinterpret_cast<const char*>(snapshot_bytes_.data()), snapshot_bytes_.size());
+                // Update local last snapshot meta
+                auto buf = s.serialize();
+                last_snapshot_ = nuraft::snapshot::deserialize(*buf);
+            }
+            auto st = node_->ApplySnapshot(bytes, s.get_last_log_idx(), s.get_last_log_term());
+            if (st.ok()) {
+                last_committed_idx_ = s.get_last_log_idx();
+                return true;
+            }
+            LOG(ERROR) << "ApplySnapshot failed: " << st.message();
+            return false;
+        }
+
+        nuraft::ptr<nuraft::snapshot> last_snapshot() override {
+            std::lock_guard<std::mutex> lk(snapshot_mu_);
+            return last_snapshot_;
+        }
+
+        void create_snapshot(nuraft::snapshot& s, nuraft::async_result<bool>::handler_type& when_done) override {
+            // Capture current app state bytes and memorize snapshot meta.
+            std::string bytes = node_->SerializeSnapshot();
+            {
+                std::lock_guard<std::mutex> lk(snapshot_mu_);
+                snapshot_bytes_.assign(bytes.begin(), bytes.end());
+                auto buf = s.serialize();
+                last_snapshot_ = nuraft::snapshot::deserialize(*buf);
+            }
+            if (when_done) {
+                nuraft::ptr<std::exception> err;
+                bool res = true;
+                when_done(res, err);
+            }
+        }
+
     private:
         RaftNode* node_;
+        std::mutex snapshot_mu_;
+        std::vector<uint8_t> snapshot_bytes_;
     };
 
     RaftNode::RaftNode(const RaftConfig& config)
@@ -57,10 +121,25 @@ namespace watzdb::raft {
         sm_ = nuraft::cs_new<StateMachineProxy>(this, registry_, name_);
         smgr_ = nuraft::cs_new<StateManager>(srv_id_, endpoint_, config_.seed_endpoint, config_.log_path);
 
-        if (config_.log_path.empty()) {
-            SystemInfo::Get().SetRaftLogPath("in-memory (NuRaft)");
-        } else {
+        if (config_.log_mode == LogMode::DISK) {
+            // Ensure a log path exists; if none provided, derive a sane default.
+            if (config_.log_path.empty()) {
+                config_.log_path = "raft_log_" + std::to_string(config_.node_id) + ".bin";
+            }
+            // Try to ensure parent directory exists
+            try {
+                size_t slash = config_.log_path.find_last_of('/');
+                if (slash != std::string::npos) {
+                    std::string dir = config_.log_path.substr(0, slash);
+                    if (!dir.empty()) {
+                        std::error_code ec;
+                        std::filesystem::create_directories(dir, ec);
+                    }
+                }
+            } catch (...) {}
             SystemInfo::Get().SetRaftLogPath(config_.log_path);
+        } else {
+            SystemInfo::Get().SetRaftLogPath("in-memory (NuRaft)");
         }
 
         nuraft::raft_params params;
@@ -79,7 +158,7 @@ namespace watzdb::raft {
              params.election_timeout_upper_bound_ = 1000;
         }
 
-        nuraft::ptr<leveldb_raft::AbslNuRaftLogger> logger = nuraft::cs_new<leveldb_raft::AbslNuRaftLogger>(6);
+        nuraft::ptr<leveldb_raft::AbslNuRaftLogger> logger = nuraft::cs_new<leveldb_raft::AbslNuRaftLogger>(4);
 
         size_t colon = endpoint_.find(':');
         int port = (colon != std::string::npos) ? std::stoi(endpoint_.substr(colon + 1)) : 0;
@@ -128,6 +207,7 @@ namespace watzdb::raft {
                     sm_ptr->on_role_change(nuraft::srv_role::leader);
                 if (role_change_cb_)
                     role_change_cb_(nuraft::srv_role::leader);
+                UpdateParticipants();
             } else if (type == nuraft::cb_func::BecomeFollower) {
                 RaftStatusManager::Get().AddEvent("Became FOLLOWER");
                 auto status = RaftStatusManager::Get().GetStatus();
@@ -138,6 +218,10 @@ namespace watzdb::raft {
                     sm_ptr->on_role_change(nuraft::srv_role::follower);
                 if (role_change_cb_)
                     role_change_cb_(nuraft::srv_role::follower);
+                UpdateParticipants();
+            } else if (type == nuraft::cb_func::NewConfig) {
+                LOG(INFO) << "RAFT (" << srv_id_ << "): New cluster configuration detected";
+                UpdateParticipants();
             }
             return nuraft::cb_func::ReturnCode::Ok;
         });
@@ -149,9 +233,6 @@ namespace watzdb::raft {
         if (!raft_instance_)
             return absl::FailedPreconditionError("RaftNode not initialized");
 
-        if (!raft_instance_->is_leader())
-            return absl::FailedPreconditionError("Not the leader");
-
         size_t size = entry.ByteSizeLong();
         nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(size + 1);
         entry.SerializeToArray(buf->data(), size);
@@ -160,16 +241,42 @@ namespace watzdb::raft {
         buf->pos(0);
 
         auto result = raft_instance_->append_entries({buf});
-        if (result && result->get_accepted()) {
+        if (!result) {
+            return absl::InternalError("Failed to initiate append_entries");
+        }
+
+        if (result->get_accepted()) {
             return absl::OkStatus();
         }
 
-        return absl::InternalError("Entry not accepted");
+        auto result_code = result->get_result_code();
+        if (result_code == nuraft::cmd_result_code::NOT_LEADER) {
+            return absl::FailedPreconditionError("Not the leader");
+        }
+
+        return absl::InternalError(absl::StrFormat("Entry not accepted, code %d", (int)result_code));
     }
 
     absl::Status RaftNode::JoinCluster(int32_t server_id, const std::string& endpoint) {
         if (!raft_instance_)
             return absl::FailedPreconditionError("RaftNode not initialized");
+
+        // Idempotency guard: if the server ID or endpoint is already in the
+        // current configuration, consider this a success and return early.
+        try {
+            auto cur_cfg = raft_instance_->get_config();
+            if (cur_cfg) {
+                for (auto& s : cur_cfg->get_servers()) {
+                    if ((int32_t)s->get_id() == server_id || s->get_endpoint() == endpoint) {
+                        LOG(INFO) << "JoinCluster: server already present (id=" << (int)s->get_id()
+                                  << ", ep=" << s->get_endpoint() << ") — treating as success";
+                        return absl::OkStatus();
+                    }
+                }
+            }
+        } catch (...) {
+            // If config fetch fails, continue with add_srv.
+        }
 
         nuraft::srv_config srv(server_id, endpoint);
         auto result = raft_instance_->add_srv(srv);
@@ -184,6 +291,12 @@ namespace watzdb::raft {
             LOG(ERROR) << "JoinCluster: add_srv failed with code " << (int)result_code;
             if (result_code == nuraft::cmd_result_code::NOT_LEADER) {
                 return absl::FailedPreconditionError("Not the leader");
+            }
+            // NuRaft sometimes returns a transient failure while another add is in progress.
+            // Empirically this appears as code -7 with log "previous adding server is in progress".
+            // Surface this as UNAVAILABLE so callers will naturally retry with backoff.
+            if ((int)result_code == -7) {
+                return absl::UnavailableError("Previous add_srv in progress");
             }
             return absl::InternalError("add_srv failed");
         }
@@ -235,11 +348,26 @@ namespace watzdb::raft {
         if (!raft_instance_)
             return;
         auto config = raft_instance_->get_config();
+        std::map<std::string, SystemInfo::RaftParticipant> parts;
+        int32_t leader_id = -1;
+        try {
+            leader_id = (int32_t)raft_instance_->get_leader();
+        } catch (...) {
+            leader_id = -1;
+        }
+        std::string leader_endpoint;
         for (auto& srv : config->get_servers()) {
             SystemInfo::RaftParticipant p;
             p.id = srv->get_id();
             p.endpoint = srv->get_endpoint();
-            SystemInfo::Get().AddRaftParticipant(p.endpoint, p);
+            parts[p.endpoint] = p;
+            if ((int32_t)srv->get_id() == leader_id) {
+                leader_endpoint = p.endpoint;
+            }
+        }
+        SystemInfo::Get().SetRaftParticipants(parts);
+        if (!leader_endpoint.empty()) {
+            SystemInfo::Get().SetRaftLeader(leader_endpoint);
         }
     }
 

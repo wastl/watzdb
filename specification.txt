@@ -357,3 +357,17 @@ that runs all Raft tests. Choose a uniform naming scheme for the raft related te
 all aspects of RaftNodes and RaftServers. The functionalioty from raft_common_test.cc should be moved to the integration
 tests.
 
+----
+There's a critical problem in the configuration: we only store ports but we don't know which host or IP address to use
+for the gRPC, Web, Prometheus and Raft servers, so our implementation always defaults to localhost (which will not work in a
+multi-node setup). Let's fix this as follows:
+- add a new field to WatzletConfig, WatzupConfig and WatzmannConfig called "hostname" that specifies the (resolvable)
+  host or IP address to listen on for gRPC, Web, Prometheus, and Raft servers.
+- use the ports defined in RPCConfig, WebConfig, PrometheusConfig, and RaftConfig for the respective servers on that host.
+
+Update our implementation to use the hostname field. In watzup service, please also use the hostname field to construct
+the endpoint for the watzmann service to access.
+
+While we're at it, let's also improve WatzupService in a way that it keeps alive the gRPC connections to watzmann tasks
+and watzlet tasks and reuses them for subsequent requests. Only create a new connection if the previous one has been
+idle for a while or is dead.

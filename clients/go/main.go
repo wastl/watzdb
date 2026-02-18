@@ -18,8 +18,8 @@ type WatzdbClient struct {
 	conn *grpc.ClientConn
 }
 
-func NewWatzdbClient(watzmannAddresses []string) (*WatzdbClient, error) {
-	target := strings.Join(watzmannAddresses, ",")
+func NewWatzdbClient(watzupAddresses []string) (*WatzdbClient, error) {
+	target := strings.Join(watzupAddresses, ",")
 	conn, err := grpc.Dial(target,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDefaultServiceConfig(`{"loadBalancingConfig": [{"round_robin":{}}]}`),
@@ -30,47 +30,15 @@ func NewWatzdbClient(watzmannAddresses []string) (*WatzdbClient, error) {
 	return &WatzdbClient{conn: conn}, nil
 }
 
-func (c *WatzdbClient) lookup(key string) (*pb.LookupResponse, error) {
-	client := pb.NewWatzmannClient(c.conn)
-	return client.Lookup(context.Background(), &pb.LookupRequest{Key: key})
-}
-
 func (c *WatzdbClient) Put(key string, value string) error {
-	resp, err := c.lookup(key)
-	if err != nil {
-		return err
-	}
-
-	conn, err := grpc.Dial(resp.LeaderAddress, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	client := pb.NewWatzletClient(conn)
-	_, err = client.Put(context.Background(), &pb.PutRequest{Key: key, Value: []byte(value)})
+	client := pb.NewWatzupProxyClient(c.conn)
+	_, err := client.Put(context.Background(), &pb.WatzupPutRequest{Key: key, Value: []byte(value)})
 	return err
 }
 
 func (c *WatzdbClient) Get(key string) (string, error) {
-	resp, err := c.lookup(key)
-	if err != nil {
-		return "", err
-	}
-
-	target := resp.LeaderAddress
-	if target == "" && len(resp.FollowerAddresses) > 0 {
-		target = resp.FollowerAddresses[0]
-	}
-
-	conn, err := grpc.Dial(target, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		return "", err
-	}
-	defer conn.Close()
-
-	client := pb.NewWatzletClient(conn)
-	r, err := client.Get(context.Background(), &pb.GetRequest{Key: key})
+	client := pb.NewWatzupProxyClient(c.conn)
+	r, err := client.Get(context.Background(), &pb.WatzupGetRequest{Key: key})
 	if err != nil {
 		return "", err
 	}

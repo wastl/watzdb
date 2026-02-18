@@ -3,60 +3,45 @@ package com.watzdb;
 import com.google.protobuf.ByteString;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
-import watzdb.WatzletGrpc;
-import watzdb.WatzmannOuterClass;
-import watzdb.WatzmannGrpc;
-import watzdb.WatzletOuterClass;
+import watzdb.WatzupProxyGrpc;
+import watzdb.Watzup;
 
 import java.util.List;
 
 public class WatzdbClient {
-    private final ManagedChannel watzmannChannel;
+    private final ManagedChannel watzupChannel;
 
-    public WatzdbClient(List<String> watzmannEndpoints) {
+    public WatzdbClient(List<String> watzupEndpoints) {
         StringBuilder target = new StringBuilder();
-        for (int i = 0; i < watzmannEndpoints.size(); i++) {
+        for (int i = 0; i < watzupEndpoints.size(); i++) {
             if (i > 0) target.append(",");
-            target.append(watzmannEndpoints.get(i));
+            target.append(watzupEndpoints.get(i));
         }
-        this.watzmannChannel = ManagedChannelBuilder.forTarget(target.toString())
+        this.watzupChannel = ManagedChannelBuilder.forTarget(target.toString())
                 .defaultLoadBalancingPolicy("round_robin")
                 .usePlaintext()
                 .build();
     }
 
-    private WatzmannOuterClass.LookupResponse lookup(String key) {
-        WatzmannGrpc.WatzmannBlockingStub stub = WatzmannGrpc.newBlockingStub(watzmannChannel);
-        WatzmannOuterClass.LookupRequest req = WatzmannOuterClass.LookupRequest.newBuilder().setKey(key).build();
-        return stub.lookup(req);
-    }
-
     public void put(String key, String value) {
-        WatzmannOuterClass.LookupResponse lookup = lookup(key);
-        if (lookup.getLeaderAddress().isEmpty()) {
-            throw new RuntimeException("No leader found for key: " + key);
-        }
-        ManagedChannel channel = ManagedChannelBuilder.forTarget(lookup.getLeaderAddress()).usePlaintext().build();
-        WatzletGrpc.WatzletBlockingStub stub = WatzletGrpc.newBlockingStub(channel);
-        WatzletOuterClass.PutRequest req = WatzletOuterClass.PutRequest.newBuilder()
+        WatzupProxyGrpc.WatzupProxyBlockingStub stub = WatzupProxyGrpc.newBlockingStub(watzupChannel);
+        Watzup.WatzupPutRequest req = Watzup.WatzupPutRequest.newBuilder()
                 .setKey(key)
                 .setValue(ByteString.copyFromUtf8(value))
                 .build();
-        stub.put(req);
-        channel.shutdown();
+        Watzup.WatzupPutResponse resp = stub.put(req);
+        if (resp.getStatus().getCode() != watzdb.Common.Status.Code.OK) {
+            throw new RuntimeException("Put failed: " + resp.getStatus().getMessage());
+        }
     }
 
     public String get(String key) {
-        WatzmannOuterClass.LookupResponse lookup = lookup(key);
-        String target = lookup.getLeaderAddress().isEmpty() ? lookup.getFollowerAddresses(0) : lookup.getLeaderAddress();
-        if (target.isEmpty()) {
-            throw new RuntimeException("No nodes found for key: " + key);
+        WatzupProxyGrpc.WatzupProxyBlockingStub stub = WatzupProxyGrpc.newBlockingStub(watzupChannel);
+        Watzup.WatzupGetRequest req = Watzup.WatzupGetRequest.newBuilder().setKey(key).build();
+        Watzup.WatzupGetResponse resp = stub.get(req);
+        if (resp.getStatus().getCode() != watzdb.Common.Status.Code.OK) {
+            throw new RuntimeException("Get failed: " + resp.getStatus().getMessage());
         }
-        ManagedChannel channel = ManagedChannelBuilder.forTarget(target).usePlaintext().build();
-        WatzletGrpc.WatzletBlockingStub stub = WatzletGrpc.newBlockingStub(channel);
-        WatzletOuterClass.GetRequest req = WatzletOuterClass.GetRequest.newBuilder().setKey(key).build();
-        WatzletOuterClass.GetResponse resp = stub.get(req);
-        channel.shutdown();
         return resp.getValue().toStringUtf8();
     }
 

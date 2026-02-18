@@ -20,9 +20,14 @@ watzdb::raft::RaftConfig watzdb::raft::CreateRaftConfig(const std::string& serve
     if (config.snapshot_threshold() > 0)
         raft_cfg.snapshot_threshold = config.snapshot_threshold();
     raft_cfg.auto_forwarding = config.auto_forwarding();
-    raft_cfg.log_mode = config.log_mode() == RaftConfig_LogMode_DISK
-                            ? LogMode::DISK
-                            : LogMode::MEMORY;
+    // Determine log mode: if a path is provided, force DISK; else honor explicit mode.
+    if (!config.log_path().empty()) {
+        raft_cfg.log_mode = LogMode::DISK;
+    } else {
+        raft_cfg.log_mode = (config.log_mode() == RaftConfig_LogMode_MEMORY)
+                                ? LogMode::MEMORY
+                                : LogMode::DISK;
+    }
 
     if (raft_cfg.node_id > 0) {
         size_t colon = config.raft_endpoint().find(':');

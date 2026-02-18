@@ -7,6 +7,7 @@
 #include <atomic>
 #include <string>
 #include <memory>
+#include <mutex>
 
 namespace watzdb::raft {
     /**
@@ -60,6 +61,8 @@ namespace watzdb::raft {
         std::atomic<int> election_count_{0};
         prometheus::Family<prometheus::Counter>* election_counter_{nullptr};
         prometheus::Family<prometheus::Counter>* role_change_counter_{nullptr};
+        nuraft::ptr<nuraft::snapshot> last_snapshot_{nullptr};
+        mutable std::mutex snapshot_lock_;
     };
 } // namespace watzdb::raft
 

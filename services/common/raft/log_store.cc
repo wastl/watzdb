@@ -153,6 +153,19 @@ nuraft::ptr<nuraft::buffer> LogStore::pack(nuraft::ulong index, nuraft::int32 cn
 void LogStore::apply_pack(nuraft::ulong index, nuraft::buffer& pack) {}
 
 bool LogStore::compact(nuraft::ulong last_log_index) {
+    std::lock_guard<std::mutex> lock(logs_lock_);
+    if (logs_.empty()) return true;
+
+    // Erase all entries with index <= last_log_index
+    auto it_end = logs_.upper_bound(last_log_index);
+    if (it_end == logs_.begin()) {
+        // Nothing to compact
+        return true;
+    }
+    logs_.erase(logs_.begin(), it_end);
+
+    // Rewrite disk file if using persistence
+    rewrite_disk();
     return true;
 }
 

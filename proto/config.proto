@@ -80,6 +80,8 @@ message WatzmannConfig {
   PrometheusConfig prometheus = 3;
   /** RAFT-specific configuration for Watzmann. */
   RaftConfig raft = 4;
+  /** Hostname or IP address to bind services on this node. */
+  string hostname = 5;
 }
 
 /**
@@ -99,6 +101,8 @@ message WatzletConfig {
   RaftConfig raft = 5;
   /** Interval in seconds between heartbeats to Watzmann. */
   int32 heartbeat_interval_sec = 6;
+  /** Hostname or IP address to bind services on this node. */
+  string hostname = 7;
 }
 
 /**
@@ -114,6 +118,8 @@ message WatzupConfig {
   PrometheusConfig prometheus = 3;
   /** Interval in seconds between heartbeats to Watzmann. */
   int32 heartbeat_interval_sec = 4;
+  /** Hostname or IP address to bind services on this node. */
+  string hostname = 5;
 }
 
 /**

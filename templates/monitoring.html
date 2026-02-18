@@ -10,24 +10,122 @@
 
 {{#HAS_PROM}}
 <div class="card mb-4">
-    <header class="card-header"><p class="card-header-title">RPC Traffic (last hour)</p></header>
-    <div class="card-content">
-        <div class="columns">
-            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#RPC_IN}}{{SRC}}{{/RPC_IN}}"></iframe></div>
-            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#RPC_OUT}}{{SRC}}{{/RPC_OUT}}"></iframe></div>
-            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#RPC_ERR}}{{SRC}}{{/RPC_ERR}}"></iframe></div>
-        </div>
+  <header class="card-header"><p class="card-header-title">RPC (live, ~last hour)</p></header>
+  <div class="card-content">
+    <div class="columns">
+      <div class="column"><canvas id="rpcInOut" height="120"></canvas></div>
+      <div class="column"><canvas id="rpcErr" height="120"></canvas></div>
     </div>
+  </div>
 </div>
 
 <div class="card mb-4">
-    <header class="card-header"><p class="card-header-title">System (last hour)</p></header>
-    <div class="card-content">
-        <div class="columns">
-            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#MEM}}{{SRC}}{{/MEM}}"></iframe></div>
-            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#CPU}}{{SRC}}{{/CPU}}"></iframe></div>
-            <div class="column"><iframe style="width:100%;height:240px;border:0;" src="{{#DISK}}{{SRC}}{{/DISK}}"></iframe></div>
-        </div>
+  <header class="card-header"><p class="card-header-title">System (live, ~last hour)</p></header>
+  <div class="card-content">
+    <div class="columns">
+      <div class="column"><canvas id="memChart" height="120"></canvas></div>
+      <div class="column"><canvas id="cpuChart" height="120"></canvas></div>
+      <div class="column"><canvas id="diskChart" height="120"></canvas></div>
     </div>
+  </div>
 </div>
+
+<!-- Lightweight charts rendered client-side using Chart.js and data from the /metrics endpoint -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function(){
+  const METRICS_URL = '{{PROM_URL}}';
+  const SAMPLE_EVERY_MS = 10000; // 10s
+  const MAX_POINTS = 360;        // ~1 hour at 10s resolution
+
+  function createChart(ctx, label, color) {
+    return new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ label, data: [], borderColor: color, tension: 0.2, pointRadius: 0 }] },
+      options: { animation: false, responsive: true, scales: { x: { display: false }, y: { beginAtZero: true } } }
+    });
+  }
+
+  function parseMetrics(text) {
+    const lines = text.split('\n');
+    let rpc_total = 0, rpc_errors = 0, mem_rss = 0, cpu_sec = 0, disk_used = 0;
+    for (const l of lines) {
+      if (!l || l[0] === '#') continue;
+      if (l.startsWith('rpc_request_count')) {
+        const v = parseFloat(l.substring(l.lastIndexOf(' ') + 1));
+        if (!isNaN(v)) rpc_total += v;
+      } else if (l.startsWith('rpc_request_errors')) {
+        const v = parseFloat(l.substring(l.lastIndexOf(' ') + 1));
+        if (!isNaN(v)) rpc_errors += v;
+      } else if (l.startsWith('mem_rss')) {
+        const v = parseFloat(l.substring(l.lastIndexOf(' ') + 1));
+        if (!isNaN(v)) mem_rss = v;
+      } else if (l.startsWith('process_cpu_seconds_total')) {
+        const v = parseFloat(l.substring(l.lastIndexOf(' ') + 1));
+        if (!isNaN(v)) cpu_sec = v;
+      } else if (l.startsWith('disk_used_bytes')) {
+        const v = parseFloat(l.substring(l.lastIndexOf(' ') + 1));
+        if (!isNaN(v)) disk_used = v;
+      }
+    }
+    return { rpc_total, rpc_errors, mem_rss, cpu_sec, disk_used };
+  }
+
+  const rpcInOut = document.getElementById('rpcInOut').getContext('2d');
+  const rpcErr = document.getElementById('rpcErr').getContext('2d');
+  const memChart = document.getElementById('memChart').getContext('2d');
+  const cpuChart = document.getElementById('cpuChart').getContext('2d');
+  const diskChart = document.getElementById('diskChart').getContext('2d');
+
+  const chRpc = createChart(rpcInOut, 'RPC throughput (req/s)', '#3273dc');
+  const chErr = createChart(rpcErr, 'RPC errors (err/s)', '#ff3860');
+  const chMem = createChart(memChart, 'Memory RSS (MB)', '#48c774');
+  const chCpu = createChart(cpuChart, 'CPU seconds (rate/s)', '#ffdd57');
+  const chDisk = createChart(diskChart, 'Disk used (MB)', '#7957d5');
+
+  let last = null;
+
+  async function sample() {
+    try {
+      const res = await fetch(METRICS_URL, { headers: { 'Accept': 'text/plain' } });
+      const text = await res.text();
+      const m = parseMetrics(text);
+      const now = new Date();
+
+      let rpc_rate = 0, err_rate = 0, cpu_rate = 0;
+      if (last) {
+        const dt = (now - last.t) / 1000.0;
+        if (dt > 0) {
+          rpc_rate = Math.max(0, (m.rpc_total - last.rpc_total) / dt);
+          err_rate = Math.max(0, (m.rpc_errors - last.rpc_errors) / dt);
+          cpu_rate = Math.max(0, (m.cpu_sec - last.cpu_sec) / dt);
+        }
+      }
+      last = { t: now, ...m };
+
+      function push(chart, value, scale=1) {
+        chart.data.labels.push(now.toLocaleTimeString());
+        chart.data.datasets[0].data.push(value / scale);
+        if (chart.data.labels.length > MAX_POINTS) {
+          chart.data.labels.shift();
+          chart.data.datasets[0].data.shift();
+        }
+        chart.update('none');
+      }
+
+      push(chRpc, rpc_rate);
+      push(chErr, err_rate);
+      push(chMem, m.mem_rss, 1024*1024);
+      push(chCpu, cpu_rate);
+      push(chDisk, m.disk_used, 1024*1024);
+    } catch (e) {
+      console.log('Monitoring fetch failed', e);
+    } finally {
+      setTimeout(sample, SAMPLE_EVERY_MS);
+    }
+  }
+
+  sample();
+})();
+</script>
 {{/HAS_PROM}}

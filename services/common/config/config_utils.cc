@@ -26,7 +26,8 @@ namespace watzdb {
     std::vector<std::string> ConfigUtils::GetWatzmannEndpoints(const ClusterConfig& cluster) {
         std::vector<std::string> endpoints;
         for (const auto& w_config : cluster.watzmann()) {
-            endpoints.push_back(absl::StrFormat("localhost:%d", w_config.rpc().port()));
+            std::string host = w_config.hostname().empty() ? "127.0.0.1" : w_config.hostname();
+            endpoints.push_back(absl::StrFormat("%s:%d", host, w_config.rpc().port()));
         }
         return endpoints;
     }

@@ -25,12 +25,12 @@ EOF
   for i in {0..2}
   do
     port=$((BASE_C_PORT + 61 + i))
-    echo "  watzmann { rpc { port: $port } web { port: $((8000 + c * 10 + i)) } prometheus { port: $((9000 + c * 10 + i)) } raft { raft_endpoint: \"localhost:$((6100 + c * 10 + i))\" } }" >> $CONFIG_FILE
+    echo "  watzmann { rpc { port: $port } web { port: $((8000 + c * 10 + i)) } prometheus { port: $((9000 + c * 10 + i)) } raft { raft_endpoint: \"localhost:$((6100 + c * 10 + i))\" log_mode: DISK log_path: \"${LOG_BASE}_c${c}/watzmann_${i}/raft.bin\" } }" >> $CONFIG_FILE
   done
 
   for i in {0..4}
   do
-    echo "  watzlet { rpc { port: $((BASE_C_PORT + 51 + i)) } web { port: $((8200 + c * 10 + i)) } prometheus { port: $((9100 + c * 10 + i)) } db_path: \"${LOG_BASE}_c${c}/shard_$i\" raft { raft_endpoint: \"localhost:$((6000 + c * 10 + i))\" } heartbeat_interval_sec: 5 }" >> $CONFIG_FILE
+    echo "  watzlet { rpc { port: $((BASE_C_PORT + 51 + i)) } web { port: $((8200 + c * 10 + i)) } prometheus { port: $((9100 + c * 10 + i)) } db_path: \"${LOG_BASE}_c${c}/shard_$i\" raft { raft_endpoint: \"localhost:$((6000 + c * 10 + i))\" log_mode: DISK log_path: \"${LOG_BASE}_c${c}/watzlet_${i}/raft.bin\" } heartbeat_interval_sec: 5 }" >> $CONFIG_FILE
   done
 
   for i in {0..1}
@@ -87,5 +87,25 @@ echo "Watzmann UI 1: http://localhost:$((8000 + CLUSTER_ID * 10))"
 echo "Watzup UI 1:   http://localhost:$((8100 + CLUSTER_ID * 10))"
 echo "Metrics UI 1:  http://localhost:$((9000 + CLUSTER_ID * 10))"
 
-trap "kill 0" EXIT
+# Kill all background jobs on exit
+cleanup() {
+  echo "Shutting down cluster $CLUSTER_ID..."
+  # Kill all background jobs belonging to this shell
+  # We use SIGTERM first, then wait a bit and SIGKILL if needed
+  PIDS=$(jobs -p)
+  if [ -n "$PIDS" ]; then
+    kill $PIDS 2>/dev/null
+    # Wait up to 5 seconds for graceful shutdown
+    for i in {1..50}; do
+      if ! kill -0 $PIDS 2>/dev/null; then
+        break
+      fi
+      sleep 0.1
+    done
+    # Force kill any remaining
+    kill -9 $PIDS 2>/dev/null
+  fi
+}
+
+trap cleanup EXIT
 wait

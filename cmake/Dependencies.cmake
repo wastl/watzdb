@@ -78,3 +78,11 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 FetchContent_MakeAvailable(ctemplate)
+
+# ========== rapidcsv ==========
+FetchContent_Declare(
+    rapidcsv
+    GIT_REPOSITORY https://github.com/d99kris/rapidcsv.git
+    GIT_TAG v8.90
+)
+FetchContent_MakeAvailable(rapidcsv)

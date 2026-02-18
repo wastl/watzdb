@@ -50,25 +50,47 @@ public:
     // Inject stubs for testing
     void SetWatzmannStub(int32_t cluster_id, std::unique_ptr<Watzmann::StubInterface> stub) {
         if (clusters_.count(cluster_id)) {
-            clusters_[cluster_id]->watzmann_stub = std::move(stub);
+            clusters_[cluster_id]->watzmann.stub = std::move(stub);
+            clusters_[cluster_id]->watzmann.channel.reset();
+            clusters_[cluster_id]->watzmann.last_used = std::chrono::steady_clock::now();
         }
     }
     void SetWatzletStub(int32_t cluster_id, const std::string& address, std::unique_ptr<Watzlet::StubInterface> stub) {
         if (clusters_.count(cluster_id)) {
             std::lock_guard<std::mutex> lock(clusters_[cluster_id]->mutex);
-            clusters_[cluster_id]->watzlet_stubs[address] = std::move(stub);
+            ClusterStubs::TimedWatzletStub t;
+            t.stub = std::move(stub);
+            t.channel.reset();
+            t.last_used = std::chrono::steady_clock::now();
+            clusters_[cluster_id]->watzlet_stubs[address] = std::move(t);
         }
     }
 
 private:
     struct ClusterStubs {
-        std::unique_ptr<Watzmann::StubInterface> watzmann_stub;
-        // Map from address to stub
-        std::map<std::string, std::unique_ptr<Watzlet::StubInterface>> watzlet_stubs;
+        struct TimedWatzletStub {
+            std::unique_ptr<Watzlet::StubInterface> stub;
+            std::shared_ptr<grpc::Channel> channel;
+            std::chrono::steady_clock::time_point last_used;
+        };
+        struct TimedWatzmannStub {
+            std::unique_ptr<Watzmann::StubInterface> stub;
+            std::shared_ptr<grpc::Channel> channel;
+            std::chrono::steady_clock::time_point last_used;
+        };
+        TimedWatzmannStub watzmann;
+        std::string watzmann_target;
+        // Map from address to timed stub
+        std::map<std::string, TimedWatzletStub> watzlet_stubs;
         std::mutex mutex;
     };
 
+    // Idle duration before recreating a channel
+    static constexpr std::chrono::seconds kChannelIdleTimeout{60};
+
+    Watzmann::StubInterface* GetWatzmannStub(int32_t cluster_id);
     Watzlet::StubInterface* GetWatzletStub(const std::string& address, ClusterStubs& stubs);
+
     LookupResponse LookupKey(const std::string& key, int32_t cluster_id);
     
     void ReportToWatzmann();
