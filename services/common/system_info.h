@@ -77,9 +77,12 @@ public:
     void SetPrometheusPort(int port) { prom_port_ = port; }
     int GetPrometheusPort() const { return prom_port_; }
 
+    void SetWebPort(int port) { web_port_ = port; }
+    int GetWebPort() const { return web_port_; }
+
     struct StorageStats {
         std::string path;
-        long size_bytes = 0;
+        uint64_t size_bytes = 0;
         int file_count = 0;
         // Simplified IOPS placeholder
         double read_iops = 0;
@@ -123,6 +126,8 @@ public:
         return raft_participants_;
     }
 
+    static void SetThreadName(const std::string& name);
+
     void SetShutdownCallback(std::function<void()> cb) { shutdown_cb_ = cb; }
     void Shutdown();
 
@@ -138,6 +143,7 @@ private:
     std::string db_path_;
     std::string raft_log_path_;
     int prom_port_ = 0;
+    int web_port_ = 0;
     std::string watzmann_url_;
     std::string raft_leader_;
     std::map<std::string, RaftParticipant> raft_participants_;

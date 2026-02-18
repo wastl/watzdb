@@ -1,6 +1,6 @@
 #include "grpc_transport.h"
 #include "absl/log/log.h"
-
+#include "services/common/system_info.h"
 #include <libnuraft/buffer_serializer.hxx>
 #include <libnuraft/resp_msg.hxx>
 #include <libnuraft/raft_server_handler.hxx>
@@ -393,6 +393,7 @@ void SimpleDelayedTaskScheduler::cancel_impl(nuraft::ptr<nuraft::delayed_task>& 
 }
 
 void SimpleDelayedTaskScheduler::worker() {
+    SystemInfo::SetThreadName("raft-worker");
     while (!stop_) {
         std::unique_lock<std::mutex> lk(mu_);
         if (tasks_.empty()) {

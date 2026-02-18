@@ -15,9 +15,9 @@ std::string MonitoringStatusModule::GetHtml() {
     ctemplate::TemplateDictionary dict("monitoring_dict");
     auto& sys = SystemInfo::Get();
 
-    int prom_port = sys.GetPrometheusPort();
-    if (prom_port > 0) {
-        std::string prom_base = absl::StrFormat("http://localhost:%d", prom_port);
+    int status_port = sys.GetWebPort();
+    if (status_port > 0) {
+        std::string prom_base = absl::StrFormat("http://localhost:%d", status_port);
         dict.SetValue("PROM_URL", prom_base + "/metrics");
         dict.ShowSection("HAS_PROM");
         // Build simple Prometheus graph URLs for the last hour

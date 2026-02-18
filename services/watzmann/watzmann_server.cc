@@ -27,20 +27,18 @@ namespace watzdb {
         auto& sys = SystemInfo::Get();
         sys.AddListeningPort("RPC", config_.rpc().port());
         sys.AddListeningPort("Web", config_.web().port());
+        sys.SetWebPort(config_.web().port());
         sys.AddListeningPort("Prometheus", config_.prometheus().port());
         sys.SetPrometheusPort(config_.prometheus().port());
 
-        if (config_.prometheus().port() > 0) {
-            try {
-                exposer_ = std::make_unique<prometheus::Exposer>(
-                    absl::StrFormat("0.0.0.0:%d", config_.prometheus().port()));
-                registry_ = std::make_shared<prometheus::Registry>();
-                exposer_->RegisterCollectable(registry_);
-                Metrics::Get().Initialize(registry_);
-            } catch (...) {
-                LOG(WARNING) << "Failed to initialize Prometheus exposer";
-            }
+    if (config_.prometheus().port() > 0) {
+        try {
+            registry_ = std::make_shared<prometheus::Registry>();
+            Metrics::Get().Initialize(registry_);
+        } catch (...) {
+            LOG(WARNING) << "Failed to initialize Prometheus registry";
         }
+    }
 
         // Default to first cluster for prefix_len and shard count if multiple clusters exist
         int32_t prefix_len = global_config_.prefix_len();
@@ -73,6 +71,9 @@ namespace watzdb {
         }
 
         status_server_ = std::make_unique<StatusServerBase>("Watzmann Status", config_.web());
+        if (registry_) {
+            status_server_->SetRegistry(registry_);
+        }
         status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
         status_server_->AddModule(std::make_shared<StorageStatusModule>());
         status_server_->AddModule(std::make_shared<MonitoringStatusModule>());
@@ -94,8 +95,10 @@ namespace watzdb {
     void WatzmannServer::Run() {
         running_ = true;
         status_server_->Start();
-
+        SystemInfo::SetThreadName("watzmann");
+        
         std::thread([this]() {
+            SystemInfo::SetThreadName("metrics");
             while (running_) {
                 Metrics::Get().UpdateProcessMetrics();
                 std::this_thread::sleep_for(std::chrono::seconds(1));
@@ -115,6 +118,7 @@ namespace watzdb {
 
         if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 0) {
             std::thread([this]() {
+                SystemInfo::SetThreadName("raft-join");
                 std::this_thread::sleep_for(std::chrono::seconds(2));
                 int32_t node_id = raft_node_->GetConfig().node_id;
                 std::string first_node_rpc = absl::StrFormat("localhost:%d", config_.rpc().port() - node_id);
@@ -153,11 +157,6 @@ namespace watzdb {
 
         LOG(INFO) << "WatzmannServer stopping...";
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
-
-        if (exposer_) {
-            LOG(INFO) << "Shutting down Prometheus exposer...";
-            exposer_.reset();
-        }
 
         if (grpc_server_) {
             LOG(INFO) << "Shutting down gRPC server...";

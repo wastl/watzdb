@@ -1,5 +1,6 @@
 #include "tests/status/status_test.h"
 #include <httplib.h>
+#include <prometheus/counter.h>
 #include <nlohmann/json.hpp>
 #include "services/common/status/system_module.h"
 #include "services/common/status/threads_module.h"
@@ -111,6 +112,32 @@ TEST_F(StatusTestBase, BuiltinModulesServeCorrectContent) {
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 200);
     EXPECT_NE(res->body.find("RAFT Overview"), std::string::npos);
+    
+    server.Stop();
+}
+
+TEST_F(StatusTestBase, MetricsEndpointTest) {
+    config_.set_port(8084);
+    StatusServerBase server("Test Status", config_);
+    
+    auto registry = std::make_shared<prometheus::Registry>();
+    auto& counter_family = prometheus::BuildCounter()
+        .Name("test_counter")
+        .Help("A test counter")
+        .Register(*registry);
+    auto& counter = counter_family.Add({});
+    counter.Increment();
+    
+    server.SetRegistry(registry);
+    server.Start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    
+    httplib::Client cli("localhost", 8084);
+    auto res = cli.Get("/metrics");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 200);
+    EXPECT_EQ(res->get_header_value("Access-Control-Allow-Origin"), "*");
+    EXPECT_NE(res->body.find("test_counter 1"), std::string::npos);
     
     server.Stop();
 }

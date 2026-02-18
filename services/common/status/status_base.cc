@@ -1,6 +1,8 @@
 #include "services/common/status/status_base.h"
 #include <ctemplate/template.h>
 #include <httplib.h>
+#include <prometheus/text_serializer.h>
+#include <sstream>
 #include "services/common/system_info.h"
 #include "absl/log/log.h"
 #include "templates/base.h"
@@ -23,10 +25,15 @@ void StatusServerBase::AddModule(std::shared_ptr<StatusModule> module) {
     modules_.push_back(module);
 }
 
+void StatusServerBase::SetRegistry(std::shared_ptr<prometheus::Registry> registry) {
+    registry_ = registry;
+}
+
 void StatusServerBase::Start() {
     running_ = true;
     SetupRoutes();
     http_thread_ = std::thread([this]() {
+        SystemInfo::SetThreadName("http");
         LOG(INFO) << title_ << " (HTTP) listening on port " << config_.port();
         
         // Apply WebConfig settings
@@ -104,6 +111,18 @@ void StatusServerBase::SetupRoutes() {
             res.set_content(RenderPage(modules_[0]->GetModuleId(), req), "text/html");
         });
     }
+
+    http_svr_->Get("/metrics", [this](const httplib::Request&, httplib::Response& res) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        if (registry_) {
+            prometheus::TextSerializer serializer;
+            std::stringstream ss;
+            serializer.Serialize(ss, registry_->Collect());
+            res.set_content(ss.str(), "text/plain");
+        } else {
+            res.set_content("# No metrics available\n", "text/plain");
+        }
+    });
 }
 
 std::string StatusServerBase::RenderPage(const std::string& current_module_id, const httplib::Request& req) {

@@ -8,6 +8,7 @@
 #include <atomic>
 #include <thread>
 #include <google/protobuf/message.h>
+#include <prometheus/registry.h>
 #include "config.pb.h"
 
 namespace httplib {
@@ -35,6 +36,7 @@ public:
     virtual ~StatusServerBase();
 
     void AddModule(std::shared_ptr<StatusModule> module);
+    void SetRegistry(std::shared_ptr<prometheus::Registry> registry);
     void Start();
     void Stop();
 
@@ -50,6 +52,7 @@ protected:
     std::atomic<bool> running_{false};
     
     std::vector<std::shared_ptr<StatusModule>> modules_;
+    std::shared_ptr<prometheus::Registry> registry_;
 };
 
 } // namespace watzdb

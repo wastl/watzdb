@@ -21,7 +21,7 @@ static void AddPath(ctemplate::TemplateDictionary& dict, const std::string& labe
     } else {
         item->ShowSection("NO_LINK");
     }
-    item->SetValue("SIZE_MB", std::to_string((long)(s.size_bytes / 1024 / 1024)));
+    item->SetValue("SIZE_MB", std::to_string((uint64_t)(s.size_bytes / 1024 / 1024)));
     item->SetValue("FILES", std::to_string(s.file_count));
     if (s.read_iops > 0 || s.write_iops > 0) {
         item->ShowSection("HAS_IOPS");

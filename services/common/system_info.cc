@@ -14,6 +14,8 @@
 #include "absl/log/log.h"
 #include <sys/stat.h>
 #include <filesystem>
+#include <sys/prctl.h>
+#include <pthread.h>
 
 namespace watzdb {
 
@@ -265,6 +267,14 @@ SystemInfo::StorageStats SystemInfo::GetStorageStats(const std::string& path) co
         // Ignore errors for non-existent paths or permissions
     }
     return stats;
+}
+
+void SystemInfo::SetThreadName(const std::string& name) {
+    if (name.empty()) return;
+    // prctl is limited to 16 characters including null terminator
+    std::string short_name = name.substr(0, 15);
+    prctl(PR_SET_NAME, short_name.c_str(), 0, 0, 0);
+    pthread_setname_np(pthread_self(), short_name.c_str());
 }
 
 void SystemInfo::Shutdown() {
