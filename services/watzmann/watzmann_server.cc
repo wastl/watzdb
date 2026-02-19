@@ -101,16 +101,34 @@ namespace watzdb {
             }
         }).detach();
 
-        grpc::ServerBuilder builder;
-        {
-            std::vector<std::unique_ptr<grpc::experimental::ServerInterceptorFactoryInterface>> creators;
-            creators.push_back(std::make_unique<TracingInterceptorFactory>());
-            builder.experimental().SetInterceptorCreators(std::move(creators));
+        // Attempt to start with retries to handle transient port conflicts or slow interface readiness
+        for (int retry = 0; retry < 5; ++retry) {
+            grpc::ServerBuilder builder;
+            {
+                std::vector<std::unique_ptr<grpc::experimental::ServerInterceptorFactoryInterface>> creators;
+                creators.push_back(std::make_unique<TracingInterceptorFactory>());
+                builder.experimental().SetInterceptorCreators(std::move(creators));
+            }
+            int selected_port = 0;
+            builder.AddListeningPort(absl::StrFormat("0.0.0.0:%d", config_.rpc().port()),
+                                     grpc::InsecureServerCredentials(), &selected_port);
+            builder.RegisterService(service_.get());
+            grpc_server_ = builder.BuildAndStart();
+
+            if (grpc_server_ && selected_port != 0) break;
+
+            if (grpc_server_) {
+                grpc_server_->Shutdown();
+                grpc_server_.reset();
+            }
+
+            LOG(WARNING) << "Failed to start Watzmann gRPC server on port " << config_.rpc().port() << ", retry " << retry + 1;
+            std::this_thread::sleep_for(std::chrono::seconds(1));
         }
-        builder.AddListeningPort(absl::StrFormat("0.0.0.0:%d", config_.rpc().port()),
-                                 grpc::InsecureServerCredentials());
-        builder.RegisterService(service_.get());
-        grpc_server_ = builder.BuildAndStart();
+
+        if (!grpc_server_) {
+            LOG(FATAL) << "Failed to start Watzmann gRPC server on port " << config_.rpc().port() << " after multiple attempts.";
+        }
 
         if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 0) {
             std::thread([this]() {

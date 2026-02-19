@@ -81,6 +81,12 @@ public:
     bool IsLeader();
 
     /**
+     * @brief Set the hostname of this Watzlet.
+     * @param hostname The hostname.
+     */
+    void SetHostname(const std::string& hostname) { hostname_ = hostname; }
+
+    /**
      * @brief Manually trigger a registration report to Watzmann.
      */
     void TriggerReport();
@@ -143,6 +149,7 @@ private:
     int32_t rpc_port_ = 0;
     int32_t web_port_ = 0;
     std::string public_addr_;
+    std::string hostname_;
     int32_t prefix_len_;
     int32_t num_shards_;
     std::atomic<bool> force_leader_for_tests_{false};

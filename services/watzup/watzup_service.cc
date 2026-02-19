@@ -101,7 +101,11 @@ Watzmann::StubInterface* WatzupProxyImpl::GetWatzmannStub(int32_t cluster_id) {
 Watzlet::StubInterface* WatzupProxyImpl::GetWatzletStub(const std::string& address, ClusterStubs& stubs) {
     std::lock_guard<std::mutex> lock(stubs.mutex);
     auto now = std::chrono::steady_clock::now();
-    auto it = stubs.watzlet_stubs.find(address);
+    
+    // Normalize address to IP to ensure consistent connectivity
+    std::string normalized_address = ResolveToIp(address);
+    
+    auto it = stubs.watzlet_stubs.find(normalized_address);
     bool need_recreate = false;
     if (it == stubs.watzlet_stubs.end()) {
         need_recreate = true;
@@ -126,16 +130,16 @@ Watzlet::StubInterface* WatzupProxyImpl::GetWatzletStub(const std::string& addre
         args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
         args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
         auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
-            address, grpc::InsecureChannelCredentials(), args, std::move(interceptors));
+            normalized_address, grpc::InsecureChannelCredentials(), args, std::move(interceptors));
         ClusterStubs::TimedWatzletStub t;
         t.channel = channel;
         t.stub = Watzlet::NewStub(channel);
         t.last_used = now;
-        stubs.watzlet_stubs[address] = std::move(t);
+        stubs.watzlet_stubs[normalized_address] = std::move(t);
     } else {
         it->second.last_used = now;
     }
-    return stubs.watzlet_stubs[address].stub.get();
+    return stubs.watzlet_stubs[normalized_address].stub.get();
 }
 
 LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, int32_t cluster_id) {

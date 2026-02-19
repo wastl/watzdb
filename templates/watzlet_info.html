@@ -1,0 +1,43 @@
+<div class="box">
+  <h3 class="title is-4">Watzlet Information</h3>
+  <div class="columns">
+    <div class="column">
+      <table class="table is-fullwidth">
+        <tbody>
+          <tr>
+            <th>Role in Shard</th>
+            <td>{{DATA_ROLE}}</td>
+          </tr>
+          <tr>
+            <th>Role in Raft</th>
+            <td>{{RAFT_ROLE}}</td>
+          </tr>
+          <tr>
+            <th>Shard ID</th>
+            <td>{{SHARD_ID}}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="column">
+      <table class="table is-fullwidth">
+        <tbody>
+          <tr>
+            <th>Estimated Keys</th>
+            <td>{{NUM_KEYS}}</td>
+          </tr>
+          <tr>
+            <th>Database Size</th>
+            <td>{{DB_SIZE}}</td>
+          </tr>
+          <tr>
+            <th>DB Path</th>
+            <td><code>{{DB_PATH}}</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <h4 class="title is-5">RocksDB Statistics</h4>
+  <pre>{{ROCKSDB_STATS}}</pre>
+</div>

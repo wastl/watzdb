@@ -67,6 +67,7 @@ absl::Status WatzletServer::Initialize() {
         std::move(db_), loc.shard_id, global_config_.prefix_len(),
         cluster.shards_size(), wm_endpoints, loc.cluster_index, config_.role(), loc.watzlet_index);
     
+    if (!config_.hostname().empty()) service_->SetHostname(config_.hostname());
     service_->SetRpcPort(config_.rpc().port());
     service_->SetWebPort(config_.web().port());
     if (config_.heartbeat_interval_sec() > 0) service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());

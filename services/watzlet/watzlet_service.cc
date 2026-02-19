@@ -477,10 +477,17 @@ void WatzletServiceImpl::ReportToWatzmann() {
             req.set_shard_id(shard_id_);
             req.set_watzlet_id(watzlet_index_);
             
-            char hostname[256];
-            gethostname(hostname, sizeof(hostname));
-            std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(hostname, rpc_port_);
-            std::string web_address = ConfigUtils::GetPublicWebAddress(hostname, web_port_);
+            std::string current_hostname;
+            if (!hostname_.empty()) {
+                current_hostname = hostname_;
+            } else {
+                char hn[256];
+                gethostname(hn, sizeof(hn));
+                current_hostname = hn;
+            }
+            
+            std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(current_hostname, rpc_port_);
+            std::string web_address = ConfigUtils::GetPublicWebAddress(current_hostname, web_port_);
 
             req.set_grpc_address(grpc_address);
             req.set_web_address(web_address);
