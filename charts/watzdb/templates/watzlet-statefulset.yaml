@@ -6,7 +6,7 @@ metadata:
     {{- include "watzdb.labels" . | nindent 4 }}
 spec:
   serviceName: {{ include "watzdb.fullname" . }}-watzlet
-  replicas: {{ .Values.watzlet.replicas }}
+  replicas: {{ mul (int .Values.watzlet.shards) (add (int .Values.watzlet.replicasPerShard) (int .Values.watzlet.witnessesPerShard)) }}
   selector:
     matchLabels:
       app.kubernetes.io/component: watzlet
@@ -26,10 +26,17 @@ spec:
           args:
             - |
               TASK_ID=$(echo $(POD_NAME) | rev | cut -d- -f1 | rev)
-              LOG_DIR=/data/watzlet-${TASK_ID}/logs
+              # Calculate shard_id and watzlet_index from TASK_ID (ordinal index)
+              # N = replicasPerShard + witnessesPerShard
+              N={{ add (int .Values.watzlet.replicasPerShard) (int .Values.watzlet.witnessesPerShard) }}
+              SHARD_ID=$((TASK_ID / N))
+              WATZLET_INDEX=$((TASK_ID % N))
+              
+              LOG_DIR=/data/watzlet-${SHARD_ID}-${WATZLET_INDEX}/logs
               mkdir -p $LOG_DIR
               /watzlet \
-                --shard_id=${TASK_ID} \
+                --shard_id=${SHARD_ID} \
+                --watzlet_index=${WATZLET_INDEX} \
                 --config=/etc/watzdb/global-config.textproto \
                 --log_dir=$LOG_DIR \
                 {{- range .Values.watzlet.extraArgs }}

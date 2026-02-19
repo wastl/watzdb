@@ -9,17 +9,21 @@ import "common.proto";
  */
 message RegisterWatzletRequest {
   /** Shard ID assigned to this Watzlet. */
-  int32 watzlet_id = 1;
+  int32 shard_id = 1;
+  /** Watzlet ID within the shard */
+  int32 watzlet_id = 2;
   /** gRPC server address (host:port). */
-  string grpc_address = 2;
+  string grpc_address = 3;
   /** Current number of keys stored. */
-  int64 num_keys = 3;
+  int64 num_keys = 4;
   /** Total data size in bytes. */
-  int64 data_size = 4;
+  int64 data_size = 5;
   /** Whether this node is currently the RAFT leader for its shard. */
-  bool is_leader = 5;
+  bool is_leader = 6;
   /** Web status interface address (host:port). */
-  string web_address = 6;
+  string web_address = 7;
+  /** Role of this Watzlet node (Replica/Witness). */
+  string role = 8;
 }
 
 /**
@@ -92,12 +96,14 @@ message WatzmannJoinClusterResponse {
 
 // Snapshot messages for Watzmann state persistence
 message WatzletSnapshot {
-  int32 id = 1;
-  string grpc_address = 2;
-  string web_address = 3;
+  int32 shard_id = 1;
+  int32 watzlet_id = 2;
+  string grpc_address = 3;
+  string web_address = 4;
   int64 num_keys = 5;
   int64 data_size = 6;
   bool is_leader = 7;
+  string role = 8;
 }
 
 message WatzupSnapshot {

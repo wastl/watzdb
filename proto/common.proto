@@ -9,10 +9,13 @@ message Status {
     WRONG_SHARD = 2;
     NOT_LEADER = 3;
     INTERNAL_ERROR = 4;
+    LEADER_REDIRECT = 5;
   }
   Code code = 1;
   string message = 2;
   string leader_hint = 3;
+  /** Optional address for redirection if NOT_LEADER or LEADER_REDIRECT. */
+  string leader_address = 4;
 }
 
 message KeyValue {

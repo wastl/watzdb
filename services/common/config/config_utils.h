@@ -53,12 +53,13 @@ public:
     static absl::StatusOr<WatzmannConfig> GetWatzmannConfig(const ClusterConfig& cluster, int32_t server_id);
 
     /**
-     * Finds the WatzletConfig for a specific shard_id (index) within a cluster.
+     * Finds the WatzletConfig for a specific shard_id and watzlet_index within a cluster.
      * @param cluster The cluster configuration.
      * @param shard_id The index of the shard.
+     * @param watzlet_index The index of the watzlet within the shard.
      * @return The WatzletConfig if found, or an error status.
      */
-    static absl::StatusOr<WatzletConfig> GetWatzletConfig(const ClusterConfig& cluster, int32_t shard_id);
+    static absl::StatusOr<WatzletConfig> GetWatzletConfig(const ClusterConfig& cluster, int32_t shard_id, int32_t watzlet_index = 0);
 
     /**
      * Finds the WatzupConfig for a specific index within a cluster.
@@ -87,6 +88,16 @@ public:
     static int32_t GetWatzletNodeId(const GlobalConfig& config, int32_t cluster_index);
 
     static absl::StatusOr<NodeId> GetNodeId(const GlobalConfig& config, const WatzletConfig& watzlet_config);
+
+    /**
+     * Gets the shard ID and watzlet index for a WatzletConfig.
+     */
+    struct WatzletLocation {
+        int32_t cluster_index;
+        int32_t shard_id;
+        int32_t watzlet_index;
+    };
+    static absl::StatusOr<WatzletLocation> GetWatzletLocation(const GlobalConfig& config, const WatzletConfig& watzlet_config);
 
     /**
      * Gets the public gRPC address for a node.

@@ -568,8 +568,9 @@ void WatzupProxyImpl::ReportToWatzmann() {
                 } else {
                     std::string error_msg = s.ok() ? resp.status().message() : s.error_message();
                     if ((s.ok() && resp.status().code() == Status::NOT_LEADER) || 
-                        s.error_code() == grpc::StatusCode::FAILED_PRECONDITION) {
-                        VLOG(1) << "Watzmann instance was not leader for Watzup registration, will retry.";
+                        s.error_code() == grpc::StatusCode::FAILED_PRECONDITION ||
+                        s.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
+                        VLOG(1) << "Watzmann instance was not ready or not leader for Watzup registration, will retry.";
                     } else {
                         LOG(ERROR) << "Failed to register Watzup with Watzmann: " << error_msg 
                                    << " | gRPC Status: " << s.error_code() << ": " << s.error_message()

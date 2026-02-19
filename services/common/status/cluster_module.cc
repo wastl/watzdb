@@ -4,6 +4,8 @@
 #include "templates/cluster_info.h"
 #include "absl/strings/str_format.h"
 #include "absl/log/log.h"
+#include <map>
+#include <vector>
 
 namespace watzdb {
 
@@ -18,37 +20,45 @@ std::string ClusterStatusModule::GetHtml() {
     auto watzlets = service_->GetWatzlets();
     auto watzups = service_->GetWatzups();
     auto now = std::chrono::system_clock::now();
-    
+
+    // Group watzlets by shard id
+    std::map<int32_t, std::vector<WatzletInfo>> by_shard;
     for (const auto& [addr, info] : watzlets) {
-        ctemplate::TemplateDictionary* w_dict = dict.AddSectionDictionary("WATZLETS");
-        w_dict->SetValue("SHARD_ID", std::to_string(info.id));
-        w_dict->SetValue("ADDRESS", info.grpc_address);
-        w_dict->SetValue("ROLE", info.is_leader ? "<b>Leader</b>" : "Follower");
-        w_dict->SetValue("KEYS", std::to_string(info.num_keys));
-        w_dict->SetValue("SIZE", std::to_string(info.data_size));
-        
-        auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
-        w_dict->SetValue("LAST_SEEN", std::to_string(diff) + "s ago");
-        
-        if (diff < 15) {
-            w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-success\">Healthy</span>");
-        } else if (diff < 30) {
-            w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-warning\">Lagging</span>");
-        } else {
-            w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-danger\">Missing</span>");
-        }
-        
-        w_dict->SetValue("LINK", "http://" + info.web_address + "/status");
+        by_shard[info.shard_id].push_back(info);
     }
-    
+
+    for (const auto& [shard_id, members] : by_shard) {
+        ctemplate::TemplateDictionary* s_dict = dict.AddSectionDictionary("SHARDS");
+        s_dict->SetValue("SHARD_ID", std::to_string(shard_id));
+        for (const auto& info : members) {
+            ctemplate::TemplateDictionary* m_dict = s_dict->AddSectionDictionary("MEMBERS");
+            m_dict->SetValue("ADDRESS", info.grpc_address);
+            m_dict->SetValue("RAFT_ROLE", info.is_leader ? "<span class=\"tag is-link\">Leader</span>" : "<span class=\"tag\">Follower</span>");
+            std::string data_role = (info.role == "WITNESS") ? "<span class=\"tag is-warning\">Witness</span>" : "<span class=\"tag is-info\">Replica</span>";
+            m_dict->SetValue("DATA_ROLE", data_role);
+            m_dict->SetValue("KEYS", std::to_string(info.num_keys));
+            m_dict->SetValue("SIZE", std::to_string(info.data_size));
+
+            auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
+            m_dict->SetValue("LAST_SEEN", std::to_string(diff) + "s ago");
+            if (diff < 15) {
+                m_dict->SetValue("STATUS_TAG", "<span class=\"tag is-success\">Healthy</span>");
+            } else if (diff < 30) {
+                m_dict->SetValue("STATUS_TAG", "<span class=\"tag is-warning\">Lagging</span>");
+            } else {
+                m_dict->SetValue("STATUS_TAG", "<span class=\"tag is-danger\">Missing</span>");
+            }
+            m_dict->SetValue("LINK", "http://" + info.web_address + "/status");
+        }
+    }
+
+    // Watzups table remains flat
     for (const auto& [id_str, info] : watzups) {
         ctemplate::TemplateDictionary* w_dict = dict.AddSectionDictionary("WATZUPS");
         w_dict->SetValue("ID", std::to_string(info.id));
         w_dict->SetValue("ADDRESS", info.grpc_address);
-        
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
         w_dict->SetValue("LAST_SEEN", std::to_string(diff) + "s ago");
-        
         if (diff < 15) {
             w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-success\">Healthy</span>");
         } else if (diff < 30) {
@@ -56,10 +66,9 @@ std::string ClusterStatusModule::GetHtml() {
         } else {
             w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-danger\">Missing</span>");
         }
-        
         w_dict->SetValue("LINK", "http://" + info.web_address + "/status");
     }
-    
+
     std::string output;
     bool ok = ctemplate::ExpandTemplate("cluster", ctemplate::DO_NOT_STRIP, &dict, &output);
     if (!ok) LOG(ERROR) << "Failed to expand cluster template";
@@ -73,18 +82,31 @@ std::string ClusterStatusModule::GetJson() {
 
     LOG(INFO) << "Watzmann: Reporting " << watzlets.size() << " watzlets and " << watzups.size() << " watzups";
 
-    std::stringstream ss;
-    ss << "{\"watzlets\":[";
-    bool first = true;
+    // Group by shard for JSON as requested
+    std::map<int32_t, std::vector<WatzletInfo>> by_shard;
     for (const auto& [addr, info] : watzlets) {
-        if (!first) ss << ",";
-        first = false;
-        auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
-        ss << absl::StrFormat(R"({"shard_id":%d, "address":"%s", "is_leader":%s, "num_keys":%lld, "data_size":%lld, "last_seen_seconds_ago":%lld})",
-            info.id, info.grpc_address, info.is_leader ? "true" : "false", (long long)info.num_keys, (long long)info.data_size, (long long)diff);
+        by_shard[info.shard_id].push_back(info);
+    }
+
+    std::stringstream ss;
+    ss << "{\"shards\":[";
+    bool first_shard = true;
+    for (const auto& [shard_id, members] : by_shard) {
+        if (!first_shard) ss << ",";
+        first_shard = false;
+        ss << "{\"shard_id\":" << shard_id << ", \"members\":[";
+        bool first_member = true;
+        for (const auto& info : members) {
+            if (!first_member) ss << ",";
+            first_member = false;
+            auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
+            ss << absl::StrFormat(R"({"address":"%s", "is_leader":%s, "role":"%s", "num_keys":%lld, "data_size":%lld, "last_seen_seconds_ago":%lld})",
+                info.grpc_address, info.is_leader ? "true" : "false", info.role.c_str(), (long long)info.num_keys, (long long)info.data_size, (long long)diff);
+        }
+        ss << "]}";
     }
     ss << "], \"watzups\":[";
-    first = true;
+    bool first = true;
     for (const auto& [id_str, info] : watzups) {
         if (!first) ss << ",";
         first = false;

@@ -9,6 +9,13 @@
 
 namespace watzdb {
 
+template <typename T>
+class MockServerWriter : public ::grpc::ServerWriterInterface<T> {
+public:
+    MOCK_METHOD(bool, Write, (const T& msg, ::grpc::WriteOptions options), (override));
+    bool Write(const T& msg) { return Write(msg, ::grpc::WriteOptions()); }
+};
+
 class MockRaftNode : public raft::RaftNode {
 public:
     MockRaftNode(const raft::RaftConfig& cfg) : raft::RaftNode(cfg) {}

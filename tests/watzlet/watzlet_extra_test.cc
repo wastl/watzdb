@@ -30,7 +30,8 @@ protected:
 TEST_F(WatzletServerTest, LifecycleTest) {
     GlobalConfig global_cfg;
     auto* cluster = global_cfg.add_clusters();
-    cluster->add_watzlet()->CopyFrom(config_);
+    auto* shard = cluster->add_shards();
+    shard->add_watzlet()->CopyFrom(config_);
     WatzletServer server(config_, global_cfg);
     auto status = server.Initialize();
     ASSERT_TRUE(status.ok()) << status.message();
@@ -44,7 +45,8 @@ TEST_F(WatzletServerTest, LifecycleTest) {
 TEST_F(WatzletServerTest, PutGetTest) {
     GlobalConfig global_cfg;
     auto* cluster = global_cfg.add_clusters();
-    cluster->add_watzlet()->CopyFrom(config_);
+    auto* shard2 = cluster->add_shards();
+    shard2->add_watzlet()->CopyFrom(config_);
     WatzletServer server(config_, global_cfg);
     auto status = server.Initialize();
     ASSERT_TRUE(status.ok()) << status.message();

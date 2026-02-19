@@ -109,7 +109,17 @@ TEST_F(RaftCornerCaseTest, SendEntryToFollowerFails) {
     entry.mutable_put()->set_key("key");
     entry.mutable_put()->set_value("val");
 
-    // nodes_[1] is follower
+    // nodes_[1] is follower.
+    // NOTE: By default auto_forwarding is ON in our RaftNode, so SendEntry to follower
+    // will succeed (it is forwarded to leader). We need to check the config to ensure
+    // we test the non-forwarding case if we want an error.
+    
+    // Disable auto-forwarding on Node 2 to test the failure
+    // We'd need to recreate the cluster with auto_forwarding = false
+    nodes_.clear();
+    CreateCluster(2, 14000, false); 
+
+    // nodes_[1] is follower again, now with auto_forwarding = false
     auto status = nodes_[1]->SendEntry(entry);
     ASSERT_FALSE(status.ok());
     EXPECT_EQ(status.code(), absl::StatusCode::kFailedPrecondition);

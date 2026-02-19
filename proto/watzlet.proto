@@ -148,6 +148,6 @@ service Watzlet {
   rpc Scan(ScanRequest) returns (stream ScanResponse);
   /** Perform multiple operations atomically. */
   rpc WriteBatch(stream WriteBatchRequest) returns (WriteBatchResponse);
-  /** Add a server to the Watzlet RAFT cluster. */
+   /** Add a server to the Watzlet RAFT cluster. */
   rpc JoinCluster(JoinClusterRequest) returns (JoinClusterResponse);
 }

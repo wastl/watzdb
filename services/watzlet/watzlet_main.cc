@@ -22,6 +22,7 @@ ABSL_FLAG(int32_t, rpc_port, 50051, "Port to listen on");
 ABSL_FLAG(int32_t, web_port, 8082, "HTTP port to listen on");
 ABSL_FLAG(std::string, db_path, "/tmp/watzlet_db", "Path to RocksDB");
 ABSL_FLAG(int32_t, shard_id, 0, "Shard ID of this watzlet");
+ABSL_FLAG(int32_t, watzlet_index, 0, "Index of this watzlet within the shard");
 ABSL_FLAG(int32_t, cluster_id, 0, "Cluster index to use from GlobalConfig (0-based)");
 ABSL_FLAG(int32_t, server_id, 1, "RAFT Server ID");
 ABSL_FLAG(std::string, raft_endpoint, "localhost:6001", "RAFT endpoint");
@@ -72,6 +73,7 @@ int main(int argc, char** argv) {
     }
 
     int32_t shard_id = absl::GetFlag(FLAGS_shard_id);
+    int32_t watzlet_index = absl::GetFlag(FLAGS_watzlet_index);
     int32_t cluster_index = absl::GetFlag(FLAGS_cluster_id);
     
     auto cluster_or = watzdb::ConfigUtils::GetClusterConfig(global_config, cluster_index); 
@@ -80,9 +82,9 @@ int main(int argc, char** argv) {
     }
     watzdb::ClusterConfig cluster_config = cluster_or.value();
 
-    auto w_config_or = watzdb::ConfigUtils::GetWatzletConfig(cluster_config, shard_id);
+    auto w_config_or = watzdb::ConfigUtils::GetWatzletConfig(cluster_config, shard_id, watzlet_index);
     if (!w_config_or.ok()) {
-        LOG(FATAL) << "Could not find Watzlet configuration for shard_id " << shard_id << ": " << w_config_or.status().message();
+        LOG(FATAL) << "Could not find Watzlet configuration for shard_id " << shard_id << " and watzlet_index " << watzlet_index << ": " << w_config_or.status().message();
     }
     watzdb::WatzletConfig watzlet_config = w_config_or.value();
     

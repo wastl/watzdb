@@ -61,7 +61,7 @@ TEST_F(WatzletMockTest, RegisterCall) {
 }
 
 TEST_F(WatzletMockTest, RaftLeaderCheck) {
-    // When not leader, Put should return NOT_LEADER
+    // When not leader, Put should return LEADER_REDIRECT with optional leader hint
     EXPECT_CALL(*mock_raft, isLeader()).WillRepeatedly(Return(false));
     
     // Key that maps to shard 1
@@ -83,7 +83,7 @@ TEST_F(WatzletMockTest, RaftLeaderCheck) {
     grpc::ServerContext ctx;
     
     service->Put(&ctx, &preq, &presp);
-    EXPECT_EQ(presp.status().code(), Status::NOT_LEADER);
+    EXPECT_EQ(presp.status().code(), Status::LEADER_REDIRECT);
 }
 
 } // namespace watzdb

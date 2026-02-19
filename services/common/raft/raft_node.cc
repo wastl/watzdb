@@ -151,11 +151,11 @@ namespace watzdb::raft {
 
         // Ensure reasonable defaults for tests to avoid crashes during node addition.
         // NuRaft can be sensitive to very short timeouts when adding nodes.
-        if (params.election_timeout_lower_bound_ < 500) {
-             params.election_timeout_lower_bound_ = 500;
+        if (params.election_timeout_lower_bound_ < 100) {
+             params.election_timeout_lower_bound_ = 100;
         }
-        if (params.election_timeout_upper_bound_ < 1000) {
-             params.election_timeout_upper_bound_ = 1000;
+        if (params.election_timeout_upper_bound_ < 200) {
+             params.election_timeout_upper_bound_ = 200;
         }
 
         nuraft::ptr<leveldb_raft::AbslNuRaftLogger> logger = nuraft::cs_new<leveldb_raft::AbslNuRaftLogger>(4);
@@ -198,16 +198,21 @@ namespace watzdb::raft {
 
         ctx->set_cb_func([this](nuraft::cb_func::Type type, nuraft::cb_func::Param* param) {
             if (type == nuraft::cb_func::BecomeLeader) {
-                RaftStatusManager::Get().AddEvent("Became LEADER");
-                auto status = RaftStatusManager::Get().GetStatus();
-                status.role = "LEADER";
-                RaftStatusManager::Get().UpdateStatus(status);
-                auto* sm_ptr = dynamic_cast<StateMachine*>(sm_.get());
-                if (sm_ptr)
-                    sm_ptr->on_role_change(nuraft::srv_role::leader);
-                if (role_change_cb_)
-                    role_change_cb_(nuraft::srv_role::leader);
-                UpdateParticipants();
+                if (config_.is_witness) {
+                    LOG(WARNING) << "RAFT (" << srv_id_ << "): A witness became leader! Resigning immediately.";
+                    YieldLeadership();
+                } else {
+                    RaftStatusManager::Get().AddEvent("Became LEADER");
+                    auto status = RaftStatusManager::Get().GetStatus();
+                    status.role = "LEADER";
+                    RaftStatusManager::Get().UpdateStatus(status);
+                    auto* sm_ptr = dynamic_cast<StateMachine*>(sm_.get());
+                    if (sm_ptr)
+                        sm_ptr->on_role_change(nuraft::srv_role::leader);
+                    if (role_change_cb_)
+                        role_change_cb_(nuraft::srv_role::leader);
+                    UpdateParticipants();
+                }
             } else if (type == nuraft::cb_func::BecomeFollower) {
                 RaftStatusManager::Get().AddEvent("Became FOLLOWER");
                 auto status = RaftStatusManager::Get().GetStatus();

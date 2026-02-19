@@ -18,12 +18,14 @@
 namespace watzdb {
 
 struct WatzletInfo {
-    int32_t id; // shard id
+    int32_t shard_id; // shard id
+    int32_t watzlet_id; // index within shard
     std::string grpc_address;
     std::string web_address;
     int64_t num_keys;
     int64_t data_size;
     bool is_leader;
+    std::string role; // "REPLICA" or "WITNESS"
     std::chrono::system_clock::time_point last_seen;
 };
 

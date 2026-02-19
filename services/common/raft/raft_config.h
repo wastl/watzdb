@@ -47,6 +47,8 @@ namespace watzdb::raft {
         int election_timeout_upper_ms = 4000;
         /** @brief Snapshot threshold (number of log entries). */
         int snapshot_threshold = 1000;
+        /** @brief Whether this node is a witness (no-op apply, cannot be leader). */
+        bool is_witness = false;
     };
 
     RaftConfig CreateRaftConfig(const std::string& server_name, int32_t node_id, const watzdb::RaftConfig& config);

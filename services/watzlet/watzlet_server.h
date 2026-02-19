@@ -21,6 +21,8 @@ public:
         : raft::RaftNode(config), db_(db) {}
 
     absl::Status ApplyEntry(const RaftLogEntry& entry) override {
+        // Witness nodes should not apply data mutations to RocksDB, but still keep RAFT logs.
+        if (config_.is_witness) return absl::OkStatus();
         if (!db_) return absl::FailedPreconditionError("DB not set");
 
         rocksdb::WriteOptions wo;

@@ -36,7 +36,9 @@ watzmann:
 
 # watzlet (data shards)
 watzlet:
-  replicas: 5
+  shards: 5
+  replicasPerShard: 2
+  witnessesPerShard: 1
   grpcPort: 50051
   webPort: 8082
   raftPort: 6000

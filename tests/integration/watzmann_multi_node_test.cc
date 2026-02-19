@@ -7,6 +7,7 @@
 #include "config.pb.h"
 #include "watzmann.grpc.pb.h"
 #include "absl/log/initialize.h"
+#include "absl/log/log.h"
 
 namespace watzdb {
 
@@ -27,15 +28,17 @@ protected:
 
             config.mutable_rpc()->set_port(rpc_port);
             config.mutable_web()->set_port(web_port);
-            config.mutable_prometheus()->set_port(prom_port);
             config.mutable_raft()->set_raft_endpoint("127.0.0.1:" + std::to_string(raft_port));
+            config.mutable_raft()->set_heartbeat_interval_ms(100);
+            config.mutable_raft()->set_election_timeout_lower_ms(500);
+            config.mutable_raft()->set_election_timeout_upper_ms(1000);
 
             GlobalConfig global_cfg;
             global_cfg.set_prefix_len(3);
             auto* cluster = global_cfg.add_clusters();
             cluster->add_watzmann()->CopyFrom(config);
             for (int j = 0; j < 5; ++j) {
-                cluster->add_watzlet();
+                cluster->add_shards()->add_watzlet();
             }
 
             auto server = std::make_unique<WatzmannServer>(config, global_cfg);
@@ -96,25 +99,31 @@ TEST_F(WatzmannMultiNodeTest, ReplicatesRegistrationToFollowers) {
 
     // 2. Wait a bit for replication to complete on all nodes
     bool all_synced = false;
-    for (int retry = 0; retry < 10; ++retry) {
+    std::string key = "aaa";
+    {
+        auto get_shard = [&](const std::string& k) {
+            std::string prefix = k.substr(0, 3);
+            return (std::hash<std::string>{}(prefix) % 5);
+        };
+        while (get_shard(key) != 0) key[0]++;
+    }
+
+    for (int retry = 0; retry < 20; ++retry) {
         int synced_count = 0;
         for (int i = 0; i < 3; ++i) {
             auto channel = grpc::CreateChannel("localhost:" + std::to_string(50261 + i), grpc::InsecureChannelCredentials());
             auto stub = Watzmann::NewStub(channel);
             LookupRequest lreq;
-            // Shard 0 leader should be our registered watzlet
-            auto get_shard = [&](const std::string& key) {
-                std::string prefix = key.substr(0, 3);
-                return (std::hash<std::string>{}(prefix) % 5);
-            };
-            std::string key = "aaa";
-            while (get_shard(key) != 0) key[0]++;
             lreq.set_key(key);
             LookupResponse lresp;
             grpc::ClientContext lctx;
             lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(1));
-            if (stub->Lookup(&lctx, lreq, &lresp).ok() && lresp.status().code() == Status::OK && lresp.leader_address() == "watzlet-0:50051") {
+            auto st = stub->Lookup(&lctx, lreq, &lresp);
+            if (st.ok() && lresp.status().code() == Status::OK && lresp.leader_address() == "watzlet-0:50051") {
                 synced_count++;
+            } else {
+                if (!st.ok()) LOG(INFO) << "Node " << i << " Lookup RPC failed: " << st.error_message();
+                else LOG(INFO) << "Node " << i << " status: " << lresp.status().code() << ", addr: " << lresp.leader_address();
             }
         }
         if (synced_count == 3) {

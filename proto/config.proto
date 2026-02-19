@@ -93,6 +93,34 @@ message WatzletConfig {
   int32 heartbeat_interval_sec = 5;
   /** Hostname or IP address to bind services on this node. */
   string hostname = 6;
+
+  /**
+    The role of this watzlet: full replica or raft witness only.
+    - Replica: has a full copy of the RocksDB data.
+    - Witness: only participates in Raft cluster, stores the Raft log but not the full data.
+   */
+  enum Role {
+    REPLICA = 0;
+    WITNESS = 1;
+  }
+  Role role = 7;
+}
+
+/**
+ * A shard cluster is responsible for a single shard (key range) of the data. The cluster is formed using the Raft
+ * protocol. A shard cluster typically contains of several replicas with full copies of the data. It can also contain
+ * additional witness tasks that only participate in the Raft protocol but don't hold full copies of the data.
+ *
+ * Writes go only through the leader, reads can be served by all replicas.
+ */
+message ShardConfig {
+  /**
+   * Watzlet tasks participating in this shard cluster. At least two shards need to be replicas.
+   */
+  repeated WatzletConfig watzlet = 1;
+
+  /** Enable automatic forwarding of writes from any task to the leader */
+  bool auto_forwarding = 2;
 }
 
 /**
@@ -117,10 +145,11 @@ message ClusterConfig {
   /** List of all Watzmann server instances in this cluster. */
   repeated WatzmannConfig watzmann = 1;
   /** 
-   * List of all Watzlet server instances in this cluster. 
-   * Each index corresponds to a shard_id. 
+   * List of all shards (consisting of Watzlet server clusters) in this cluster. Each shard represents a key range
+   * of the data. Index of the repeated field corresponds to a shard_id.
    */
-  repeated WatzletConfig watzlet = 2;
+  repeated ShardConfig shards = 2;
+
   /** List of all Watzup proxy server instances in this cluster. */
   repeated WatzupConfig watzup = 3;
 }

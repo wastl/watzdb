@@ -14,6 +14,7 @@
 #include "services/common/raft/raft_node.h"
 #include "services/common/config/config_utils.h"
 #include "services/common/interceptor/interceptor.h"
+#include <filesystem>
 
 namespace watzdb {
 
@@ -34,6 +35,13 @@ absl::Status WatzletServer::Initialize() {
         LOG(WARNING) << "Failed to initialize Prometheus registry";
     }
 
+    // Ensure db_path directory exists
+    try {
+        std::filesystem::create_directories(config_.db_path());
+    } catch (const std::exception& e) {
+        LOG(ERROR) << "Failed to create directory " << config_.db_path() << ": " << e.what();
+    }
+
     rocksdb::DB* db_raw;
     rocksdb::Options options;
     options.create_if_missing = true;
@@ -45,27 +53,29 @@ absl::Status WatzletServer::Initialize() {
     db_.reset(db_raw);
 
     // Find our cluster
-    auto node_id_st = ConfigUtils::GetNodeId(global_config_, config_);
-    if (!node_id_st.ok()) {
-        return node_id_st.status();
+    auto loc_st = ConfigUtils::GetWatzletLocation(global_config_, config_);
+    if (!loc_st.ok()) {
+        return loc_st.status();
     }
-    auto node_id = node_id_st.value();
+    auto loc = loc_st.value();
 
-    const auto& cluster = global_config_.clusters(node_id.cluster_index);
+    const auto& cluster = global_config_.clusters(loc.cluster_index);
     std::vector<std::string> wm_endpoints = ConfigUtils::GetWatzmannEndpoints(cluster);
     
     service_ = std::make_unique<WatzletServiceImpl>(
-        std::move(db_), node_id.task_index, global_config_.prefix_len(),
-        cluster.watzlet_size(), wm_endpoints, node_id.cluster_index);
+        std::move(db_), loc.shard_id, global_config_.prefix_len(),
+        cluster.shards_size(), wm_endpoints, loc.cluster_index, config_.role(), loc.watzlet_index);
     
     service_->SetRpcPort(config_.rpc().port());
     service_->SetWebPort(config_.web().port());
     if (config_.heartbeat_interval_sec() > 0) service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
 
     if (config_.has_raft() && !config_.raft().raft_endpoint().empty()) {
-        // Watzlet cluster is formed out of the watzlet tasks with the same id across all clusters; node id is the cluster id
-        raft::RaftConfig raft_cfg = raft::CreateRaftConfig(absl::StrFormat("Watzlet_S%d", node_id.task_index), node_id.cluster_index, config_.raft());
+        // Watzlet cluster is formed out of the watzlet tasks with the same shard id across all clusters; node id is the cluster id
+        auto loc2 = ConfigUtils::GetWatzletLocation(global_config_, config_).value();
+        raft::RaftConfig raft_cfg = raft::CreateRaftConfig(absl::StrFormat("Watzlet_S%d", loc2.shard_id), loc2.cluster_index, config_.raft());
         raft_cfg.registry = registry_;
+        raft_cfg.is_witness = (config_.role() == WatzletConfig::WITNESS);
         raft_node_ = std::make_unique<WatzletRaftNode>(raft_cfg, service_->GetDb());
         service_->SetRaftNode(raft_node_.get());
         auto status = raft_node_->Initialize();

@@ -20,8 +20,8 @@ namespace watzdb {
 
 class WatzletServiceImpl final : public Watzlet::Service {
 public:
-    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, int32_t cluster_id);
-    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, int32_t cluster_id);
+    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, int32_t cluster_id, WatzletConfig::Role role = WatzletConfig::REPLICA, int32_t watzlet_index = 0);
+    WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, int32_t cluster_id, WatzletConfig::Role role = WatzletConfig::REPLICA, int32_t watzlet_index = 0);
     ~WatzletServiceImpl();
 
     // Test-only helper to bypass RAFT leader requirement in unit/integration tests
@@ -46,6 +46,8 @@ public:
     void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
     void SetRaftNode(raft::RaftNode* raft_node) { raft_node_ = raft_node; }
     rocksdb::DB* GetDb() { return db_.get(); }
+    void SetRole(WatzletConfig::Role role) { role_ = role; }
+    void SetWatzmannEndpoints(const std::vector<std::string>& endpoints);
 
 private:
     grpc::Status PutInternal(grpc::ServerContext* context, const PutRequest* request, PutResponse* response);
@@ -55,6 +57,7 @@ private:
 
     std::unique_ptr<rocksdb::DB> db_;
     int32_t shard_id_;
+    int32_t watzlet_index_ = 0;
     int32_t cluster_id_;
     int32_t rpc_port_ = 0;
     int32_t web_port_ = 0;
@@ -68,6 +71,7 @@ private:
     
     std::unique_ptr<Watzmann::StubInterface> watzmann_stub_;
     std::atomic<bool> stop_reporting_{false};
+    WatzletConfig::Role role_{WatzletConfig::REPLICA};
     std::atomic<bool> report_immediately_{false};
     std::condition_variable report_cv_;
     std::mutex report_mutex_;

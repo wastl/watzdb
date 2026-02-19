@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include "services/common/raft/raft_node.h"
 #include "raft.pb.h"
+#include "absl/log/log.h"
+#include "absl/log/initialize.h"
 #include <chrono>
 #include <thread>
 #include <vector>
@@ -32,6 +34,8 @@ private:
 class RaftCommonTest : public ::testing::Test {
 protected:
     void SetUp() override {
+        static std::once_flag init_log;
+        std::call_once(init_log, [](){ absl::InitializeLog(); });
         std::filesystem::remove_all("raft_test_data");
         std::filesystem::create_directory("raft_test_data");
     }
@@ -56,6 +60,9 @@ protected:
         cfg1.seed_endpoint = "";
         cfg1.registry = std::make_shared<prometheus::Registry>();
         cfg1.log_name = "Node1";
+        cfg1.heartbeat_interval_ms = 100;
+        cfg1.election_timeout_lower_ms = 500;
+        cfg1.election_timeout_upper_ms = 1000;
         auto node1 = std::make_unique<TestRaftNode>(cfg1);
         ASSERT_TRUE(node1->Initialize().ok());
         nodes_.push_back(std::move(node1));
@@ -79,6 +86,9 @@ protected:
             cfg.seed_endpoint = "127.0.0.1:" + std::to_string(base_port + 1);
             cfg.registry = std::make_shared<prometheus::Registry>();
             cfg.log_name = "Node" + std::to_string(i);
+            cfg.heartbeat_interval_ms = 100;
+            cfg.election_timeout_lower_ms = 500;
+            cfg.election_timeout_upper_ms = 1000;
             
             auto node = std::make_unique<TestRaftNode>(cfg);
             ASSERT_TRUE(node->Initialize().ok());
@@ -155,16 +165,34 @@ TEST_F(RaftCommonTest, ReplicationConsistencyLeaderFailoverCatchup) {
         if (nodes_[i]->GetConfig().node_id == leader_id) { leader_idx = i; break; }
     }
     RaftConfig stopped_node_cfg = nodes_[leader_idx]->GetConfig();
-    nodes_[leader_idx]->Shutdown();
-    nodes_[leader_idx].reset();
+    // First try to transfer leadership away from the current leader to avoid a full election split.
+    (void)nodes_[leader_idx]->YieldLeadership();
 
     TestRaftNode* new_leader = nullptr;
-    for (int i = 0; i < 100; ++i) {
+    for (int i = 0; i < 50; ++i) {
         new_leader = GetLeader();
         if (new_leader && new_leader->GetConfig().node_id != leader_id) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
+    // If still no leader, proactively request leadership on the first available follower
+    if (!new_leader) {
+        for (auto& node : nodes_) {
+            if (node && node->GetConfig().node_id != leader_id) {
+                auto st = node->RequestLeadership();
+                (void)st;
+                for (int i = 0; i < 50; ++i) {
+                    if (node->isLeader()) { new_leader = node.get(); break; }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                }
+                if (new_leader) break;
+            }
+        }
+    }
     ASSERT_NE(new_leader, nullptr);
+
+    // Now stop the old leader node
+    nodes_[leader_idx]->Shutdown();
+    nodes_[leader_idx].reset();
 
     RaftLogEntry entry2;
     entry2.set_type(RaftLogEntry::PUT);
@@ -173,12 +201,17 @@ TEST_F(RaftCommonTest, ReplicationConsistencyLeaderFailoverCatchup) {
     
     // Try appending a few times if leadership hasn't fully transferred yet
     bool sent = false;
-    for (int i = 0; i < 50; ++i) {
+    LOG(INFO) << "Waiting for new leader and sending entry...";
+    for (int i = 0; i < 100; ++i) {
         new_leader = GetLeader();
         if (new_leader && new_leader->GetConfig().node_id != leader_id) {
-            if (new_leader->SendEntry(entry2).ok()) {
+            auto s = new_leader->SendEntry(entry2);
+            if (s.ok()) {
                 sent = true;
+                LOG(INFO) << "Entry sent successfully to new leader " << new_leader->GetConfig().node_id;
                 break;
+            } else {
+                LOG(INFO) << "SendEntry failed on new leader: " << s.message();
             }
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(200));

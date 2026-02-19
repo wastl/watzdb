@@ -47,7 +47,7 @@ namespace watzdb {
         auto node_id = node_id_st.value();
 
         const auto& cluster = global_config_.clusters(node_id.cluster_index);
-        int32_t num_shards = cluster.watzlet_size();
+        int32_t num_shards = cluster.shards_size();
         service_ = std::make_unique<WatzmannServiceImpl>(prefix_len, num_shards);
 
         if (config_.has_raft() && !config_.raft().raft_endpoint().empty()) {

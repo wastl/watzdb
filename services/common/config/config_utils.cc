@@ -15,9 +15,16 @@ namespace watzdb {
                 return absl::InvalidArgumentError(
                     absl::StrFormat("Cluster %d: at least one Watzmann server must be defined", i));
             }
-            if (cluster.watzlet_size() == 0) {
+            if (cluster.shards_size() == 0) {
                 return absl::InvalidArgumentError(
-                    absl::StrFormat("Cluster %d: at least one Watzlet server must be defined", i));
+                    absl::StrFormat("Cluster %d: at least one shard must be defined", i));
+            }
+            for (int s = 0; s < cluster.shards_size(); ++s) {
+                const auto& shard = cluster.shards(s);
+                if (shard.watzlet_size() == 0) {
+                    return absl::InvalidArgumentError(
+                        absl::StrFormat("Cluster %d Shard %d: at least one Watzlet must be defined", i, s));
+                }
             }
         }
         return absl::OkStatus();
@@ -46,11 +53,15 @@ namespace watzdb {
         return cluster.watzmann(server_id);
     }
 
-    absl::StatusOr<WatzletConfig> ConfigUtils::GetWatzletConfig(const ClusterConfig& cluster, int32_t shard_id) {
-        if (shard_id < 0 || shard_id >= cluster.watzlet_size()) {
-            return absl::NotFoundError(absl::StrFormat("WatzletConfig at index %d not found", shard_id));
+    absl::StatusOr<WatzletConfig> ConfigUtils::GetWatzletConfig(const ClusterConfig& cluster, int32_t shard_id, int32_t watzlet_index) {
+        if (shard_id < 0 || shard_id >= cluster.shards_size()) {
+            return absl::NotFoundError(absl::StrFormat("ShardConfig at index %d not found", shard_id));
         }
-        return cluster.watzlet(shard_id);
+        const auto& shard = cluster.shards(shard_id);
+        if (watzlet_index < 0 || watzlet_index >= shard.watzlet_size()) {
+            return absl::NotFoundError(absl::StrFormat("WatzletConfig at index %d not found in shard %d", watzlet_index, shard_id));
+        }
+        return shard.watzlet(watzlet_index);
     }
 
     absl::StatusOr<WatzupConfig> ConfigUtils::GetWatzupConfig(const ClusterConfig& cluster, int32_t index) {
@@ -87,14 +98,25 @@ namespace watzdb {
     }
 
     absl::StatusOr<NodeId> ConfigUtils::GetNodeId(const GlobalConfig& config, const WatzletConfig& watzlet_config) {
-        for (int j = 0; j < config.clusters_size(); ++j) {
-            auto cluster = config.clusters(j);
-            for (int i = 0; i < cluster.watzlet_size(); ++i) {
-                if (cluster.watzlet(i).SerializeAsString() == watzlet_config.SerializeAsString())
-                    return NodeId{j, i};
+        auto loc_res = GetWatzletLocation(config, watzlet_config);
+        if (!loc_res.ok()) return loc_res.status();
+        return NodeId{loc_res->cluster_index, loc_res->watzlet_index};
+    }
+
+    absl::StatusOr<ConfigUtils::WatzletLocation> ConfigUtils::GetWatzletLocation(const GlobalConfig& config, const WatzletConfig& watzlet_config) {
+        std::string serialized = watzlet_config.SerializeAsString();
+        for (int c = 0; c < config.clusters_size(); ++c) {
+            const auto& cluster = config.clusters(c);
+            for (int s = 0; s < cluster.shards_size(); ++s) {
+                const auto& shard = cluster.shards(s);
+                for (int w = 0; w < shard.watzlet_size(); ++w) {
+                    if (shard.watzlet(w).SerializeAsString() == serialized) {
+                        return WatzletLocation{c, s, w};
+                    }
+                }
             }
         }
-        return absl::NotFoundError("WatzmannConfig not found in cluster");
+        return absl::NotFoundError("WatzletConfig not found in any cluster");
     }
 
     std::string ConfigUtils::GetPublicGrpcAddress(const std::string& hostname, int32_t port) {

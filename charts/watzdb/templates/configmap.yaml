@@ -21,18 +21,39 @@ data:
         }
       }
       {{- end }}
-      {{- range $i := until (int $.Values.watzlet.replicas) }}
-      watzlet {
-        rpc { port: {{ $.Values.watzlet.grpcPort }} }
-        web { port: {{ $.Values.watzlet.webPort }} }
-        db_path: "/data/watzlet-{{ $i }}/rocksdb"
-        hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzlet-headless"
-        raft { 
-          raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzlet-headless:{{ $.Values.watzlet.raftPort }}" 
-          log_mode: DISK
-          log_path: "/data/watzlet-{{ $i }}/raft.log"
+      {{- range $s := until (int $.Values.watzlet.shards) }}
+      shards {
+        {{- range $i := until (int $.Values.watzlet.replicasPerShard) }}
+        watzlet {
+          rpc { port: {{ $.Values.watzlet.grpcPort }} }
+          web { port: {{ $.Values.watzlet.webPort }} }
+          db_path: "/data/watzlet-{{ $s }}-{{ $i }}/rocksdb"
+          role: REPLICA
+          hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ add (mul $s (add $.Values.watzlet.replicasPerShard $.Values.watzlet.witnessesPerShard)) $i }}.{{ include "watzdb.fullname" $ }}-watzlet-headless"
+          raft { 
+            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ add (mul $s (add $.Values.watzlet.replicasPerShard $.Values.watzlet.witnessesPerShard)) $i }}.{{ include "watzdb.fullname" $ }}-watzlet-headless:{{ $.Values.watzlet.raftPort }}" 
+            log_mode: DISK
+            log_path: "/data/watzlet-{{ $s }}-{{ $i }}/raft.log"
+          }
+          heartbeat_interval_sec: {{ $.Values.watzlet.heartbeatInterval }}
         }
-        heartbeat_interval_sec: {{ $.Values.watzlet.heartbeatInterval }}
+        {{- end }}
+        {{- range $i := until (int $.Values.watzlet.witnessesPerShard) }}
+        {{- $idx := add $i (int $.Values.watzlet.replicasPerShard) }}
+        watzlet {
+          rpc { port: {{ $.Values.watzlet.grpcPort }} }
+          web { port: {{ $.Values.watzlet.webPort }} }
+          db_path: "/data/watzlet-{{ $s }}-{{ $idx }}/rocksdb"
+          role: WITNESS
+          hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ add (mul $s (add $.Values.watzlet.replicasPerShard $.Values.watzlet.witnessesPerShard)) $idx }}.{{ include "watzdb.fullname" $ }}-watzlet-headless"
+          raft { 
+            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ add (mul $s (add $.Values.watzlet.replicasPerShard $.Values.watzlet.witnessesPerShard)) $idx }}.{{ include "watzdb.fullname" $ }}-watzlet-headless:{{ $.Values.watzlet.raftPort }}" 
+            log_mode: DISK
+            log_path: "/data/watzlet-{{ $s }}-{{ $idx }}/raft.log"
+          }
+          heartbeat_interval_sec: {{ $.Values.watzlet.heartbeatInterval }}
+        }
+        {{- end }}
       }
       {{- end }}
       {{- range $i := until (int $.Values.watzup.replicas) }}

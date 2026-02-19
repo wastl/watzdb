@@ -30,7 +30,14 @@ EOF
 
   for i in {0..4}
   do
-    echo "  watzlet { rpc { port: $((BASE_C_PORT + 51 + i)) } web { port: $((8200 + c * 10 + i)) } db_path: \"${LOG_BASE}_c${c}/shard_$i\" raft { raft_endpoint: \"localhost:$((6000 + c * 10 + i))\" log_mode: DISK log_path: \"${LOG_BASE}_c${c}/watzlet_${i}/raft.bin\" } heartbeat_interval_sec: 5 }" >> $CONFIG_FILE
+    echo "  shards {" >> $CONFIG_FILE
+    for j in {0..2}
+    do
+      role="REPLICA"
+      if [ $j -eq 2 ]; then role="WITNESS"; fi
+      echo "    watzlet { rpc { port: $((BASE_C_PORT + 51 + i*3 + j)) } web { port: $((8200 + c * 50 + i*3 + j)) } db_path: \"${LOG_BASE}_c${c}/shard_${i}/watzlet_${j}\" role: $role raft { raft_endpoint: \"localhost:$((6000 + c * 50 + i*3 + j))\" log_mode: DISK log_path: \"${LOG_BASE}_c${c}/watzlet_${i}_${j}/raft.bin\" } heartbeat_interval_sec: 5 }" >> $CONFIG_FILE
+    done
+    echo "  }" >> $CONFIG_FILE
   done
 
   for i in {0..1}
@@ -59,17 +66,20 @@ do
   sleep 2
 done
 
-sleep 5
+sleep 10
 
-echo "Starting 5 Watzlets for Cluster $CLUSTER_ID..."
+echo "Starting 5 shards with 3 Watzlets each for Cluster $CLUSTER_ID..."
 for i in {0..4}
 do
-  port=$((BASE_C_PORT + 51 + i))
-  log_dir="${LOG_BASE}_c${CLUSTER_ID}/watzlet_$i"
-  mkdir -p "$log_dir"
-  echo "  Watzlet $i (gRPC: $port, Log: $log_dir)"
-  ./${BUILD_DIR}/watzlet --config=$CONFIG_FILE --cluster_id=$CLUSTER_ID --shard_id=$i --log_dir="$log_dir" &
-  sleep 2
+  for j in {0..2}
+  do
+    port=$((BASE_C_PORT + 51 + i*3 + j))
+    log_dir="${LOG_BASE}_c${CLUSTER_ID}/watzlet_${i}_${j}"
+    mkdir -p "$log_dir"
+    echo "  Shard $i Watzlet $j (gRPC: $port, Log: $log_dir)"
+    ./${BUILD_DIR}/watzlet --config=$CONFIG_FILE --cluster_id=$CLUSTER_ID --shard_id=$i --watzlet_index=$j --log_dir="$log_dir" &
+    sleep 1
+  done
 done
 
 # Start 2 Watzup proxies for Cluster $CLUSTER_ID

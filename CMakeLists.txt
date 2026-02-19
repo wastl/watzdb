@@ -322,6 +322,7 @@ add_watz_test_target(WatzletTests
         tests/watzlet/watzlet_test.cc
         tests/watzlet/watzlet_unit_test.cc
         tests/watzlet/watzlet_extra_test.cc
+        tests/watzlet/watzlet_witness_test.cc
 )
 
 # WatzupTests

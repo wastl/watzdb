@@ -17,7 +17,7 @@ void WatzmannServiceImpl::RecordMetrics(const std::string& method, const std::st
 
 grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) {
     auto start = std::chrono::steady_clock::now();
-    LOG(INFO) << "Watzmann: RegisterWatzlet request for shard " << request->watzlet_id() << " from " << request->grpc_address() << " (leader=" << request->is_leader() << ")";
+    LOG(INFO) << "Watzmann: RegisterWatzlet request for shard " << request->shard_id() << " from " << request->grpc_address() << " (leader=" << request->is_leader() << ")";
     
     try {
         if (raft_node_) {
@@ -115,22 +115,24 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
 }
 
 void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
-    LOG(INFO) << "Watzmann: Applying RegisterWatzlet for " << request.grpc_address() << " (shard " << request.watzlet_id() << ", leader=" << request.is_leader() << ")";
+    LOG(INFO) << "Watzmann: Applying RegisterWatzlet for " << request.grpc_address()
+              << " (shard " << request.shard_id() << ", watzlet " << request.watzlet_id()
+              << ", leader=" << request.is_leader() << ", role=" << request.role() << ")";
     std::lock_guard<std::mutex> lock(mutex_);
     
     WatzletInfo& info = watzlets_[request.grpc_address()];
-    info.id = request.watzlet_id();
+    info.shard_id = request.shard_id();
+    info.watzlet_id = request.watzlet_id();
     info.grpc_address = request.grpc_address();
     info.web_address = request.web_address();
     info.last_seen = std::chrono::system_clock::now();
     info.is_leader = request.is_leader();
+    info.role = request.role();
     
     if (info.is_leader) {
-        leaders_[info.id] = info.grpc_address;
+        leaders_[info.shard_id] = info.grpc_address;
     } else {
-        // If it was leader and now it's not, remove it? 
-        // Or just let another leader overwrite it.
-        // For MultipleWatzlets test, we need to add to followers list in response.
+        // follower registration implicitly tracked in watzlets_
     }
 }
 
@@ -170,17 +172,18 @@ grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const Loo
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = leaders_.find(shard_id);
     response->set_shard_id(shard_id);
+    
+    // Always add followers for this shard if they exist
+    for (const auto& [addr, info] : watzlets_) {
+        if (info.shard_id == shard_id && !info.is_leader) {
+            response->add_follower_addresses(info.grpc_address);
+        }
+    }
+
     if (it != leaders_.end()) {
         LOG(INFO) << "Watzmann: Found leader for shard " << shard_id << " at " << it->second;
         response->set_leader_address(it->second);
         response->mutable_status()->set_code(Status::OK);
-        
-        // Add followers
-        for (const auto& [addr, info] : watzlets_) {
-            if (info.id == shard_id && !info.is_leader) {
-                response->add_follower_addresses(info.grpc_address);
-            }
-        }
     } else {
         response->mutable_status()->set_code(Status::NOT_FOUND);
         response->mutable_status()->set_message("No leader for shard");
@@ -240,12 +243,14 @@ std::string WatzmannServiceImpl::ExportSnapshot() {
     WatzmannSnapshot snap;
     for (const auto& [addr, info] : watzlets_) {
         auto* w = snap.add_watzlets();
-        w->set_id(info.id);
+        w->set_shard_id(info.shard_id);
+        w->set_watzlet_id(info.watzlet_id);
         w->set_grpc_address(info.grpc_address);
         w->set_web_address(info.web_address);
         w->set_num_keys(info.num_keys);
         w->set_data_size(info.data_size);
         w->set_is_leader(info.is_leader);
+        w->set_role(info.role);
     }
     for (const auto& [id_str, info] : watzups_) {
         auto* u = snap.add_watzups();
@@ -274,12 +279,14 @@ void WatzmannServiceImpl::ImportSnapshot(const std::string& data) {
 
     for (const auto& w : snap.watzlets()) {
         WatzletInfo info;
-        info.id = w.id();
+        info.shard_id = w.shard_id();
+        info.watzlet_id = w.watzlet_id();
         info.grpc_address = w.grpc_address();
         info.web_address = w.web_address();
         info.num_keys = w.num_keys();
         info.data_size = w.data_size();
         info.is_leader = w.is_leader();
+        info.role = w.role();
         info.last_seen = std::chrono::system_clock::now();
         new_watzlets[info.grpc_address] = info;
     }

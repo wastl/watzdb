@@ -11,8 +11,8 @@
 
 namespace watzdb {
 
-WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, int32_t cluster_id)
-    : db_(std::move(db)), shard_id_(shard_id), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards) {
+WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, int32_t cluster_id, WatzletConfig::Role role, int32_t watzlet_index)
+    : db_(std::move(db)), shard_id_(shard_id), watzlet_index_(watzlet_index), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), role_(role) {
     if (!watzmann_endpoints.empty()) {
         std::string target;
         if (watzmann_endpoints.size() > 1) {
@@ -34,8 +34,8 @@ WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t 
     }
 }
 
-WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, int32_t cluster_id)
-    : db_(std::move(db)), shard_id_(shard_id), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), watzmann_stub_(std::move(watzmann_stub)) {
+WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, int32_t cluster_id, WatzletConfig::Role role, int32_t watzlet_index)
+    : db_(std::move(db)), shard_id_(shard_id), watzlet_index_(watzlet_index), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), watzmann_stub_(std::move(watzmann_stub)), role_(role) {
     if (watzmann_stub_) {
         reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
     }
@@ -100,7 +100,19 @@ grpc::Status WatzletServiceImpl::PutInternal(grpc::ServerContext* context, const
             response->mutable_status()->set_code(Status::OK);
         } else {
             if (status.code() == absl::StatusCode::kFailedPrecondition) {
-                response->mutable_status()->set_code(Status::NOT_LEADER);
+                response->mutable_status()->set_code(Status::LEADER_REDIRECT);
+                // Try to resolve leader via Watzmann Lookup
+                if (watzmann_stub_) {
+                    LookupRequest lreq;
+                    lreq.set_key(request->key());
+                    LookupResponse lresp;
+                    grpc::ClientContext lctx;
+                    lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+                    auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
+                    if (lst.ok() && lresp.status().code() == Status::OK) {
+                        response->mutable_status()->set_leader_address(lresp.leader_address());
+                    }
+                }
                 // Keep gRPC OK; client inspects embedded status
                 return grpc::Status::OK;
             }
@@ -122,7 +134,23 @@ grpc::Status WatzletServiceImpl::PutInternal(grpc::ServerContext* context, const
 grpc::Status WatzletServiceImpl::Get(grpc::ServerContext* context, const GetRequest* request, GetResponse* response) {
     if (!IsCorrectShard(request->key())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
-        return grpc::Status(grpc::StatusCode::OUT_OF_RANGE, "Key not in shard range");
+        return grpc::Status::OK;
+    }
+    // Witnesses do not store data; always redirect to leader
+    if (role_ == WatzletConfig::WITNESS) {
+        response->mutable_status()->set_code(Status::LEADER_REDIRECT);
+        if (watzmann_stub_) {
+            LookupRequest lreq;
+            lreq.set_key(request->key());
+            LookupResponse lresp;
+            grpc::ClientContext lctx;
+            lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
+            if (lst.ok() && lresp.status().code() == Status::OK) {
+                response->mutable_status()->set_leader_address(lresp.leader_address());
+            }
+        }
+        return grpc::Status::OK;
     }
     std::string value;
     rocksdb::Status s = db_->Get(rocksdb::ReadOptions(), request->key(), &value);
@@ -140,7 +168,7 @@ grpc::Status WatzletServiceImpl::Get(grpc::ServerContext* context, const GetRequ
 grpc::Status WatzletServiceImpl::Delete(grpc::ServerContext* context, const DeleteRequest* request, DeleteResponse* response) {
     if (!IsCorrectShard(request->key())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
-        return grpc::Status(grpc::StatusCode::OUT_OF_RANGE, "Key not in shard range");
+        return grpc::Status::OK;
     }
 
     if (raft_node_) {
@@ -153,8 +181,19 @@ grpc::Status WatzletServiceImpl::Delete(grpc::ServerContext* context, const Dele
             response->mutable_status()->set_code(Status::OK);
         } else {
             if (status.code() == absl::StatusCode::kFailedPrecondition) {
-                response->mutable_status()->set_code(Status::NOT_LEADER);
-                return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
+                response->mutable_status()->set_code(Status::LEADER_REDIRECT);
+                if (watzmann_stub_) {
+                    LookupRequest lreq;
+                    lreq.set_key(request->key());
+                    LookupResponse lresp;
+                    grpc::ClientContext lctx;
+                    lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+                    auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
+                    if (lst.ok() && lresp.status().code() == Status::OK) {
+                        response->mutable_status()->set_leader_address(lresp.leader_address());
+                    }
+                }
+                return grpc::Status::OK;
             }
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
             response->mutable_status()->set_message(std::string(status.message()));
@@ -164,8 +203,19 @@ grpc::Status WatzletServiceImpl::Delete(grpc::ServerContext* context, const Dele
         if (s.ok()) response->mutable_status()->set_code(Status::OK);
         else response->mutable_status()->set_code(Status::INTERNAL_ERROR);
     } else {
-        response->mutable_status()->set_code(Status::NOT_LEADER);
-        return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
+        response->mutable_status()->set_code(Status::LEADER_REDIRECT);
+        if (watzmann_stub_) {
+            LookupRequest lreq;
+            lreq.set_key(request->key());
+            LookupResponse lresp;
+            grpc::ClientContext lctx;
+            lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
+            if (lst.ok() && lresp.status().code() == Status::OK) {
+                response->mutable_status()->set_leader_address(lresp.leader_address());
+            }
+        }
+        return grpc::Status::OK;
     }
     return grpc::Status::OK;
 }
@@ -181,8 +231,19 @@ grpc::Status WatzletServiceImpl::DeleteRange(grpc::ServerContext* context, const
             response->mutable_status()->set_code(Status::OK);
         } else {
             if (status.code() == absl::StatusCode::kFailedPrecondition) {
-                response->mutable_status()->set_code(Status::NOT_LEADER);
-                return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
+                response->mutable_status()->set_code(Status::LEADER_REDIRECT);
+                if (watzmann_stub_) {
+                    LookupRequest lreq;
+                    lreq.set_key(request->start_key());
+                    LookupResponse lresp;
+                    grpc::ClientContext lctx;
+                    lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+                    auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
+                    if (lst.ok() && lresp.status().code() == Status::OK) {
+                        response->mutable_status()->set_leader_address(lresp.leader_address());
+                    }
+                }
+                return grpc::Status::OK;
             }
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
             response->mutable_status()->set_message(std::string(status.message()));
@@ -192,13 +253,41 @@ grpc::Status WatzletServiceImpl::DeleteRange(grpc::ServerContext* context, const
         if (s.ok()) response->mutable_status()->set_code(Status::OK);
         else response->mutable_status()->set_code(Status::INTERNAL_ERROR);
     } else {
-        response->mutable_status()->set_code(Status::NOT_LEADER);
-        return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
+        response->mutable_status()->set_code(Status::LEADER_REDIRECT);
+        if (watzmann_stub_) {
+            LookupRequest lreq;
+            lreq.set_key(request->start_key());
+            LookupResponse lresp;
+            grpc::ClientContext lctx;
+            lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
+            if (lst.ok() && lresp.status().code() == Status::OK) {
+                response->mutable_status()->set_leader_address(lresp.leader_address());
+            }
+        }
+        return grpc::Status::OK;
     }
     return grpc::Status::OK;
 }
 
 grpc::Status WatzletServiceImpl::Scan(grpc::ServerContext* context, const ScanRequest* request, grpc::ServerWriter<ScanResponse>* writer) {
+    if (role_ == WatzletConfig::WITNESS) {
+        ScanResponse resp;
+        resp.mutable_status()->set_code(Status::LEADER_REDIRECT);
+        if (watzmann_stub_) {
+            LookupRequest lreq;
+            lreq.set_key(request->start_key());
+            LookupResponse lresp;
+            grpc::ClientContext lctx;
+            lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
+            if (lst.ok() && lresp.status().code() == Status::OK) {
+                resp.mutable_status()->set_leader_address(lresp.leader_address());
+            }
+        }
+        writer->Write(resp);
+        return grpc::Status::OK;
+    }
     auto it_ptr = std::unique_ptr<rocksdb::Iterator>(db_->NewIterator(rocksdb::ReadOptions()));
     int count = 0;
     ScanResponse response;
@@ -207,19 +296,35 @@ grpc::Status WatzletServiceImpl::Scan(grpc::ServerContext* context, const ScanRe
         kv->set_key(it_ptr->key().ToString());
         kv->set_value(it_ptr->value().ToString());
         if (++count >= 100) {
+            response.mutable_status()->set_code(Status::OK);
             writer->Write(response);
             response.Clear();
             count = 0;
         }
     }
-    if (count > 0) writer->Write(response);
+    if (count > 0) {
+        response.mutable_status()->set_code(Status::OK);
+        writer->Write(response);
+    }
     return grpc::Status::OK;
 }
 
 grpc::Status WatzletServiceImpl::WriteBatch(grpc::ServerContext* context, grpc::ServerReader<WriteBatchRequest>* reader, WriteBatchResponse* response) {
     if (!IsLeader()) {
-        response->mutable_status()->set_code(Status::NOT_LEADER);
-        return grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, "Not leader");
+        response->mutable_status()->set_code(Status::LEADER_REDIRECT);
+        if (watzmann_stub_) {
+            // Cannot know an exact key; use start of last request if any, or leave hint empty
+            LookupRequest lreq;
+            lreq.set_key("");
+            LookupResponse lresp;
+            grpc::ClientContext lctx;
+            lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
+            if (lst.ok() && lresp.status().code() == Status::OK) {
+                response->mutable_status()->set_leader_address(lresp.leader_address());
+            }
+        }
+        return grpc::Status::OK;
     }
     
     if (raft_node_) {
@@ -295,20 +400,35 @@ void WatzletServiceImpl::TriggerReport() {
     report_cv_.notify_all();
 }
 
-void WatzletServiceImpl::ReportToWatzmann() {
-    while (!stop_reporting_.load()) {
-        {
-            std::unique_lock<std::mutex> lock(report_mutex_);
-            report_cv_.wait_for(lock, std::chrono::seconds(heartbeat_interval_sec_), [this]() {
-                return stop_reporting_.load() || report_immediately_.load();
-            });
-            report_immediately_.store(false);
-        }
-        if (stop_reporting_.load()) break;
+void WatzletServiceImpl::SetWatzmannEndpoints(const std::vector<std::string>& watzmann_endpoints) {
+    if (watzmann_endpoints.empty()) return;
+    std::string target;
+    if (watzmann_endpoints.size() > 1) {
+        target = FormatMultiTarget(watzmann_endpoints);
+    } else {
+        target = ResolveToIp(watzmann_endpoints[0]);
+    }
+    if (!target.empty() && target.find(':') != std::string::npos && target.find("ipv4:") == std::string::npos) {
+        target = "ipv4:" + target;
+    }
+    LOG(INFO) << "Watzlet updating Watzmann target: " << target;
+    
+    grpc::ChannelArguments args;
+    args.SetLoadBalancingPolicyName("round_robin");
+    auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
+    watzmann_stub_ = Watzmann::NewStub(channel);
+}
 
+void WatzletServiceImpl::ReportToWatzmann() {
+    int retry_delay_ms = 100;
+    const int max_retry_delay_ms = 5000;
+
+    while (!stop_reporting_.load()) {
+        bool success = false;
         if (watzmann_stub_) {
             RegisterWatzletRequest req;
-            req.set_watzlet_id(shard_id_);
+            req.set_shard_id(shard_id_);
+            req.set_watzlet_id(watzlet_index_);
             
             char hostname[256];
             gethostname(hostname, sizeof(hostname));
@@ -320,21 +440,52 @@ void WatzletServiceImpl::ReportToWatzmann() {
 
             bool current_leader = IsLeader();
             req.set_is_leader(current_leader);
-            LOG(INFO) << "Watzlet " << shard_id_ << " registering with GRPC address: " << grpc_address << " (leader=" << current_leader << ")";
+            req.set_role(role_ == WatzletConfig::WITNESS ? "WITNESS" : "REPLICA");
             
-            // Only report if we are leader or if leadership changed
-            if (current_leader || current_leader != last_leader_state_) {
+            // Only report if we are leader or if leadership changed, or if we are retrying a failure
+            if (current_leader || current_leader != last_leader_state_ || retry_delay_ms > 100) {
                 RegisterWatzletResponse resp;
                 grpc::ClientContext context;
                 context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
                 auto status = watzmann_stub_->RegisterWatzlet(&context, req, &resp);
-                if (!status.ok()) {
-                    LOG(WARNING) << "Watzlet failed to report to Watzmann: " << status.error_message();
-                } else if (resp.status().code() != Status::OK) {
-                    LOG(WARNING) << "Watzmann rejected registration: " << resp.status().message();
+                
+                if (status.ok() && resp.status().code() == Status::OK) {
+                    success = true;
+                    last_leader_state_ = current_leader;
+                    retry_delay_ms = 100;
+                    VLOG(1) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ << " successfully registered";
+                } else {
+                    std::string error_msg = status.ok() ? resp.status().message() : status.error_message();
+                    // Handle NOT_LEADER as a silent retryable event
+                    if ((status.ok() && resp.status().code() == Status::NOT_LEADER) || 
+                        status.error_code() == grpc::StatusCode::FAILED_PRECONDITION) {
+                        VLOG(1) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ 
+                                << " registration failed: Watzmann not leader. Will retry.";
+                    } else {
+                        LOG(WARNING) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ 
+                                     << " failed to report to Watzmann: " << error_msg 
+                                     << " (gRPC: " << status.error_code() << ")";
+                    }
                 }
-                last_leader_state_ = current_leader;
+            } else {
+                // Not leader and no change, count as success to sleep full interval
+                success = true;
             }
+        }
+
+        {
+            std::unique_lock<std::mutex> lock(report_mutex_);
+            auto wait_duration = success ? std::chrono::seconds(heartbeat_interval_sec_) : std::chrono::milliseconds(retry_delay_ms);
+            report_cv_.wait_for(lock, wait_duration, [this]() {
+                return stop_reporting_.load() || report_immediately_.load();
+            });
+            report_immediately_.store(false);
+        }
+
+        if (stop_reporting_.load()) break;
+
+        if (!success) {
+            retry_delay_ms = std::min(max_retry_delay_ms, retry_delay_ms * 2);
         }
     }
 }

@@ -16,7 +16,8 @@ protected:
         watzmann->mutable_rpc()->set_port(50001);
         watzmann->set_hostname("host1");
         
-        auto* watzlet = cluster->add_watzlet();
+        auto* shard = cluster->add_shards();
+        auto* watzlet = shard->add_watzlet();
         watzlet->mutable_rpc()->set_port(50101);
         
         auto* watzup = cluster->add_watzup();
@@ -51,7 +52,8 @@ TEST_F(ConfigUtilsTest, ValidateConfigNoWatzmann) {
 
 TEST_F(ConfigUtilsTest, ValidateConfigNoWatzlet) {
     GlobalConfig config = CreateSampleConfig();
-    config.mutable_clusters(0)->clear_watzlet();
+    // Remove watzlets from the first shard
+    config.mutable_clusters(0)->mutable_shards(0)->clear_watzlet();
     EXPECT_FALSE(ConfigUtils::ValidateConfig(config).ok());
 }
 

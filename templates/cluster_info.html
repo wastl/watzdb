@@ -1,13 +1,15 @@
 <div class="card mb-4">
-    <header class="card-header"><p class="card-header-title">Registered Watzlets</p></header>
+    <header class="card-header"><p class="card-header-title">Shards</p></header>
     <div class="card-content">
         <div class="content">
+            {{#SHARDS}}
+            <h4 class="title is-5">Shard {{SHARD_ID}}</h4>
             <table class="table is-fullwidth is-striped">
                 <thead>
                     <tr>
-                        <th>Shard ID</th>
                         <th>Address</th>
-                        <th>Role</th>
+                        <th>Raft Role</th>
+                        <th>Data Role</th>
                         <th>Keys</th>
                         <th>Size (B)</th>
                         <th>Last Seen</th>
@@ -16,20 +18,21 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {{#WATZLETS}}
+                    {{#MEMBERS}}
                     <tr>
-                        <td>{{SHARD_ID}}</td>
                         <td>{{ADDRESS}}</td>
-                        <td>{{ROLE}}</td>
+                        <td>{{RAFT_ROLE}}</td>
+                        <td>{{DATA_ROLE}}</td>
                         <td>{{KEYS}}</td>
                         <td>{{SIZE}}</td>
                         <td>{{LAST_SEEN}}</td>
                         <td>{{STATUS_TAG}}</td>
                         <td><a href="{{LINK}}">Status</a></td>
                     </tr>
-                    {{/WATZLETS}}
+                    {{/MEMBERS}}
                 </tbody>
             </table>
+            {{/SHARDS}}
         </div>
     </div>
 </div>
