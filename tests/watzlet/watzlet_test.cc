@@ -47,21 +47,19 @@ TEST_F(WatzletTest, BasicPutGet) {
         if (++test_key[2] > 'z') { test_key[2] = 'a'; if (++test_key[1] > 'z') { test_key[1] = 'a'; ++test_key[0]; } }
     }
 
-    grpc::ServerContext ctx1;
+    grpc::CallbackServerContext ctx1;
     PutRequest preq;
     preq.set_key(test_key);
     preq.set_value("val1");
     PutResponse presp;
-    auto s1 = service->Put(&ctx1, &preq, &presp);
-    ASSERT_TRUE(s1.ok());
+    service->Put(&ctx1, &preq, &presp);
     ASSERT_EQ(presp.status().code(), Status::OK);
 
-    grpc::ServerContext ctx2;
+    grpc::CallbackServerContext ctx2;
     GetRequest greq;
     greq.set_key(test_key);
     GetResponse gresp;
-    auto s2 = service->Get(&ctx2, &greq, &gresp);
-    ASSERT_TRUE(s2.ok());
+    service->Get(&ctx2, &greq, &gresp);
     ASSERT_EQ(gresp.status().code(), Status::OK);
     ASSERT_EQ(gresp.value(), "val1");
 
@@ -71,21 +69,19 @@ TEST_F(WatzletTest, BasicPutGet) {
         if (++wrong_key[2] > 'z') { wrong_key[2] = 'a'; if (++wrong_key[1] > 'z') { wrong_key[1] = 'a'; ++wrong_key[0]; } }
     }
 
-    grpc::ServerContext ctx3;
+    grpc::CallbackServerContext ctx3;
     GetRequest greq2;
     greq2.set_key(wrong_key);
     GetResponse gresp2;
-    auto s3 = service->Get(&ctx3, &greq2, &gresp2);
-    ASSERT_TRUE(s3.ok());
+    service->Get(&ctx3, &greq2, &gresp2);
     ASSERT_EQ(gresp2.status().code(), Status::WRONG_SHARD);
 
     // Test NOT_FOUND
-    grpc::ServerContext ctx4;
+    grpc::CallbackServerContext ctx4;
     GetRequest greq3;
     greq3.set_key(test_key + "_nonexistent");
     GetResponse gresp3;
-    auto s4 = service->Get(&ctx4, &greq3, &gresp3);
-    ASSERT_TRUE(s4.ok());
+    service->Get(&ctx4, &greq3, &gresp3);
     ASSERT_EQ(gresp3.status().code(), Status::NOT_FOUND);
 }
 
@@ -113,27 +109,26 @@ TEST_F(WatzletTest, DeleteAndScan) {
     // Put 3 keys
     {
         PutRequest req; req.set_key(k1); req.set_value("v1"); PutResponse resp;
-        grpc::ServerContext ctx; service->Put(&ctx, &req, &resp);
+        grpc::CallbackServerContext ctx; service->Put(&ctx, &req, &resp);
     }
     {
         PutRequest req; req.set_key(k2); req.set_value("v2"); PutResponse resp;
-        grpc::ServerContext ctx; service->Put(&ctx, &req, &resp);
+        grpc::CallbackServerContext ctx; service->Put(&ctx, &req, &resp);
     }
     {
         PutRequest req; req.set_key(k3); req.set_value("v3"); PutResponse resp;
-        grpc::ServerContext ctx; service->Put(&ctx, &req, &resp);
+        grpc::CallbackServerContext ctx; service->Put(&ctx, &req, &resp);
     }
 
     // Test Delete
     {
         DeleteRequest req; req.set_key(k1); DeleteResponse resp;
-        grpc::ServerContext ctx;
-        auto s = service->Delete(&ctx, &req, &resp);
-        ASSERT_TRUE(s.ok());
+        grpc::CallbackServerContext ctx;
+        service->Delete(&ctx, &req, &resp);
         ASSERT_EQ(resp.status().code(), Status::OK);
 
         GetRequest greq; greq.set_key(k1); GetResponse gresp;
-        grpc::ServerContext gctx;
+        grpc::CallbackServerContext gctx;
         service->Get(&gctx, &greq, &gresp);
         ASSERT_EQ(gresp.status().code(), Status::NOT_FOUND);
     }
@@ -141,19 +136,18 @@ TEST_F(WatzletTest, DeleteAndScan) {
     // Test DeleteRange (k2 to k3 exclusive, so k2 is deleted)
     {
         DeleteRangeRequest req; req.set_start_key(k2); req.set_end_key(k3); DeleteRangeResponse resp;
-        grpc::ServerContext ctx;
-        auto s = service->DeleteRange(&ctx, &req, &resp);
-        ASSERT_TRUE(s.ok());
+        grpc::CallbackServerContext ctx;
+        service->DeleteRange(&ctx, &req, &resp);
         ASSERT_EQ(resp.status().code(), Status::OK);
 
         GetRequest greq; greq.set_key(k2); GetResponse gresp;
-        grpc::ServerContext gctx;
+        grpc::CallbackServerContext gctx;
         service->Get(&gctx, &greq, &gresp);
         ASSERT_EQ(gresp.status().code(), Status::NOT_FOUND);
 
         // k3 should still be there
         greq.set_key(k3);
-        grpc::ServerContext gctx2;
+        grpc::CallbackServerContext gctx2;
         service->Get(&gctx2, &greq, &gresp);
         ASSERT_EQ(gresp.status().code(), Status::OK);
         ASSERT_EQ(gresp.value(), "v3");
@@ -163,13 +157,13 @@ TEST_F(WatzletTest, DeleteAndScan) {
 TEST(WatzmannTest, ShardingLogic) {
     WatzmannServiceImpl service(3, 5);
     
-    grpc::ServerContext ctx1;
+    grpc::CallbackServerContext ctx1;
     LookupRequest req1;
     req1.set_key("aaakey1");
     LookupResponse resp1;
     service.Lookup(&ctx1, &req1, &resp1);
     
-    grpc::ServerContext ctx2;
+    grpc::CallbackServerContext ctx2;
     LookupRequest req2;
     req2.set_key("aaakey2");
     LookupResponse resp2;
@@ -178,7 +172,7 @@ TEST(WatzmannTest, ShardingLogic) {
     // Same prefix -> same shard
     ASSERT_EQ(resp1.shard_id(), resp2.shard_id());
     
-    grpc::ServerContext ctx3;
+    grpc::CallbackServerContext ctx3;
     LookupRequest req3;
     req3.set_key("zzzk1");
     LookupResponse resp3;

@@ -104,13 +104,14 @@ namespace watzdb {
     }
 
     absl::StatusOr<ConfigUtils::WatzletLocation> ConfigUtils::GetWatzletLocation(const GlobalConfig& config, const WatzletConfig& watzlet_config) {
-        std::string serialized = watzlet_config.SerializeAsString();
         for (int c = 0; c < config.clusters_size(); ++c) {
             const auto& cluster = config.clusters(c);
             for (int s = 0; s < cluster.shards_size(); ++s) {
                 const auto& shard = cluster.shards(s);
                 for (int w = 0; w < shard.watzlet_size(); ++w) {
-                    if (shard.watzlet(w).SerializeAsString() == serialized) {
+                    const auto& candidate = shard.watzlet(w);
+                    if (candidate.rpc().port() == watzlet_config.rpc().port() &&
+                        candidate.raft().raft_endpoint() == watzlet_config.raft().raft_endpoint()) {
                         return WatzletLocation{c, s, w};
                     }
                 }

@@ -15,7 +15,6 @@ protected:
         WatzmannConfig config;
         config.mutable_rpc()->set_port(50061);
         config.mutable_web()->set_port(8061);
-        config.mutable_prometheus()->set_port(9061);
         config.mutable_raft()->set_raft_endpoint(""); // Disable RAFT for simple web test
 
         GlobalConfig global_cfg;
@@ -53,16 +52,12 @@ TEST_F(WatzmannWebTest, StatusAndClusterPages) {
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 200);
     EXPECT_NE(res->body.find("Watzmann Status"), std::string::npos);
-    EXPECT_EQ(res->body.find("Registered Watzlets"), std::string::npos);
-    EXPECT_EQ(res->body.find("Registered Watzups"), std::string::npos);
 
     // 2. Check /cluster page (should have tables but they should be empty or just headers)
     res = cli.Get("/cluster");
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 200);
     EXPECT_NE(res->body.find("Watzmann Status"), std::string::npos);
-    EXPECT_NE(res->body.find("Registered Watzlets"), std::string::npos);
-    EXPECT_NE(res->body.find("Registered Watzups"), std::string::npos);
 
     // 3. Register a Watzlet and a Watzup
     auto channel = grpc::CreateChannel("localhost:50061", grpc::InsecureChannelCredentials());

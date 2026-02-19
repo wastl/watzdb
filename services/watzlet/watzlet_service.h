@@ -18,36 +18,117 @@
 
 namespace watzdb {
 
-class WatzletServiceImpl final : public Watzlet::Service {
+class WatzletServiceImpl final : public Watzlet::CallbackService {
 public:
+    /**
+     * @brief Constructor for WatzletServiceImpl.
+     * @param db Unique pointer to the RocksDB instance.
+     * @param shard_id ID of the shard this Watzlet belongs to.
+     * @param prefix_len Length of the key prefix used for sharding.
+     * @param num_shards Total number of shards in the cluster.
+     * @param watzmann_endpoints List of Watzmann control plane endpoints.
+     * @param cluster_id ID of the cluster this Watzlet belongs to.
+     * @param role Role of the Watzlet (REPLICA or WITNESS).
+     * @param watzlet_index Index of the Watzlet within its shard.
+     */
     WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, int32_t cluster_id, WatzletConfig::Role role = WatzletConfig::REPLICA, int32_t watzlet_index = 0);
+
+    /**
+     * @brief Constructor for WatzletServiceImpl with an injected Watzmann stub (primarily for testing).
+     * @param db Unique pointer to the RocksDB instance.
+     * @param shard_id ID of the shard this Watzlet belongs to.
+     * @param prefix_len Length of the key prefix used for sharding.
+     * @param num_shards Total number of shards in the cluster.
+     * @param watzmann_stub Injected Watzmann stub interface.
+     * @param cluster_id ID of the cluster this Watzlet belongs to.
+     * @param role Role of the Watzlet (REPLICA or WITNESS).
+     * @param watzlet_index Index of the Watzlet within its shard.
+     */
     WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, int32_t cluster_id, WatzletConfig::Role role = WatzletConfig::REPLICA, int32_t watzlet_index = 0);
+
+    /**
+     * @brief Destructor for WatzletServiceImpl.
+     */
     ~WatzletServiceImpl();
 
-    // Test-only helper to bypass RAFT leader requirement in unit/integration tests
+    /**
+     * @brief Force the leader status for testing purposes.
+     * @param is_leader Boolean indicating whether to force leader status.
+     */
     void SetLeaderForTests(bool is_leader) { force_leader_for_tests_.store(is_leader); }
 
+    /**
+     * @brief Record metrics for an RPC call.
+     * @param method Name of the RPC method.
+     * @param status Status string (e.g., "OK" or "Error").
+     * @param latency_ms Latency of the RPC call in milliseconds.
+     * @param req_text Optional text representation of the request.
+     * @param res_text Optional text representation of the response.
+     */
     void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text = "", const std::string& res_text = "");
+
+    /**
+     * @brief Check if a key belongs to this Watzlet's shard.
+     * @param key The key to check.
+     * @return True if the key belongs to this shard, false otherwise.
+     */
     bool IsCorrectShard(const std::string& key);
+
+    /**
+     * @brief Check if this Watzlet is currently the leader of its shard.
+     * @return True if the Watzlet is the leader, false otherwise.
+     */
     bool IsLeader();
+
+    /**
+     * @brief Manually trigger a registration report to Watzmann.
+     */
     void TriggerReport();
+
+    /**
+     * @brief Set the interval for registration heartbeats to Watzmann.
+     * @param seconds Heartbeat interval in seconds.
+     */
     void SetHeartbeatInterval(int32_t seconds) { heartbeat_interval_sec_ = seconds; }
 
-    grpc::Status Put(grpc::ServerContext* context, const PutRequest* request, PutResponse* response) override;
-    grpc::Status Get(grpc::ServerContext* context, const GetRequest* request, GetResponse* response) override;
-    grpc::Status Delete(grpc::ServerContext* context, const DeleteRequest* request, DeleteResponse* response) override;
-    grpc::Status DeleteRange(grpc::ServerContext* context, const DeleteRangeRequest* request, DeleteRangeResponse* response) override;
-    grpc::Status Scan(grpc::ServerContext* context, const ScanRequest* request, grpc::ServerWriter<ScanResponse>* writer) override;
-    grpc::Status WriteBatch(grpc::ServerContext* context, grpc::ServerReader<WriteBatchRequest>* reader, WriteBatchResponse* response) override;
-    grpc::Status JoinCluster(grpc::ServerContext* context, const JoinClusterRequest* request, JoinClusterResponse* response) override;
+    /** @brief Implementation of Watzlet::Put RPC. */
+    grpc::ServerUnaryReactor* Put(grpc::CallbackServerContext* context, const PutRequest* request, PutResponse* response) override;
+    /** @brief Implementation of Watzlet::Get RPC. */
+    grpc::ServerUnaryReactor* Get(grpc::CallbackServerContext* context, const GetRequest* request, GetResponse* response) override;
+    /** @brief Implementation of Watzlet::Delete RPC. */
+    grpc::ServerUnaryReactor* Delete(grpc::CallbackServerContext* context, const DeleteRequest* request, DeleteResponse* response) override;
+    /** @brief Implementation of Watzlet::DeleteRange RPC. */
+    grpc::ServerUnaryReactor* DeleteRange(grpc::CallbackServerContext* context, const DeleteRangeRequest* request, DeleteRangeResponse* response) override;
+    /** @brief Implementation of Watzlet::Scan RPC. */
+    grpc::ServerWriteReactor<ScanResponse>* Scan(grpc::CallbackServerContext* context, const ScanRequest* request) override;
+    /** @brief Implementation of Watzlet::WriteBatch RPC. */
+    grpc::ServerReadReactor<WriteBatchRequest>* WriteBatch(grpc::CallbackServerContext* context, WriteBatchResponse* response) override;
+    /** @brief Implementation of Watzlet::JoinCluster RPC. */
+    grpc::ServerUnaryReactor* JoinCluster(grpc::CallbackServerContext* context, const JoinClusterRequest* request, JoinClusterResponse* response) override;
 
+    /** @brief Set the Web status port. */
     void SetWebPort(int32_t port) { web_port_ = port; }
+    /** @brief Set the gRPC RPC port. */
     void SetRpcPort(int32_t port) { rpc_port_ = port; }
+    /** @brief Set the public address of the Watzlet. */
     void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
+    /** @brief Set the RAFT node associated with this Watzlet. */
     void SetRaftNode(raft::RaftNode* raft_node) { raft_node_ = raft_node; }
+    /** @brief Get the underlying RocksDB instance. */
     rocksdb::DB* GetDb() { return db_.get(); }
+    /** @brief Set the role of this Watzlet. */
     void SetRole(WatzletConfig::Role role) { role_ = role; }
+    /** @brief Set the Watzmann control plane endpoints. */
     void SetWatzmannEndpoints(const std::vector<std::string>& endpoints);
+
+    /** @brief Get the shard ID. */
+    int32_t GetShardId() const { return shard_id_; }
+    /** @brief Get the Watzlet role. */
+    WatzletConfig::Role GetRole() const { return role_; }
+    /** @brief Get the Watzlet index within its shard. */
+    int32_t GetWatzletIndex() const { return watzlet_index_; }
+    /** @brief Get the path to the RocksDB database. */
+    std::string GetDbPath() const;
 
 private:
     grpc::Status PutInternal(grpc::ServerContext* context, const PutRequest* request, PutResponse* response);

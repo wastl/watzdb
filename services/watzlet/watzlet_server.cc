@@ -14,6 +14,7 @@
 #include "services/common/raft/raft_node.h"
 #include "services/common/config/config_utils.h"
 #include "services/common/interceptor/interceptor.h"
+#include "services/watzlet/watzlet_status_module.h"
 #include <filesystem>
 
 namespace watzdb {
@@ -71,9 +72,9 @@ absl::Status WatzletServer::Initialize() {
     if (config_.heartbeat_interval_sec() > 0) service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
 
     if (config_.has_raft() && !config_.raft().raft_endpoint().empty()) {
-        // Watzlet cluster is formed out of the watzlet tasks with the same shard id across all clusters; node id is the cluster id
+        // Watzlet cluster is formed out of the watzlet tasks with the same shard id in the same cluster; node id is the watzlet index
         auto loc2 = ConfigUtils::GetWatzletLocation(global_config_, config_).value();
-        raft::RaftConfig raft_cfg = raft::CreateRaftConfig(absl::StrFormat("Watzlet_S%d", loc2.shard_id), loc2.cluster_index, config_.raft());
+        raft::RaftConfig raft_cfg = raft::CreateRaftConfig(absl::StrFormat("Watzlet_S%d", loc2.shard_id), loc2.watzlet_index, config_.raft());
         raft_cfg.registry = registry_;
         raft_cfg.is_witness = (config_.role() == WatzletConfig::WITNESS);
         raft_node_ = std::make_unique<WatzletRaftNode>(raft_cfg, service_->GetDb());
@@ -92,6 +93,7 @@ absl::Status WatzletServer::Initialize() {
         status_server_->SetRegistry(registry_);
     }
     status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
+    status_server_->AddModule(std::make_shared<WatzletStatusModule>(service_.get()));
     status_server_->AddModule(std::make_shared<StorageStatusModule>());
     status_server_->AddModule(std::make_shared<MonitoringStatusModule>());
     status_server_->AddModule(std::make_shared<ThreadsStatusModule>());
@@ -119,15 +121,33 @@ void WatzletServer::Run() {
         }
     }).detach();
 
-    grpc::ServerBuilder builder;
-    {
-        std::vector<std::unique_ptr<grpc::experimental::ServerInterceptorFactoryInterface>> creators;
-        creators.push_back(std::make_unique<TracingInterceptorFactory>());
-        builder.experimental().SetInterceptorCreators(std::move(creators));
+    // Attempt to start with retries to handle transient port conflicts or slow interface readiness
+    for (int retry = 0; retry < 5; ++retry) {
+        grpc::ServerBuilder builder;
+        {
+            std::vector<std::unique_ptr<grpc::experimental::ServerInterceptorFactoryInterface>> creators;
+            creators.push_back(std::make_unique<TracingInterceptorFactory>());
+            builder.experimental().SetInterceptorCreators(std::move(creators));
+        }
+        int selected_port = 0;
+        builder.AddListeningPort(absl::StrFormat("[::]:%d", config_.rpc().port()), grpc::InsecureServerCredentials(), &selected_port);
+        builder.RegisterService(service_.get());
+
+        grpc_server_ = builder.BuildAndStart();
+        if (grpc_server_ && selected_port != 0) break;
+        
+        if (grpc_server_) {
+            grpc_server_->Shutdown();
+            grpc_server_.reset();
+        }
+
+        LOG(WARNING) << "Failed to start gRPC server on port " << config_.rpc().port() << ", retry " << retry + 1;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
     }
-    builder.AddListeningPort(absl::StrFormat("0.0.0.0:%d", config_.rpc().port()), grpc::InsecureServerCredentials());
-    builder.RegisterService(service_.get());
-    grpc_server_ = builder.BuildAndStart();
+
+    if (!grpc_server_) {
+        LOG(FATAL) << "Failed to start gRPC server on port " << config_.rpc().port() << " after multiple attempts.";
+    }
 
     if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 0) {
         std::thread([this]() {

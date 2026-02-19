@@ -20,7 +20,6 @@ protected:
         auto* wm = cluster->add_watzmann();
         wm->mutable_rpc()->set_port(5001);
         wm->mutable_web()->set_port(8001);
-        wm->mutable_prometheus()->set_port(9001);
         
         service = std::make_unique<WatzupProxyImpl>(0, config);
         
@@ -68,10 +67,9 @@ TEST_F(WatzupMockTest, Forwarding) {
     preq.set_key("abc123");
     preq.set_value("val1");
     WatzupPutResponse presp_out;
-    grpc::ServerContext ctx;
+    grpc::CallbackServerContext ctx;
     
-    auto status = service->Put(&ctx, &preq, &presp_out);
-    EXPECT_TRUE(status.ok());
+    service->Put(&ctx, &preq, &presp_out);
     EXPECT_EQ(presp_out.status().code(), Status::OK);
 }
 

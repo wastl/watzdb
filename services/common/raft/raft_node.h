@@ -126,6 +126,12 @@ public:
     virtual bool isLeader();
 
     /**
+     * @brief Check if this node is the leader and is part of a quorum or is a single-node cluster (not joined).
+     * @return true if effective leader, false otherwise.
+     */
+    virtual bool isLeaderInQuorum();
+
+    /**
      * @brief Shut down the RAFT node and stop the server.
      * @return absl::Status OK if shutdown succeeded.
      */

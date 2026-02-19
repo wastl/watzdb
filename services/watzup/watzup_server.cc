@@ -102,11 +102,19 @@ void WatzupServer::Run() {
         creators.push_back(std::make_unique<TracingInterceptorFactory>());
         builder.experimental().SetInterceptorCreators(std::move(creators));
     }
-    builder.AddListeningPort(absl::StrFormat("0.0.0.0:%d", config_.rpc().port()), grpc::InsecureServerCredentials());
+    builder.AddListeningPort(absl::StrFormat("[::]:%d", config_.rpc().port()), grpc::InsecureServerCredentials());
     builder.RegisterService(service_.get());
-    grpc_server_ = builder.BuildAndStart();
+    
+    // Attempt to start with retries to handle transient port conflicts or slow interface readiness
+    for (int retry = 0; retry < 5; ++retry) {
+        grpc_server_ = builder.BuildAndStart();
+        if (grpc_server_) break;
+        LOG(WARNING) << "Failed to start gRPC server on port " << config_.rpc().port() << ", retry " << retry + 1;
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
+
     if (!grpc_server_) {
-        LOG(ERROR) << "Failed to start Watzup gRPC server on port " << config_.rpc().port();
+        LOG(ERROR) << "Failed to start Watzup gRPC server on port " << config_.rpc().port() << " after multiple attempts.";
         return;
     }
     LOG(INFO) << "Watzup gRPC server listening on port " << config_.rpc().port();

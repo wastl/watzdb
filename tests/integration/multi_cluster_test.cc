@@ -54,7 +54,7 @@ protected:
                 cluster->watzlet_servers.push_back(b.BuildAndStart());
                 
                 // Register with its own Watzmann
-                grpc::ServerContext ctx;
+                grpc::CallbackServerContext ctx;
                 RegisterWatzletRequest reg_req;
                 reg_req.set_shard_id(i);
                 reg_req.set_watzlet_id(0);
@@ -96,7 +96,7 @@ TEST_F(MultiClusterIntegrationTest, CrossClusterLookupAndFollowerRead) {
 
     // Write to Cluster 0 (Leader)
     {
-        grpc::ServerContext ctx;
+        grpc::CallbackServerContext ctx;
         LookupRequest lreq;
         lreq.set_key(test_key);
         LookupResponse lresp;
@@ -118,7 +118,7 @@ TEST_F(MultiClusterIntegrationTest, CrossClusterLookupAndFollowerRead) {
 
         // Read from Cluster 1 (Follower)
     {
-        grpc::ServerContext ctx;
+        grpc::CallbackServerContext ctx;
         LookupRequest lreq;
         lreq.set_key(test_key);
         LookupResponse lresp;

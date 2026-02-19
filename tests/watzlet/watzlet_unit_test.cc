@@ -80,7 +80,7 @@ TEST_F(WatzletMockTest, RaftLeaderCheck) {
     preq.set_key(test_key);
     preq.set_value("val1");
     PutResponse presp;
-    grpc::ServerContext ctx;
+    grpc::CallbackServerContext ctx;
     
     service->Put(&ctx, &preq, &presp);
     EXPECT_EQ(presp.status().code(), Status::LEADER_REDIRECT);

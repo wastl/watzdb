@@ -13,14 +13,34 @@
 
 namespace watzdb {
 
+/**
+ * @brief Server class for Watzup proxy node.
+ * 
+ * This class manages the lifecycle of a Watzup proxy, including gRPC
+ * server initialization and status reporting.
+ */
 class WatzupServer {
 public:
+    /**
+     * @brief Constructor for WatzupServer.
+     * @param config Configuration for this Watzup proxy.
+     * @param global_config Global cluster configuration.
+     */
     explicit WatzupServer(const WatzupConfig& config, const GlobalConfig& global_config);
+
+    /** @brief Destructor for WatzupServer. */
     ~WatzupServer();
 
+    /**
+     * @brief Initialize the server components.
+     * @return OK status if initialization succeeded, error otherwise.
+     */
     absl::Status Initialize();
 
+    /** @brief Run the server and block until shutdown. */
     void Run();
+
+    /** @brief Stop the server and all its components. */
     void Stop();
 
 private:

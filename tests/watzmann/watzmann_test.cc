@@ -46,7 +46,8 @@ TEST_F(WatzmannServerTest, RPCServiceTest) {
     ASSERT_TRUE(status.ok()) << status.message();
     
     std::thread t([&server]() { server.Run(); });
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    // Wait for server to start and Raft to elect leader (single node)
+    std::this_thread::sleep_for(std::chrono::seconds(2));
     
     auto channel = grpc::CreateChannel("localhost:50051", grpc::InsecureChannelCredentials());
     auto stub = Watzmann::NewStub(channel);

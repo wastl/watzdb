@@ -51,14 +51,34 @@ private:
     rocksdb::DB* db_;
 };
 
+/**
+ * @brief Server class for Watzlet data node.
+ * 
+ * This class manages the lifecycle of a Watzlet node, including RocksDB
+ * initialization, RAFT consensus setup, and gRPC service.
+ */
 class WatzletServer {
 public:
+    /**
+     * @brief Constructor for WatzletServer.
+     * @param config Configuration for this Watzlet node.
+     * @param global_config Global cluster configuration.
+     */
     explicit WatzletServer(const WatzletConfig& config, const GlobalConfig& global_config);
+
+    /** @brief Destructor for WatzletServer. */
     ~WatzletServer();
 
+    /**
+     * @brief Initialize the server components.
+     * @return OK status if initialization succeeded, error otherwise.
+     */
     absl::Status Initialize();
 
+    /** @brief Run the server and block until shutdown. */
     void Run();
+
+    /** @brief Stop the server and all its components. */
     void Stop();
 
 private:

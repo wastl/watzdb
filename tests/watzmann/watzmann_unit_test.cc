@@ -19,8 +19,9 @@ protected:
 };
 
 TEST_F(WatzmannUnitTest, RegisterAndLookupWatzlet) {
-    grpc::ServerContext context;
+    grpc::CallbackServerContext context;
     RegisterWatzletRequest req;
+    req.set_shard_id(1);
     req.set_watzlet_id(1);
     req.set_grpc_address("127.0.0.1:5001");
     req.set_is_leader(true);
@@ -28,8 +29,7 @@ TEST_F(WatzmannUnitTest, RegisterAndLookupWatzlet) {
     req.set_data_size(1000);
     RegisterWatzletResponse resp;
 
-    auto status = service->RegisterWatzlet(&context, &req, &resp);
-    EXPECT_TRUE(status.ok());
+    service->RegisterWatzlet(&context, &req, &resp);
     EXPECT_EQ(resp.status().code(), Status::OK);
 
     // Now lookup a key that should map to shard 1? 
@@ -49,18 +49,18 @@ TEST_F(WatzmannUnitTest, RegisterAndLookupWatzlet) {
     LookupRequest lreq;
     lreq.set_key(key);
     LookupResponse lresp;
-    grpc::ServerContext lcontext;
+    grpc::CallbackServerContext lcontext;
     
-    status = service->Lookup(&lcontext, &lreq, &lresp);
-    EXPECT_TRUE(status.ok());
+    service->Lookup(&lcontext, &lreq, &lresp);
     EXPECT_EQ(lresp.status().code(), Status::OK);
     EXPECT_EQ(lresp.shard_id(), 1);
     EXPECT_EQ(lresp.leader_address(), "127.0.0.1:5001");
 }
 
 TEST_F(WatzmannUnitTest, ShortKeyLookup) {
-    grpc::ServerContext context;
+    grpc::CallbackServerContext context;
     RegisterWatzletRequest req;
+    req.set_shard_id(2);
     req.set_watzlet_id(2);
     req.set_grpc_address("127.0.0.1:5002");
     req.set_is_leader(true);
@@ -81,24 +81,22 @@ TEST_F(WatzmannUnitTest, ShortKeyLookup) {
     LookupRequest lreq;
     lreq.set_key(short_key);
     LookupResponse lresp;
-    grpc::ServerContext lcontext;
+    grpc::CallbackServerContext lcontext;
     
-    auto status = service->Lookup(&lcontext, &lreq, &lresp);
-    EXPECT_TRUE(status.ok());
+    service->Lookup(&lcontext, &lreq, &lresp);
     EXPECT_EQ(lresp.status().code(), Status::OK);
     EXPECT_EQ(lresp.shard_id(), 2);
     EXPECT_EQ(lresp.leader_address(), "127.0.0.1:5002");
 }
 
 TEST_F(WatzmannUnitTest, RegisterWatzup) {
-    grpc::ServerContext context;
+    grpc::CallbackServerContext context;
     RegisterWatzupRequest req;
     req.set_watzup_id(1);
     req.set_grpc_address("127.0.0.1:6001");
     RegisterWatzupResponse resp;
 
-    auto status = service->RegisterWatzup(&context, &req, &resp);
-    EXPECT_TRUE(status.ok());
+    service->RegisterWatzup(&context, &req, &resp);
     EXPECT_EQ(resp.status().code(), Status::OK);
     
     auto watzups = service->GetWatzups();
@@ -110,21 +108,23 @@ TEST_F(WatzmannUnitTest, MultipleWatzlets) {
     // Register leader for shard 1
     {
         RegisterWatzletRequest req;
+        req.set_shard_id(1);
         req.set_watzlet_id(1);
         req.set_grpc_address("addr1");
         req.set_is_leader(true);
         RegisterWatzletResponse resp;
-        grpc::ServerContext ctx;
+        grpc::CallbackServerContext ctx;
         service->RegisterWatzlet(&ctx, &req, &resp);
     }
     // Register follower for shard 1
     {
         RegisterWatzletRequest req;
+        req.set_shard_id(1);
         req.set_watzlet_id(1);
         req.set_grpc_address("addr2");
         req.set_is_leader(false);
         RegisterWatzletResponse resp;
-        grpc::ServerContext ctx;
+        grpc::CallbackServerContext ctx;
         service->RegisterWatzlet(&ctx, &req, &resp);
     }
 
@@ -138,7 +138,7 @@ TEST_F(WatzmannUnitTest, MultipleWatzlets) {
     LookupRequest lreq;
     lreq.set_key(key);
     LookupResponse lresp;
-    grpc::ServerContext lctx;
+    grpc::CallbackServerContext lctx;
     service->Lookup(&lctx, &lreq, &lresp);
 
     EXPECT_EQ(lresp.status().code(), Status::OK);

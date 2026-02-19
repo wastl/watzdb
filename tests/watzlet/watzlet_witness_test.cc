@@ -56,7 +56,7 @@ TEST_F(WatzletWitnessMockTest, WitnessAlwaysRedirects) {
     // Put should redirect
     {
         PutRequest req; req.set_key(test_key); req.set_value("v");
-        PutResponse resp; grpc::ServerContext ctx;
+        PutResponse resp; grpc::CallbackServerContext ctx;
         service->Put(&ctx, &req, &resp);
         EXPECT_EQ(resp.status().code(), Status::LEADER_REDIRECT);
     }
@@ -64,7 +64,7 @@ TEST_F(WatzletWitnessMockTest, WitnessAlwaysRedirects) {
     // Get should redirect
     {
         GetRequest req; req.set_key(test_key);
-        GetResponse resp; grpc::ServerContext ctx;
+        GetResponse resp; grpc::CallbackServerContext ctx;
         service->Get(&ctx, &req, &resp);
         EXPECT_EQ(resp.status().code(), Status::LEADER_REDIRECT);
     }

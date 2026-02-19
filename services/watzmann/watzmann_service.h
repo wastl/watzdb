@@ -36,28 +36,60 @@ struct WatzupInfo {
     std::chrono::system_clock::time_point last_seen;
 };
 
-class WatzmannServiceImpl final : public Watzmann::Service {
+/**
+ * @brief Control plane service for managing WatzDB clusters.
+ * 
+ * This service implements the Watzmann control plane, providing registration
+ * for Watzlets and Watzups, and key lookup for clients. It supports the
+ * gRPC Callback API for non-blocking asynchronous request processing.
+ */
+class WatzmannServiceImpl final : public Watzmann::CallbackService {
 public:
+    /**
+     * @brief Constructor for WatzmannServiceImpl.
+     * @param prefix_len Length of the key prefix used for sharding.
+     * @param num_shards Total number of shards in the cluster.
+     */
     WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards);
 
+    /**
+     * @brief Set the RAFT node associated with this service.
+     * @param raft_node Pointer to the RAFT node.
+     */
     void SetRaftNode(raft::RaftNode* raft_node) { raft_node_ = raft_node; }
 
-    grpc::Status RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) override;
-    grpc::Status RegisterWatzup(grpc::ServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) override;
-    grpc::Status Lookup(grpc::ServerContext* context, const LookupRequest* request, LookupResponse* response) override;
-    grpc::Status JoinCluster(grpc::ServerContext* context, const WatzmannJoinClusterRequest* request, WatzmannJoinClusterResponse* response) override;
+    /** @brief Implementation of Watzmann::RegisterWatzlet RPC. */
+    grpc::ServerUnaryReactor* RegisterWatzlet(grpc::CallbackServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) override;
+    /** @brief Implementation of Watzmann::RegisterWatzup RPC. */
+    grpc::ServerUnaryReactor* RegisterWatzup(grpc::CallbackServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) override;
+    /** @brief Implementation of Watzmann::Lookup RPC. */
+    grpc::ServerUnaryReactor* Lookup(grpc::CallbackServerContext* context, const LookupRequest* request, LookupResponse* response) override;
+    /** @brief Implementation of Watzmann::JoinCluster RPC. */
+    grpc::ServerUnaryReactor* JoinCluster(grpc::CallbackServerContext* context, const WatzmannJoinClusterRequest* request, WatzmannJoinClusterResponse* response) override;
 
+    /** @brief Get the current map of registered Watzlets. */
     std::map<std::string, WatzletInfo> GetWatzlets();
+    /** @brief Get the current map of registered Watzups. */
     std::map<std::string, WatzupInfo> GetWatzups();
 
-    // RAFT callback
+    /**
+     * @brief Apply a Watzlet registration (callback from RAFT).
+     * @param request The registration request to apply.
+     */
     void ApplyRegister(const RegisterWatzletRequest& request);
+
+    /**
+     * @brief Apply a Watzup registration (callback from RAFT).
+     * @param request The registration request to apply.
+     */
     void ApplyRegisterWatzup(const RegisterWatzupRequest& request);
 
+    /** @brief Check if this node is currently the leader of the Watzmann cluster. */
     bool IsLeader();
 
-    // Snapshot helpers
+    /** @brief Export a snapshot of the current service state. */
     std::string ExportSnapshot();
+    /** @brief Import a snapshot to restore service state. */
     void ImportSnapshot(const std::string& data);
 
 private:

@@ -365,6 +365,20 @@ namespace watzdb::raft {
             SystemInfo::RaftParticipant p;
             p.id = srv->get_id();
             p.endpoint = srv->get_endpoint();
+            p.raft_addr = srv->get_endpoint();
+            
+            // Try to infer RPC/Web addresses from Raft address if they follow standard port mapping
+            size_t colon = p.endpoint.find(':');
+            if (colon != std::string::npos) {
+                std::string host = p.endpoint.substr(0, colon);
+                int raft_port = std::stoi(p.endpoint.substr(colon + 1));
+                
+                // Heuristic: Web is often raft_port + 2000 or similar? 
+                // Actually, let's just use what we have.
+                // If it's localhost, we can use the cluster mapping from launch_cluster.sh
+                // But better to just show the Raft endpoint for now if we can't be sure.
+            }
+
             parts[p.endpoint] = p;
             if ((int32_t)srv->get_id() == leader_id) {
                 leader_endpoint = p.endpoint;
@@ -399,6 +413,27 @@ namespace watzdb::raft {
 
     bool RaftNode::isLeader() {
         return raft_instance_ && raft_instance_->is_leader();
+    }
+
+    bool RaftNode::isLeaderInQuorum() {
+        if (!raft_instance_ || !raft_instance_->is_leader()) return false;
+        
+        auto cfg = raft_instance_->get_config();
+        if (!cfg) return true; // Should not happen if initialized
+        
+        // A node is leader in quorum if it's the leader AND either:
+        // 1. There are multiple voting members in the cluster (it has joined a group).
+        // 2. Or, it's the only member AND this is intended (e.g., initial root cluster).
+        // However, the RaftNode itself doesn't know if it *should* be part of a larger cluster.
+        // We can check if it has any peers in its config.
+        if (cfg->get_servers().size() > 1) return true;
+        
+        // If it's a single-node cluster, we only consider it "effective" if it's 
+        // the seed node (server_id == 0 or empty seed_endpoint in config).
+        // For Watzlets, node_id 0 starts as single-node leader.
+        if (srv_id_ == 0 || config_.seed_endpoint.empty()) return true;
+        
+        return false;
     }
 
     absl::Status RaftNode::Shutdown() {

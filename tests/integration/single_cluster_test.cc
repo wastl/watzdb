@@ -67,14 +67,14 @@ TEST_F(SingleClusterIntegrationTest, ClusterStartupAndBasicPutGet) {
     // Mark shard 0 as leader for test and register all watzlets with Watzmann
     watzlet_services[0]->SetLeaderForTests(true);
     for (int i = 0; i < 5; ++i) {
-        grpc::ServerContext ctx;
+        grpc::CallbackServerContext ctx;
         RegisterWatzletRequest req;
-        req.set_watzlet_id(i);
+        req.set_shard_id(i);
+        req.set_watzlet_id(0);
         req.set_grpc_address("127.0.0.1:" + std::to_string(50051 + i));
         req.set_is_leader(i == 0);
         RegisterWatzletResponse resp;
-        auto s = watzmann_service->RegisterWatzlet(&ctx, &req, &resp);
-        ASSERT_TRUE(s.ok());
+        watzmann_service->RegisterWatzlet(&ctx, &req, &resp);
         ASSERT_EQ(resp.status().code(), Status::OK);
     }
 
@@ -92,12 +92,11 @@ TEST_F(SingleClusterIntegrationTest, ClusterStartupAndBasicPutGet) {
     std::string key = key_prefix + ":k1";
 
     // Lookup should return leader address for shard 0
-    grpc::ServerContext lctx;
+    grpc::CallbackServerContext lctx;
     LookupRequest lreq;
     lreq.set_key(key);
     LookupResponse lresp;
-    auto ls = watzmann_service->Lookup(&lctx, &lreq, &lresp);
-    ASSERT_TRUE(ls.ok());
+    watzmann_service->Lookup(&lctx, &lreq, &lresp);
     ASSERT_EQ(lresp.status().code(), Status::OK);
     ASSERT_EQ(lresp.shard_id(), 0);
     ASSERT_EQ(lresp.leader_address(), "127.0.0.1:50051");

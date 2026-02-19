@@ -15,10 +15,11 @@ void WatzmannServiceImpl::RecordMetrics(const std::string& method, const std::st
     Metrics::Get().RecordRpc("Watzmann", method, status, latency_ms, req_text, res_text);
 }
 
-grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) {
+grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzlet(grpc::CallbackServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) {
     auto start = std::chrono::steady_clock::now();
     LOG(INFO) << "Watzmann: RegisterWatzlet request for shard " << request->shard_id() << " from " << request->grpc_address() << " (leader=" << request->is_leader() << ")";
     
+    grpc::Status grpc_status = grpc::Status::OK;
     try {
         if (raft_node_) {
             RaftLogEntry entry;
@@ -32,10 +33,6 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
             } else {
                 LOG(ERROR) << "Watzmann: Raft error for RegisterWatzlet: " << status.message();
                 if (status.code() == absl::StatusCode::kFailedPrecondition) {
-                    // This node is not the leader. NuRaft auto-forwarding will handle it if enabled,
-                    // but SendEntry returned FailedPrecondition if it's still not accepted.
-                    // We should return NOT_LEADER so the client can retry with the correct leader if they want,
-                    // or just return the error.
                     response->mutable_status()->set_code(Status::NOT_LEADER);
                     response->mutable_status()->set_message(std::string(status.message()));
                 } else {
@@ -49,10 +46,10 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
         }
     } catch (const std::exception& e) {
         LOG(ERROR) << "Watzmann: Exception in RegisterWatzlet: " << e.what();
-        return grpc::Status(grpc::StatusCode::INTERNAL, e.what());
+        grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, e.what());
     } catch (...) {
         LOG(ERROR) << "Watzmann: Unknown exception in RegisterWatzlet";
-        return grpc::Status(grpc::StatusCode::INTERNAL, "Unknown exception");
+        grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, "Unknown exception");
     }
 
     auto end = std::chrono::steady_clock::now();
@@ -65,13 +62,16 @@ grpc::Status WatzmannServiceImpl::RegisterWatzlet(grpc::ServerContext* context, 
     printer.PrintToString(*response, &res_text);
     RecordMetrics("RegisterWatzlet", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
 
-    return grpc::Status::OK;
+    auto* reactor = context->DefaultReactor();
+    reactor->Finish(grpc_status);
+    return reactor;
 }
 
-grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) {
+grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzup(grpc::CallbackServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) {
     auto start = std::chrono::steady_clock::now();
     LOG(INFO) << "Watzmann: RegisterWatzup request from " << request->grpc_address();
     
+    grpc::Status grpc_status = grpc::Status::OK;
     try {
         if (raft_node_) {
             RaftLogEntry entry;
@@ -98,7 +98,7 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
         }
     } catch (const std::exception& e) {
         LOG(ERROR) << "Watzmann: Exception in RegisterWatzup: " << e.what();
-        return grpc::Status(grpc::StatusCode::INTERNAL, e.what());
+        grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, e.what());
     }
 
     auto end = std::chrono::steady_clock::now();
@@ -111,7 +111,9 @@ grpc::Status WatzmannServiceImpl::RegisterWatzup(grpc::ServerContext* context, c
     printer.PrintToString(*response, &res_text);
     RecordMetrics("RegisterWatzup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
 
-    return grpc::Status::OK;
+    auto* reactor = context->DefaultReactor();
+    reactor->Finish(grpc_status);
+    return reactor;
 }
 
 void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
@@ -147,10 +149,10 @@ void WatzmannServiceImpl::ApplyRegisterWatzup(const RegisterWatzupRequest& reque
 }
 
 bool WatzmannServiceImpl::IsLeader() {
-    return !raft_node_ || raft_node_->isLeader();
+    return !raft_node_ || raft_node_->isLeaderInQuorum();
 }
 
-grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const LookupRequest* request, LookupResponse* response) {
+grpc::ServerUnaryReactor* WatzmannServiceImpl::Lookup(grpc::CallbackServerContext* context, const LookupRequest* request, LookupResponse* response) {
     auto start = std::chrono::steady_clock::now();
     
     std::string prefix;
@@ -164,7 +166,9 @@ grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const Loo
         LOG(ERROR) << "Watzmann: num_shards_ is " << num_shards_ << ", cannot perform Lookup";
         response->mutable_status()->set_code(Status::INTERNAL_ERROR);
         response->mutable_status()->set_message("Server configuration error: 0 shards");
-        return grpc::Status::OK;
+        auto* reactor = context->DefaultReactor();
+        reactor->Finish(grpc::Status::OK);
+        return reactor;
     }
     int32_t shard_id = (int32_t)(hash % num_shards_);
 
@@ -199,7 +203,9 @@ grpc::Status WatzmannServiceImpl::Lookup(grpc::ServerContext* context, const Loo
     printer.PrintToString(*response, &res_text);
     RecordMetrics("Lookup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
 
-    return grpc::Status::OK;
+    auto* reactor = context->DefaultReactor();
+    reactor->Finish(grpc::Status::OK);
+    return reactor;
 }
 
 std::map<std::string, WatzletInfo> WatzmannServiceImpl::GetWatzlets() {
@@ -212,11 +218,13 @@ std::map<std::string, WatzupInfo> WatzmannServiceImpl::GetWatzups() {
     return watzups_;
 }
 
-grpc::Status WatzmannServiceImpl::JoinCluster(grpc::ServerContext* context, const WatzmannJoinClusterRequest* request, WatzmannJoinClusterResponse* response) {
+grpc::ServerUnaryReactor* WatzmannServiceImpl::JoinCluster(grpc::CallbackServerContext* context, const WatzmannJoinClusterRequest* request, WatzmannJoinClusterResponse* response) {
     if (!raft_node_) {
         response->mutable_status()->set_code(Status::INTERNAL_ERROR);
         response->mutable_status()->set_message("RAFT not enabled");
-        return grpc::Status::OK;
+        auto* reactor = context->DefaultReactor();
+        reactor->Finish(grpc::Status::OK);
+        return reactor;
     }
 
     LOG(INFO) << "Watzmann: Adding server " << request->server_id() << " with endpoint " << request->endpoint();
@@ -235,7 +243,9 @@ grpc::Status WatzmannServiceImpl::JoinCluster(grpc::ServerContext* context, cons
         response->mutable_status()->set_message(std::string(status.message()));
     }
 
-    return grpc::Status::OK;
+    auto* reactor = context->DefaultReactor();
+    reactor->Finish(grpc::Status::OK);
+    return reactor;
 }
 
 std::string WatzmannServiceImpl::ExportSnapshot() {

@@ -13,40 +13,81 @@
 
 namespace watzdb {
 
-class WatzupProxyImpl final : public WatzupProxy::Service {
+class WatzupProxyImpl final : public WatzupProxy::CallbackService {
 public:
+    /**
+     * @brief Constructor for WatzupProxyImpl.
+     * @param local_cluster_id ID of the cluster this proxy is primary for.
+     * @param config Global configuration.
+     */
     WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& config);
+
+    /**
+     * @brief Destructor for WatzupProxyImpl.
+     */
     ~WatzupProxyImpl() override;
 
+    /**
+     * @brief Set the registration heartbeat interval.
+     * @param seconds Heartbeat interval in seconds.
+     */
     void SetHeartbeatInterval(int32_t seconds) { heartbeat_interval_sec_ = seconds; }
 
-    grpc::Status Put(grpc::ServerContext* context, const WatzupPutRequest* request, WatzupPutResponse* response) override;
-    grpc::Status Get(grpc::ServerContext* context, const WatzupGetRequest* request, WatzupGetResponse* response) override;
-    grpc::Status Delete(grpc::ServerContext* context, const WatzupDeleteRequest* request, WatzupDeleteResponse* response) override;
-    grpc::Status DeleteRange(grpc::ServerContext* context, const WatzupDeleteRangeRequest* request, WatzupDeleteRangeResponse* response) override;
-    grpc::Status Scan(grpc::ServerContext* context, const WatzupScanRequest* request, grpc::ServerWriter<WatzupScanResponse>* writer) override;
-    grpc::Status WriteBatch(grpc::ServerContext* context, grpc::ServerReader<WatzupWriteBatchRequest>* reader, WatzupWriteBatchResponse* response) override;
+    /** @brief Implementation of WatzupProxy::Put RPC. */
+    grpc::ServerUnaryReactor* Put(grpc::CallbackServerContext* context, const WatzupPutRequest* request, WatzupPutResponse* response) override;
+    /** @brief Implementation of WatzupProxy::Get RPC. */
+    grpc::ServerUnaryReactor* Get(grpc::CallbackServerContext* context, const WatzupGetRequest* request, WatzupGetResponse* response) override;
+    /** @brief Implementation of WatzupProxy::Delete RPC. */
+    grpc::ServerUnaryReactor* Delete(grpc::CallbackServerContext* context, const WatzupDeleteRequest* request, WatzupDeleteResponse* response) override;
+    /** @brief Implementation of WatzupProxy::DeleteRange RPC. */
+    grpc::ServerUnaryReactor* DeleteRange(grpc::CallbackServerContext* context, const WatzupDeleteRangeRequest* request, WatzupDeleteRangeResponse* response) override;
+    /** @brief Implementation of WatzupProxy::Scan RPC. */
+    grpc::ServerWriteReactor<WatzupScanResponse>* Scan(grpc::CallbackServerContext* context, const WatzupScanRequest* request) override;
+    /** @brief Implementation of WatzupProxy::WriteBatch RPC. */
+    grpc::ServerReadReactor<WatzupWriteBatchRequest>* WriteBatch(grpc::CallbackServerContext* context, WatzupWriteBatchResponse* response) override;
 
-    // Helper for status UI: perform a scan and collect results in-memory (non-streaming)
+    /**
+     * @brief Helper for status UI: perform a scan and collect results in-memory (non-streaming).
+     * @param start_key Start of the range (inclusive).
+     * @param end_key End of the range (exclusive).
+     * @param limit Maximum number of keys to return.
+     * @param out_kvs Vector to store retrieved key-value pairs.
+     * @param status_text Pointer to string to store error status text.
+     * @return True if successful, false otherwise.
+     */
     bool DebugScanCollect(const std::string& start_key, const std::string& end_key, int32_t limit,
                           std::vector<std::pair<std::string, std::string>>& out_kvs,
                           std::string* status_text);
 
+    /**
+     * @brief Manually trigger a registration report to Watzmann.
+     */
     void TriggerReport();
+
+    /** @brief Set the gRPC RPC port. */
     void SetRpcPort(int32_t port) { rpc_port_ = port; }
     
+    /** @brief Structure holding debug information about the last proxy operation. */
     struct LastOpDebug {
         int32_t cluster_id;
         std::string watzlet_address;
         bool forwarded;
         double latency_ms;
     };
+
+    /** @brief Get the last operation debug information. */
     LastOpDebug GetLastOpDebug();
 
+    /** @brief Set the Web status port. */
     void SetWebPort(int32_t port) { web_port_ = port; }
+    /** @brief Set the Watzup ID. */
     void SetWatzupId(int32_t id) { watzup_id_ = id; }
 
-    // Inject stubs for testing
+    /**
+     * @brief Inject a Watzmann stub for testing.
+     * @param cluster_id ID of the cluster.
+     * @param stub Unique pointer to the stub interface.
+     */
     void SetWatzmannStub(int32_t cluster_id, std::unique_ptr<Watzmann::StubInterface> stub) {
         if (clusters_.count(cluster_id)) {
             clusters_[cluster_id]->watzmann.stub = std::move(stub);
@@ -54,6 +95,13 @@ public:
             clusters_[cluster_id]->watzmann.last_used = std::chrono::steady_clock::now();
         }
     }
+
+    /**
+     * @brief Inject a Watzlet stub for testing.
+     * @param cluster_id ID of the cluster.
+     * @param address Address of the Watzlet.
+     * @param stub Unique pointer to the stub interface.
+     */
     void SetWatzletStub(int32_t cluster_id, const std::string& address, std::unique_ptr<Watzlet::StubInterface> stub) {
         if (clusters_.count(cluster_id)) {
             std::lock_guard<std::mutex> lock(clusters_[cluster_id]->mutex);

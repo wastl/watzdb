@@ -40,8 +40,8 @@ TEST_F(WatzmannRaftIntegrationTest, ReplicatesRegistration) {
     req.set_is_leader(true);
     RegisterWatzletResponse resp;
     
-    auto status = services[0]->RegisterWatzlet(nullptr, &req, &resp);
-    ASSERT_TRUE(status.ok());
+    grpc::CallbackServerContext ctx;
+    services[0]->RegisterWatzlet(&ctx, &req, &resp);
     ASSERT_EQ(resp.status().code(), Status::OK);
 
     auto watzlets = services[0]->GetWatzlets();

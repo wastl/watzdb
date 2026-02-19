@@ -23,31 +23,28 @@ void QueryStatusModule::HandleRequest(const httplib::Request& req) {
         
         last_result_.scan_results.clear();
         
-        grpc::ServerContext context;
+        grpc::CallbackServerContext context;
         if (last_result_.op == "GET") {
             WatzupGetRequest g_req;
             g_req.set_key(last_result_.key);
             WatzupGetResponse g_res;
-            auto status = service_->Get(&context, &g_req, &g_res);
-            last_result_.status = status.ok() ? "OK" : absl::StrFormat("gRPC Error: %s", status.error_message());
-            if (status.ok()) {
-                last_result_.status = absl::StrFormat("Status: %d (%s)", g_res.status().code(), g_res.status().message());
-                last_result_.value_result = g_res.value();
-            }
+            service_->Get(&context, &g_req, &g_res);
+            last_result_.status = absl::StrFormat("Status: %d (%s)", g_res.status().code(), g_res.status().message());
+            last_result_.value_result = g_res.value();
         } else if (last_result_.op == "PUT") {
             WatzupPutRequest p_req;
             p_req.set_key(last_result_.key);
             p_req.set_value(last_result_.value);
             WatzupPutResponse p_res;
-            auto status = service_->Put(&context, &p_req, &p_res);
-            last_result_.status = status.ok() ? absl::StrFormat("Status: %d (%s)", p_res.status().code(), p_res.status().message()) : absl::StrFormat("gRPC Error: %s", status.error_message());
+            service_->Put(&context, &p_req, &p_res);
+            last_result_.status = absl::StrFormat("Status: %d (%s)", p_res.status().code(), p_res.status().message());
             last_result_.value_result = "";
         } else if (last_result_.op == "DELETE") {
             WatzupDeleteRequest d_req;
             d_req.set_key(last_result_.key);
             WatzupDeleteResponse d_res;
-            auto status = service_->Delete(&context, &d_req, &d_res);
-            last_result_.status = status.ok() ? absl::StrFormat("Status: %d (%s)", d_res.status().code(), d_res.status().message()) : absl::StrFormat("gRPC Error: %s", status.error_message());
+            service_->Delete(&context, &d_req, &d_res);
+            last_result_.status = absl::StrFormat("Status: %d (%s)", d_res.status().code(), d_res.status().message());
             last_result_.value_result = "";
         } else if (last_result_.op == "SCAN") {
             std::vector<std::pair<std::string, std::string>> out;

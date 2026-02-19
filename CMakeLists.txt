@@ -162,6 +162,7 @@ add_executable(watzlet
         services/watzlet/watzlet_main.cc
         services/watzlet/watzlet_service.cc
         services/watzlet/watzlet_server.cc
+        services/watzlet/watzlet_status_module.cc
 )
 target_link_libraries(watzlet PRIVATE
         watzdb_proto
@@ -265,6 +266,7 @@ set(TEST_COMMON_SRCS
         services/watzmann/watzmann_service.cc
         services/watzup/watzup_service.cc
         services/watzlet/watzlet_server.cc
+        services/watzlet/watzlet_status_module.cc
         services/watzmann/watzmann_server.cc
         services/watzup/watzup_server.cc
 )

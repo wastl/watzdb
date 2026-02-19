@@ -47,14 +47,34 @@ private:
     WatzmannServiceImpl* service_;
 };
 
+/**
+ * @brief Server class for Watzmann control plane.
+ * 
+ * This class manages the lifecycle of the Watzmann service, including
+ * gRPC server initialization, RAFT node setup, and status server.
+ */
 class WatzmannServer {
 public:
+    /**
+     * @brief Constructor for WatzmannServer.
+     * @param config Configuration for this Watzmann instance.
+     * @param global_config Global cluster configuration.
+     */
     explicit WatzmannServer(const WatzmannConfig& config, const GlobalConfig& global_config);
+
+    /** @brief Destructor for WatzmannServer. */
     ~WatzmannServer();
 
+    /**
+     * @brief Initialize the server components.
+     * @return OK status if initialization succeeded, error otherwise.
+     */
     absl::Status Initialize();
 
+    /** @brief Run the server and block until shutdown. */
     void Run();
+
+    /** @brief Stop the server and all its components. */
     void Stop();
 
 private:
