@@ -28,7 +28,7 @@ inline std::string ResolveToIp(const std::string& host_port) {
     hints.ai_socktype = SOCK_STREAM;
 
     if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0) {
-        VLOG(1) << "Failed to resolve hostname: " << host << ", using as is.";
+        LOG(ERROR) << "Failed to resolve hostname: '" << host << "'";
         return host + port;
     }
 
@@ -50,9 +50,10 @@ inline std::string FormatMultiTarget(const std::vector<std::string>& endpoints) 
     std::string result = "ipv4:";
     for (size_t i = 0; i < endpoints.size(); ++i) {
         if (i > 0) result += ",";
-        // Do NOT use ResolveToIp here. gRPC can handle hostnames in the comma-separated list.
-        // We just need to make sure each endpoint has the correct format.
-        result += endpoints[i];
+        // Resolve each hostname to an IP address manually. This is the most 
+        // robust way as requested by the user, as gRPC's ipv4 resolver 
+        // accepts a comma-separated list of IP addresses.
+        result += ResolveToIp(endpoints[i]);
     }
     return result;
 }
