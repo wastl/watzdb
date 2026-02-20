@@ -1,0 +1,67 @@
+# Overrides for production-like debug deployment
+# Target Layout:
+# - 3 watzmann tasks (raft group)
+# - 2 watzup tasks (load balanced)
+# - 5 shards with 3 watzlet tasks each (2 replicas, 1 witness)
+# Storage: NFS 192.168.178.2 /mnt/data4/watzdb
+
+clusterId: 1
+
+nfs:
+  server: 192.168.178.2
+  share: /mnt/data4
+  baseSubDir: /watzdb
+
+watzmann:
+  replicas: 3
+  affinity:
+    # Force watzmann replicas onto different nodes
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/component: watzmann
+          topologyKey: kubernetes.io/hostname
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: watzmann
+
+watzup:
+  replicas: 2
+  # Stateless proxies, prefer spreading across nodes
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 50
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/component: watzup
+            topologyKey: kubernetes.io/hostname
+
+watzlet:
+  shards: 5
+  replicasPerShard: 2
+  witnessesPerShard: 1
+  # Spread data nodes across the cluster. 
+  # Since all shards are in one StatefulSet, we use spreading to minimize co-location.
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/component: watzlet
+            topologyKey: kubernetes.io/hostname
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: watzlet
