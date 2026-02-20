@@ -8,51 +8,40 @@
 #include <atomic>
 #include <thread>
 #include <google/protobuf/message.h>
-#include <prometheus/registry.h>
-#include "config.pb.h"
+#include "services/common/http/http_module.h"
 
 namespace httplib {
     class Request;
-    class Response;
-    class Server;
 }
 
 namespace watzdb {
 
-class StatusModule {
+/**
+ * @brief Base class for status display modules.
+ * 
+ * Each status module corresponds to a tab or section in the web status UI.
+ */
+class StatusModule : public HttpModule {
 public:
     virtual ~StatusModule() = default;
+    /** @brief Get the user-friendly name of the module (e.g., for tabs). */
     virtual std::string GetModuleName() const = 0;
-    virtual std::string GetModuleId() const = 0; // used for tabs/routing
+    /** @brief Get the unique ID of the module (used for routing/URL). */
+    virtual std::string GetModuleId() const = 0;
+    /** @brief Get the HTML content to display for this module. */
     virtual std::string GetHtml() = 0;
+    /** @brief Get the JSON content for this module (e.g., for API or AJAX). */
     virtual std::string GetJson() { return "{}"; }
+    /** @brief Update the internal data of the module before display. */
     virtual void UpdateData() {}
+    /** @brief Handle custom HTTP requests for this module. */
     virtual void HandleRequest(const httplib::Request& req) {}
-};
 
-class StatusServerBase {
-public:
-    StatusServerBase(const std::string& title, const WebConfig& config);
-    virtual ~StatusServerBase();
-
-    void AddModule(std::shared_ptr<StatusModule> module);
-    void SetRegistry(std::shared_ptr<prometheus::Registry> registry);
-    void Start();
-    void Stop();
-
-protected:
-    void SetupRoutes();
-    std::string RenderPage(const std::string& current_module_id, const httplib::Request& req);
-    
-    std::string title_;
-    WebConfig config_;
-    
-    std::unique_ptr<httplib::Server> http_svr_;
-    std::thread http_thread_;
-    std::atomic<bool> running_{false};
-    
-    std::vector<std::shared_ptr<StatusModule>> modules_;
-    std::shared_ptr<prometheus::Registry> registry_;
+    /**
+     * @brief From HttpModule. Registration handled specially to support the tabbed UI.
+     * @param server The httplib server.
+     */
+    void RegisterRoutes(httplib::Server* server) override {}
 };
 
 } // namespace watzdb

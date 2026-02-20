@@ -18,7 +18,33 @@ message Status {
   string leader_address = 4;
 }
 
+message Value {
+  enum ContentType {
+    BINARY = 0;  // Content-Type: application/octet-stream
+    TEXT = 1;    // Content-Type: text/plain
+    JSON = 2;    // Content-Type: application/json
+    HTML = 3;    // Content-Type: text/html
+    XML = 4;     // Content-Type: application/xml
+    CSS = 5;     // Content-Type: text/css
+    JPG = 6;     // Content-Type: image/jpeg
+    PNG = 7;     // Content-Type: image/png
+    GIF = 8;     // Content-Type: image/gif
+    PDF = 9;     // Content-Type: application/pdf
+  }
+  ContentType content_type = 1;
+
+  enum Charset {
+    UNKNOWN = 0;   // binary data or charset unknown
+    UTF8 = 1;      // UTF-8
+    UTF16 = 2;     // UTF-16
+    ISO8859_1 = 3; // ISO8859-1
+  }
+  Charset charset = 2;
+
+  bytes content = 3;
+}
+
 message KeyValue {
   string key = 1;
-  bytes value = 2;
+  Value value = 2;
 }

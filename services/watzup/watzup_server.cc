@@ -4,14 +4,17 @@
 #include "services/common/system_info.h"
 #include "services/common/monitoring/metrics.h"
 #include "services/common/status/system_module.h"
-#include "services/common/status/watzup_module.h"
-#include "services/common/status/query_module.h"
+#include "services/watzup/watzup_status_module.h"
+#include "services/watzup/query_status_module.h"
 #include "services/common/status/rpc_module.h"
 #include "services/common/status/log_module.h"
 #include "services/common/status/threads_module.h"
 #include "services/common/status/storage_module.h"
 #include "services/common/status/monitoring_module.h"
+#include "services/common/status/status_http_module.h"
 #include "services/common/interceptor/interceptor.h"
+#include "services/watzup/watzup_rest_service.h"
+#include "services/common/monitoring/prometheus_http_module.h"
 
 #include "services/common/config/config_utils.h"
 
@@ -62,18 +65,23 @@ absl::Status WatzupServer::Initialize() {
         sys.SetWatzmannUrl(wm_url);
     }
 
-    status_server_ = std::make_unique<StatusServerBase>("Watzup Status", config_.web());
+    http_server_ = std::make_unique<HttpServer>("Watzup Status", config_.web());
     if (registry_) {
-        status_server_->SetRegistry(registry_);
+        http_server_->RegisterModule(std::make_shared<PrometheusHttpModule>(registry_));
     }
-    status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
-    status_server_->AddModule(std::make_shared<StorageStatusModule>());
-    status_server_->AddModule(std::make_shared<MonitoringStatusModule>());
-    status_server_->AddModule(std::make_shared<ThreadsStatusModule>());
-    status_server_->AddModule(std::make_shared<WatzupStatusModule>(std::to_string(cluster_id), wm_url));
-    status_server_->AddModule(std::make_shared<QueryStatusModule>(service_.get()));
-    status_server_->AddModule(std::make_shared<RpcStatusModule>());
-    status_server_->AddModule(std::make_shared<LogStatusModule>());
+    auto status_pages = std::make_shared<StatusHttpModule>("Watzup Status");
+    status_pages->AddModule(std::make_shared<SystemStatusModule>(config_));
+    status_pages->AddModule(std::make_shared<StorageStatusModule>());
+    status_pages->AddModule(std::make_shared<MonitoringStatusModule>());
+    status_pages->AddModule(std::make_shared<ThreadsStatusModule>());
+    status_pages->AddModule(std::make_shared<WatzupStatusModule>(std::to_string(cluster_id), wm_url));
+    status_pages->AddModule(std::make_shared<QueryStatusModule>(service_.get()));
+    status_pages->AddModule(std::make_shared<RpcStatusModule>());
+    status_pages->AddModule(std::make_shared<LogStatusModule>());
+    http_server_->RegisterModule(status_pages);
+
+    rest_service_ = std::make_shared<WatzupRestService>(service_.get());
+    http_server_->RegisterModule(rest_service_);
 
     service_->TriggerReport();
     return absl::OkStatus();
@@ -85,7 +93,7 @@ WatzupServer::~WatzupServer() {
 
 void WatzupServer::Run() {
     running_ = true;
-    status_server_->Start();
+    http_server_->Start();
     SystemInfo::SetThreadName("watzup");
 
     std::thread([this]() {
@@ -133,7 +141,7 @@ void WatzupServer::Stop() {
     if (!running_) return;
     running_ = false;
     if (grpc_server_) grpc_server_->Shutdown();
-    if (status_server_) status_server_->Stop();
+    if (http_server_) http_server_->Stop();
 }
 
 } // namespace watzdb

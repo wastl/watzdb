@@ -55,7 +55,7 @@ TEST_F(WatzletWitnessMockTest, WitnessAlwaysRedirects) {
     
     // Put should redirect
     {
-        PutRequest req; req.set_key(test_key); req.set_value("v");
+        PutRequest req; req.set_key(test_key); req.mutable_value()->set_content("v");
         PutResponse resp; grpc::CallbackServerContext ctx;
         service->Put(&ctx, &req, &resp);
         EXPECT_EQ(resp.status().code(), Status::LEADER_REDIRECT);

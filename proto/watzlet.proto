@@ -11,7 +11,7 @@ message PutRequest {
   /** The key to store. */
   string key = 1;
   /** The value to store. */
-  bytes value = 2;
+  Value value = 2;
 }
 
 /**
@@ -37,7 +37,7 @@ message GetResponse {
   /** Status of the operation. */
   Status status = 1;
   /** The retrieved value, if found. */
-  bytes value = 2;
+  Value value = 2;
 }
 
 /**

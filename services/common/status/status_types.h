@@ -6,6 +6,7 @@
 
 namespace watzdb {
 
+/** @brief Aggregate statistics for an RPC method. */
 struct RpcStats {
     std::string service;
     std::string method;
@@ -14,6 +15,7 @@ struct RpcStats {
     double avg_latency_ms;
 };
 
+/** @brief Detailed information for a single RPC request. */
 struct RpcRequestInfo {
     std::string service;
     std::string method;

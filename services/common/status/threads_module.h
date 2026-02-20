@@ -5,6 +5,9 @@
 
 namespace watzdb {
 
+/**
+ * @brief Status module that displays information about running threads.
+ */
 class ThreadsStatusModule : public StatusModule {
 public:
     std::string GetModuleName() const override;

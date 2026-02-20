@@ -5,6 +5,9 @@
 
 namespace watzdb {
 
+/**
+ * @brief Status module that shows recent RPCs and aggregates.
+ */
 class RpcStatusModule : public StatusModule {
 public:
     std::string GetModuleName() const override;

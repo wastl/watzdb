@@ -78,7 +78,7 @@ TEST_F(WatzletMockTest, RaftLeaderCheck) {
 
     PutRequest preq;
     preq.set_key(test_key);
-    preq.set_value("val1");
+    preq.mutable_value()->set_content("val1");
     PutResponse presp;
     grpc::CallbackServerContext ctx;
     

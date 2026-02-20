@@ -22,6 +22,8 @@ ABSL_FLAG(int, key_col, 0, "Zero-based index of the key column.");
 ABSL_FLAG(int, value_col, 1, "Zero-based index of the value column.");
 ABSL_FLAG(bool, use_batch, false, "Use Watzup WriteBatch instead of per-key Put.");
 ABSL_FLAG(int, batch_size, 500, "Number of rows per batch when --use_batch is set.");
+ABSL_FLAG(std::string, content_type, "TEXT", "Content type for imported data (TEXT, JSON, HTML, XML, CSS, JPG, PNG, GIF, PDF, BINARY).");
+ABSL_FLAG(std::string, charset, "UTF8", "Charset for imported data (UTF8, UTF16, ISO8859_1, UNKNOWN).");
 
 int main(int argc, char** argv) {
     absl::ParseCommandLine(argc, argv);
@@ -49,6 +51,24 @@ int main(int argc, char** argv) {
 
     char delim_char = delimiter_flag.empty() ? ',' : delimiter_flag[0];
 
+    watzdb::Value::ContentType ct = watzdb::Value::TEXT;
+    std::string ct_flag = absl::GetFlag(FLAGS_content_type);
+    if (ct_flag == "JSON") ct = watzdb::Value::JSON;
+    else if (ct_flag == "HTML") ct = watzdb::Value::HTML;
+    else if (ct_flag == "XML") ct = watzdb::Value::XML;
+    else if (ct_flag == "CSS") ct = watzdb::Value::CSS;
+    else if (ct_flag == "JPG") ct = watzdb::Value::JPG;
+    else if (ct_flag == "PNG") ct = watzdb::Value::PNG;
+    else if (ct_flag == "GIF") ct = watzdb::Value::GIF;
+    else if (ct_flag == "PDF") ct = watzdb::Value::PDF;
+    else if (ct_flag == "BINARY") ct = watzdb::Value::BINARY;
+
+    watzdb::Value::Charset cs = watzdb::Value::UTF8;
+    std::string cs_flag = absl::GetFlag(FLAGS_charset);
+    if (cs_flag == "UTF16") cs = watzdb::Value::UTF16;
+    else if (cs_flag == "ISO8859_1") cs = watzdb::Value::ISO8859_1;
+    else if (cs_flag == "UNKNOWN") cs = watzdb::Value::UNKNOWN;
+
     size_t ok = 0, fail = 0;
     auto t_start = std::chrono::steady_clock::now();
     try {
@@ -71,7 +91,9 @@ int main(int argc, char** argv) {
 
                 watzdb::WatzupPutRequest req;
                 req.set_key(key);
-                req.set_value(val);
+                req.mutable_value()->set_content_type(ct);
+                req.mutable_value()->set_charset(cs);
+                req.mutable_value()->set_content(val);
                 watzdb::WatzupPutResponse resp;
                 grpc::ClientContext ctx;
                 ctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(10));
@@ -109,7 +131,9 @@ int main(int argc, char** argv) {
                     const std::string& val = row[value_col];
                     auto* kv = wb_req.add_puts();
                     kv->set_key(key);
-                    kv->set_value(val);
+                    kv->mutable_value()->set_content_type(ct);
+                    kv->mutable_value()->set_charset(cs);
+                    kv->mutable_value()->set_content(val);
                     any = true;
                 }
 

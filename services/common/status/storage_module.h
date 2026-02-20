@@ -5,6 +5,9 @@
 
 namespace watzdb {
 
+/**
+ * @brief Status module for displaying storage-related information.
+ */
 class StorageStatusModule : public StatusModule {
 public:
     std::string GetModuleName() const override;

@@ -25,7 +25,7 @@ protected:
         
         auto mock_w_stub = std::make_unique<MockWatzmannStub>();
         mock_watzmann = mock_w_stub.get();
-        service->SetWatzmannStub(0, std::move(mock_w_stub));
+        service->SetWatzmannStub(0, std::unique_ptr<Watzmann::StubInterface>(std::move(mock_w_stub)));
     }
 
     MockWatzmannStub* mock_watzmann;
@@ -65,7 +65,7 @@ TEST_F(WatzupMockTest, Forwarding) {
     // 3. Call Put
     WatzupPutRequest preq;
     preq.set_key("abc123");
-    preq.set_value("val1");
+    preq.mutable_value()->set_content("val1");
     WatzupPutResponse presp_out;
     grpc::CallbackServerContext ctx;
     

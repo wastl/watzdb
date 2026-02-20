@@ -4,6 +4,7 @@
 #include "raft.pb.h"
 #include "services/common/system_info.h"
 #include "services/common/monitoring/metrics.h"
+#include "services/common/monitoring/prometheus_http_module.h"
 #include "services/common/status/system_module.h"
 #include "services/common/status/raft_module.h"
 #include "services/common/status/rpc_module.h"
@@ -11,6 +12,7 @@
 #include "services/common/status/threads_module.h"
 #include "services/common/status/storage_module.h"
 #include "services/common/status/monitoring_module.h"
+#include "services/common/status/status_http_module.h"
 #include "services/common/raft/raft_node.h"
 #include "services/common/config/config_utils.h"
 #include "services/common/interceptor/interceptor.h"
@@ -89,18 +91,20 @@ absl::Status WatzletServer::Initialize() {
         raft_node_->UpdateParticipants();
     }
 
-    status_server_ = std::make_unique<StatusServerBase>("Watzlet Status", config_.web());
+    http_server_ = std::make_unique<HttpServer>("Watzlet Status", config_.web());
     if (registry_) {
-        status_server_->SetRegistry(registry_);
+        http_server_->RegisterModule(std::make_shared<PrometheusHttpModule>(registry_));
     }
-    status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
-    status_server_->AddModule(std::make_shared<WatzletStatusModule>(service_.get()));
-    status_server_->AddModule(std::make_shared<StorageStatusModule>());
-    status_server_->AddModule(std::make_shared<MonitoringStatusModule>());
-    status_server_->AddModule(std::make_shared<ThreadsStatusModule>());
-    if (raft_node_) status_server_->AddModule(std::make_shared<RaftStatusModule>());
-    status_server_->AddModule(std::make_shared<RpcStatusModule>());
-    status_server_->AddModule(std::make_shared<LogStatusModule>());
+    auto status_pages = std::make_shared<StatusHttpModule>("Watzlet Status");
+    status_pages->AddModule(std::make_shared<SystemStatusModule>(config_));
+    status_pages->AddModule(std::make_shared<WatzletStatusModule>(service_.get()));
+    status_pages->AddModule(std::make_shared<StorageStatusModule>());
+    status_pages->AddModule(std::make_shared<MonitoringStatusModule>());
+    status_pages->AddModule(std::make_shared<ThreadsStatusModule>());
+    if (raft_node_) status_pages->AddModule(std::make_shared<RaftStatusModule>());
+    status_pages->AddModule(std::make_shared<RpcStatusModule>());
+    status_pages->AddModule(std::make_shared<LogStatusModule>());
+    http_server_->RegisterModule(status_pages);
 
     return absl::OkStatus();
 }
@@ -111,7 +115,7 @@ WatzletServer::~WatzletServer() {
 
 void WatzletServer::Run() {
     running_ = true;
-    status_server_->Start();
+    http_server_->Start();
     SystemInfo::SetThreadName("watzlet");
 
     std::thread([this]() {
@@ -197,9 +201,9 @@ void WatzletServer::Stop() {
         raft_node_.reset();
     }
     
-    if (status_server_) {
-        LOG(INFO) << "Stopping status server...";
-        status_server_->Stop();
+    if (http_server_) {
+        LOG(INFO) << "Stopping HTTP server...";
+        http_server_->Stop();
     }
     LOG(INFO) << "WatzletServer stopped.";
 }

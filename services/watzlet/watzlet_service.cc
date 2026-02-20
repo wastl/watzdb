@@ -107,7 +107,9 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
             }
         }
     } else if (force_leader_for_tests_.load()) {
-        rocksdb::Status s = db_->Put(rocksdb::WriteOptions(), request->key(), request->value());
+        std::string serialized_value;
+        request->value().SerializeToString(&serialized_value);
+        rocksdb::Status s = db_->Put(rocksdb::WriteOptions(), request->key(), serialized_value);
         if (s.ok()) response->mutable_status()->set_code(Status::OK);
         else response->mutable_status()->set_code(Status::INTERNAL_ERROR);
     } else {
@@ -147,11 +149,15 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
             }
         }
     } else {
-        std::string value;
-        rocksdb::Status s = db_->Get(rocksdb::ReadOptions(), request->key(), &value);
+        std::string serialized_value;
+        rocksdb::Status s = db_->Get(rocksdb::ReadOptions(), request->key(), &serialized_value);
         if (s.ok()) {
-            response->set_value(value);
-            response->mutable_status()->set_code(Status::OK);
+            if (response->mutable_value()->ParseFromString(serialized_value)) {
+                response->mutable_status()->set_code(Status::OK);
+            } else {
+                response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                response->mutable_status()->set_message("Failed to parse Value from DB");
+            }
         } else if (s.IsNotFound()) {
             response->mutable_status()->set_code(Status::NOT_FOUND);
         } else {
@@ -306,7 +312,11 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
             while (it_->Valid() && it_->key().ToString() <= request_->end_key() && count < 100) {
                 auto* kv = response_.add_kvs();
                 kv->set_key(it_->key().ToString());
-                kv->set_value(it_->value().ToString());
+                if (kv->mutable_value()->ParseFromString(it_->value().ToString())) {
+                    // OK
+                } else {
+                    LOG(ERROR) << "Failed to parse Value from DB during Scan for key: " << it_->key().ToString();
+                }
                 it_->Next();
                 count++;
             }
@@ -382,7 +392,9 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzletServiceImpl::WriteBatch(grpc:
                 rocksdb::WriteBatch batch;
                 for (const auto& put : puts_) {
                     if (service_->IsCorrectShard(put.key())) {
-                        batch.Put(put.key(), put.value());
+                        std::string serialized_value;
+                        put.value().SerializeToString(&serialized_value);
+                        batch.Put(put.key(), serialized_value);
                     }
                 }
                 for (const auto& del : deletes_) {

@@ -59,7 +59,7 @@ TEST_F(WatzletServerTest, PutGetTest) {
     
     PutRequest preq;
     preq.set_key("test_key");
-    preq.set_value("test_value");
+    preq.mutable_value()->set_content("test_value");
     PutResponse presp;
     grpc::ClientContext pctx;
     

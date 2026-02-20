@@ -12,13 +12,27 @@
 
 namespace watzdb {
 
-// Lightweight, UI-focused RPC tracing that is independent from Prometheus metrics.
-// Stores recent incoming/outgoing RPCs and aggregates simple stats for the Status UI.
+/**
+ * @brief Lightweight, UI-focused RPC tracing separate from Prometheus metrics.
+ * 
+ * Stores recent incoming/outgoing RPCs and aggregates simple stats for the
+ * Status UI.
+ */
 class RpcTrace {
 public:
+    /** @brief Get the singleton instance. */
     static RpcTrace& Get();
 
-    // Record a single RPC invocation. `incoming` distinguishes server vs client side.
+    /**
+     * @brief Record a single RPC invocation.
+     * @param service The service name.
+     * @param method The method name.
+     * @param status The status string (e.g., "OK" or error message).
+     * @param latency_ms Latency in milliseconds.
+     * @param request_text Optional text of the request.
+     * @param response_text Optional text of the response.
+     * @param incoming True for server-side (incoming) RPC; false for client-side (outgoing).
+     */
     void Record(const std::string& service,
                 const std::string& method,
                 const std::string& status,
@@ -27,8 +41,11 @@ public:
                 const std::string& response_text = "",
                 bool incoming = true);
 
+    /** @brief Get aggregated RPC stats. */
     std::vector<RpcStats> GetRpcStats() const;
+    /** @brief Get recent incoming RPCs. */
     std::vector<RpcRequestInfo> GetIncomingRequests() const;
+    /** @brief Get recent outgoing RPCs. */
     std::vector<RpcRequestInfo> GetOutgoingRequests() const;
 
 private:

@@ -1,4 +1,4 @@
-#include "services/common/status/watzup_module.h"
+#include "services/watzup/watzup_status_module.h"
 #include <ctemplate/template.h>
 #include "templates/watzup_info.h"
 

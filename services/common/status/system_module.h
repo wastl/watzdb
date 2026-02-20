@@ -6,8 +6,15 @@
 
 namespace watzdb {
 
+/**
+ * @brief Status module for displaying system information and configuration.
+ */
 class SystemStatusModule : public StatusModule {
 public:
+    /**
+     * @brief Constructor for SystemStatusModule.
+     * @param config The protobuf configuration message for the service.
+     */
     SystemStatusModule(const google::protobuf::Message& config);
     
     std::string GetModuleName() const override;

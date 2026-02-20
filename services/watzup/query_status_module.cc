@@ -1,10 +1,11 @@
-#include "services/common/status/query_module.h"
+#include "services/watzup/query_status_module.h"
 #include <httplib.h>
 #include "services/watzup/watzup_service.h"
 #include <ctemplate/template.h>
 #include "templates/query.h"
 #include "absl/log/log.h"
 #include "absl/strings/str_format.h"
+#include <google/protobuf/text_format.h>
 #include "watzup.pb.h"
 
 namespace watzdb {
@@ -28,22 +29,28 @@ void QueryStatusModule::HandleRequest(const httplib::Request& req) {
             WatzupGetRequest g_req;
             g_req.set_key(last_result_.key);
             WatzupGetResponse g_res;
-            service_->Get(&context, &g_req, &g_res);
+            service_->GetSync(&g_req, &g_res);
             last_result_.status = absl::StrFormat("Status: %d (%s)", g_res.status().code(), g_res.status().message());
-            last_result_.value_result = g_res.value();
+            if (g_res.status().code() == Status::OK) {
+                google::protobuf::TextFormat::PrintToString(g_res.value(), &last_result_.value_result);
+            } else {
+                last_result_.value_result = "";
+            }
         } else if (last_result_.op == "PUT") {
             WatzupPutRequest p_req;
             p_req.set_key(last_result_.key);
-            p_req.set_value(last_result_.value);
+            p_req.mutable_value()->set_content(last_result_.value);
+            p_req.mutable_value()->set_content_type(Value::TEXT);
+            p_req.mutable_value()->set_charset(Value::UTF8);
             WatzupPutResponse p_res;
-            service_->Put(&context, &p_req, &p_res);
+            service_->PutSync(&p_req, &p_res);
             last_result_.status = absl::StrFormat("Status: %d (%s)", p_res.status().code(), p_res.status().message());
             last_result_.value_result = "";
         } else if (last_result_.op == "DELETE") {
             WatzupDeleteRequest d_req;
             d_req.set_key(last_result_.key);
             WatzupDeleteResponse d_res;
-            service_->Delete(&context, &d_req, &d_res);
+            service_->DeleteSync(&d_req, &d_res);
             last_result_.status = absl::StrFormat("Status: %d (%s)", d_res.status().code(), d_res.status().message());
             last_result_.value_result = "";
         } else if (last_result_.op == "SCAN") {

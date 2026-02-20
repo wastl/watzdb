@@ -131,17 +131,27 @@ target_link_libraries(watzdb_raft PUBLIC
         prometheus-cpp::core
 )
 
+add_library(watzdb_http STATIC
+        services/common/http/http_server.cc
+        services/common/monitoring/prometheus_http_module.cc
+)
+target_include_directories(watzdb_http PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(watzdb_http PUBLIC
+        watzdb_common
+        prometheus-cpp::pull
+        httplib::httplib
+        ctemplate
+)
+add_dependencies(watzdb_http generate_templates watzdb_proto_gen)
+
 add_library(watzdb_status STATIC
-        services/common/status/status_base.cc
+        services/common/status/status_http_module.cc
         services/common/status/status_types.h
         services/common/status/system_module.cc
         services/common/status/threads_module.cc
         services/common/status/rpc_module.cc
         services/common/status/raft_module.cc
-        services/common/status/cluster_module.cc
         services/common/status/log_module.cc
-        services/common/status/watzup_module.cc
-        services/common/status/query_module.cc
         services/common/status/rpc_trace.cc
         services/common/status/storage_module.cc
         services/common/status/monitoring_module.cc
@@ -149,9 +159,7 @@ add_library(watzdb_status STATIC
 target_include_directories(watzdb_status PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_status PUBLIC
         watzdb_common
-        prometheus-cpp::pull
-        httplib::httplib
-        ctemplate
+        watzdb_http
 )
 add_dependencies(watzdb_status generate_templates watzdb_proto_gen)
 
@@ -193,6 +201,7 @@ add_executable(watzmann
         services/watzmann/watzmann_main.cc
         services/watzmann/watzmann_service.cc
         services/watzmann/watzmann_server.cc
+        services/watzmann/cluster_status_module.cc
 )
 target_link_libraries(watzmann PRIVATE
         watzdb_proto
@@ -223,6 +232,9 @@ add_executable(watzup
         services/watzup/watzup_main.cc
         services/watzup/watzup_service.cc
         services/watzup/watzup_server.cc
+        services/watzup/watzup_rest_service.cc
+        services/watzup/watzup_status_module.cc
+        services/watzup/query_status_module.cc
 )
 target_link_libraries(watzup PRIVATE
         watzdb_proto
@@ -265,10 +277,14 @@ set(TEST_COMMON_SRCS
         services/watzlet/watzlet_service.cc
         services/watzmann/watzmann_service.cc
         services/watzup/watzup_service.cc
+        services/watzup/watzup_rest_service.cc
         services/watzlet/watzlet_server.cc
         services/watzlet/watzlet_status_module.cc
         services/watzmann/watzmann_server.cc
         services/watzup/watzup_server.cc
+        services/watzmann/cluster_status_module.cc
+        services/watzup/watzup_status_module.cc
+        services/watzup/query_status_module.cc
 )
 
 macro(add_watz_test_target target_name)
@@ -277,6 +293,7 @@ macro(add_watz_test_target target_name)
     target_link_libraries(${target_name} PRIVATE
             watzdb_raft
             watzdb_status
+            watzdb_http
             watzdb_common
             watzdb_monitoring
             watzdb_interceptor
@@ -331,6 +348,7 @@ add_watz_test_target(WatzletTests
 add_watz_test_target(WatzupTests
         tests/watzup/watzup_unit_test.cc
         tests/watzup/watzup_test.cc
+        tests/watzup/watzup_rest_test.cc
 )
 
 # IntegrationTests

@@ -1,4 +1,4 @@
-#include "services/common/status/cluster_module.h"
+#include "services/watzmann/cluster_status_module.h"
 #include "services/watzmann/watzmann_service.h"
 #include <ctemplate/template.h>
 #include "templates/cluster_info.h"

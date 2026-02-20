@@ -5,11 +5,15 @@
 
 namespace watzdb {
 
+/**
+ * @brief Status module to view recent log lines with simple paging.
+ */
 class LogStatusModule : public StatusModule {
 public:
     std::string GetModuleName() const override;
     std::string GetModuleId() const override;
     std::string GetHtml() override;
+    /** @brief Handle query parameters for paging. */
     void HandleRequest(const httplib::Request& req) override;
 
 private:

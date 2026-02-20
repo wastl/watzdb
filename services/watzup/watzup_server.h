@@ -9,7 +9,7 @@
 #include "absl/status/status.h"
 #include "config.pb.h"
 #include "watzup_service.h"
-#include "services/common/status/status_base.h"
+#include "services/common/http/http_server.h"
 
 namespace watzdb {
 
@@ -52,7 +52,8 @@ private:
     std::unique_ptr<WatzupProxyImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;
     
-    std::unique_ptr<StatusServerBase> status_server_;
+    std::unique_ptr<HttpServer> http_server_;
+    std::shared_ptr<class WatzupRestService> rest_service_;
     
     std::atomic<bool> running_{false};
 };

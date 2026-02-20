@@ -5,6 +5,9 @@
 
 namespace watzdb {
 
+/**
+ * @brief Status module that summarizes internal monitoring/metrics.
+ */
 class MonitoringStatusModule : public StatusModule {
 public:
     std::string GetModuleName() const override;

@@ -197,6 +197,85 @@ LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, int32_t cluste
     return resp;
 }
 
+void WatzupProxyImpl::GetSync(const WatzupGetRequest* request, WatzupGetResponse* response) {
+    LOG(INFO) << "Watzup: GetSync called for key: " << request->key();
+    auto start = std::chrono::steady_clock::now();
+    LookupResponse lookup = LookupKey(request->key(), local_cluster_id_);
+    if (lookup.status().code() == Status::OK) {
+        std::vector<std::string> addresses;
+        if (!lookup.leader_address().empty()) addresses.push_back(lookup.leader_address());
+        for (const auto& addr : lookup.follower_addresses()) addresses.push_back(addr);
+        static thread_local std::mt19937 g(std::random_device{}());
+        std::shuffle(addresses.begin(), addresses.end(), g);
+        for (const auto& addr : addresses) {
+            auto stub = GetWatzletStub(addr, *clusters_[local_cluster_id_]);
+            grpc::ClientContext cctx;
+            cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            watzdb::GetRequest wreq;
+            wreq.set_key(request->key());
+            watzdb::GetResponse wresp;
+            auto s = stub->Get(&cctx, wreq, &wresp);
+            if (s.ok() && wresp.status().code() == Status::OK) {
+                response->mutable_status()->set_code(Status::OK);
+                *response->mutable_value() = wresp.value();
+                response->set_cluster_id(local_cluster_id_);
+                response->set_watzlet_address(addr);
+                response->set_forwarded(false);
+                return;
+            }
+        }
+    }
+    response->mutable_status()->set_code(Status::NOT_FOUND);
+}
+
+void WatzupProxyImpl::PutSync(const WatzupPutRequest* request, WatzupPutResponse* response) {
+    LOG(INFO) << "Watzup: PutSync called for key: " << request->key();
+    auto start = std::chrono::steady_clock::now();
+    LookupResponse lookup = LookupKey(request->key(), local_cluster_id_);
+    if (lookup.status().code() == Status::OK && !lookup.leader_address().empty()) {
+        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[local_cluster_id_]);
+        grpc::ClientContext cctx;
+        cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
+        watzdb::PutRequest wreq;
+        wreq.set_key(request->key());
+        *wreq.mutable_value() = request->value();
+        watzdb::PutResponse wresp;
+        auto s = stub->Put(&cctx, wreq, &wresp);
+        if (s.ok() && wresp.status().code() == Status::OK) {
+            response->mutable_status()->set_code(Status::OK);
+            response->set_cluster_id(local_cluster_id_);
+            response->set_watzlet_address(lookup.leader_address());
+            response->set_forwarded(false);
+            return;
+        }
+    }
+    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+    response->mutable_status()->set_message("Failed to perform PutSync in cluster");
+}
+
+void WatzupProxyImpl::DeleteSync(const WatzupDeleteRequest* request, WatzupDeleteResponse* response) {
+    LOG(INFO) << "Watzup: DeleteSync called for key: " << request->key();
+    LookupResponse lookup = LookupKey(request->key(), local_cluster_id_);
+    if (lookup.status().code() == Status::OK && !lookup.leader_address().empty()) {
+        auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[local_cluster_id_]);
+        grpc::ClientContext cctx;
+        cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
+        watzdb::DeleteRequest wreq;
+        wreq.set_key(request->key());
+        watzdb::DeleteResponse wresp;
+        auto s = stub->Delete(&cctx, wreq, &wresp);
+        if (s.ok() && wresp.status().code() == Status::OK) {
+            response->mutable_status()->set_code(Status::OK);
+            response->set_cluster_id(local_cluster_id_);
+            response->set_watzlet_address(lookup.leader_address());
+            response->set_forwarded(false);
+            return;
+        }
+    }
+    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+    response->mutable_status()->set_message("Failed to perform DeleteSync in cluster");
+}
+
 grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* context, const WatzupGetRequest* request, WatzupGetResponse* response) {
     LOG(INFO) << "Watzup: Get called for key: " << request->key();
     auto start = std::chrono::steady_clock::now();
@@ -223,7 +302,7 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* cont
             auto s = stub->Get(&cctx, wreq, &wresp);
             if (s.ok() && wresp.status().code() == Status::OK) {
                 response->mutable_status()->set_code(Status::OK);
-                response->set_value(wresp.value());
+                *response->mutable_value() = wresp.value();
                 response->set_cluster_id(local_cluster_id_);
                 response->set_watzlet_address(addr);
                 response->set_forwarded(false);
@@ -236,6 +315,10 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* cont
                 auto end = std::chrono::steady_clock::now();
                 double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
                 LOG(INFO) << "Watzup: Get finished for key: " << request->key() << " with status: OK";
+                
+                // Pretty-print response for metrics/logging if it's a Value
+                std::string res_debug;
+                google::protobuf::TextFormat::PrintToString(*response, &res_debug);
                 RecordProxyRpc("Get", "OK", latency_ms, request, response);
                 auto* reactor = context->DefaultReactor();
                 reactor->Finish(grpc::Status::OK);
@@ -270,7 +353,7 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Put(grpc::CallbackServerContext* cont
         cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
         watzdb::PutRequest wreq;
         wreq.set_key(request->key());
-        wreq.set_value(request->value());
+        *wreq.mutable_value() = request->value();
         watzdb::PutResponse wresp;
         auto s = stub->Put(&cctx, wreq, &wresp);
         if (s.ok() && wresp.status().code() == Status::OK) {
@@ -460,7 +543,7 @@ grpc::ServerWriteReactor<WatzupScanResponse>* WatzupProxyImpl::Scan(grpc::Callba
                 for (const auto& kv : wresp_.kvs()) {
                     auto* new_kv = resp_.add_kvs();
                     new_kv->set_key(kv.key());
-                    new_kv->set_value(kv.value());
+                    *new_kv->mutable_value() = kv.value();
                 }
                 StartWrite(&resp_);
             } else {
@@ -514,7 +597,9 @@ bool WatzupProxyImpl::DebugScanCollect(const std::string& start_key, const std::
             while (reader->Read(&wresp)) {
                 any = true;
                 for (const auto& kv : wresp.kvs()) {
-                    out_kvs.emplace_back(kv.key(), kv.value());
+                    std::string text_val;
+                    google::protobuf::TextFormat::PrintToString(kv.value(), &text_val);
+                    out_kvs.emplace_back(kv.key(), text_val);
                     if ((int)out_kvs.size() >= limit && limit > 0) break;
                 }
                 if ((int)out_kvs.size() >= limit && limit > 0) break;
@@ -549,7 +634,7 @@ grpc::ServerReadReactor<WatzupWriteBatchRequest>* WatzupProxyImpl::WriteBatch(gr
                     puts_.push_back(p);
                     auto* np = aggregated_req_.add_puts();
                     np->set_key(p.key());
-                    np->set_value(p.value());
+                    *np->mutable_value() = p.value();
                 }
                 for (const auto& d : request_.deletes()) {
                     deletes_.push_back(d);
@@ -615,7 +700,7 @@ grpc::ServerReadReactor<WatzupWriteBatchRequest>* WatzupProxyImpl::WriteBatch(gr
                 auto& g = groups[it->second];
                 auto* np = g.req.add_puts();
                 np->set_key(puts_[i].key());
-                np->set_value(puts_[i].value());
+                *np->mutable_value() = puts_[i].value();
             }
             base = (int)puts_.size();
             for (size_t j = 0; j < deletes_.size(); ++j) {

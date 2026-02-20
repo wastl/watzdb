@@ -6,6 +6,9 @@
 
 namespace watzdb {
 
+/**
+ * @brief Status module for displaying Raft consensus status.
+ */
 class RaftStatusModule : public StatusModule {
 public:
     std::string GetModuleName() const override;

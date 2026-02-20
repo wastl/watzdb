@@ -11,7 +11,7 @@ message WatzupPutRequest {
   /** The key to store. */
   string key = 1;
   /** The value to store. */
-  bytes value = 2;
+  Value value = 2;
 }
 
 /**
@@ -43,7 +43,7 @@ message WatzupGetResponse {
   /** Status of the operation. */
   Status status = 1;
   /** The retrieved value, if found. */
-  bytes value = 2;
+  Value value = 2;
   /** Cluster ID that handled the request. */
   int32 cluster_id = 3;
   /** Address of the Watzlet that handled the request. */

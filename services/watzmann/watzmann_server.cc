@@ -8,15 +8,17 @@
 #include "services/common/monitoring/metrics.h"
 #include "services/common/status/system_module.h"
 #include "services/common/status/raft_module.h"
-#include "services/common/status/cluster_module.h"
+#include "services/watzmann/cluster_status_module.h"
 #include "services/common/status/rpc_module.h"
 #include "services/common/status/log_module.h"
 #include "services/common/status/threads_module.h"
 #include "services/common/status/storage_module.h"
 #include "services/common/status/monitoring_module.h"
+#include "services/common/status/status_http_module.h"
 #include "services/common/raft/raft_node.h"
 #include "services/common/config/config_utils.h"
 #include "services/common/interceptor/interceptor.h"
+#include "services/common/monitoring/prometheus_http_module.h"
 
 namespace watzdb {
     WatzmannServer::WatzmannServer(const WatzmannConfig& config, const GlobalConfig& global_config)
@@ -66,20 +68,22 @@ namespace watzdb {
             raft_node_->UpdateParticipants();
         }
 
-        status_server_ = std::make_unique<StatusServerBase>("Watzmann Status", config_.web());
+        http_server_ = std::make_unique<HttpServer>("Watzmann Status", config_.web());
         if (registry_) {
-            status_server_->SetRegistry(registry_);
+            http_server_->RegisterModule(std::make_shared<PrometheusHttpModule>(registry_));
         }
-        status_server_->AddModule(std::make_shared<SystemStatusModule>(config_));
-        status_server_->AddModule(std::make_shared<StorageStatusModule>());
-        status_server_->AddModule(std::make_shared<MonitoringStatusModule>());
-        status_server_->AddModule(std::make_shared<ThreadsStatusModule>());
-        status_server_->AddModule(std::make_shared<ClusterStatusModule>(service_.get()));
+        auto status_pages = std::make_shared<StatusHttpModule>("Watzmann Status");
+        status_pages->AddModule(std::make_shared<SystemStatusModule>(config_));
+        status_pages->AddModule(std::make_shared<StorageStatusModule>());
+        status_pages->AddModule(std::make_shared<MonitoringStatusModule>());
+        status_pages->AddModule(std::make_shared<ThreadsStatusModule>());
+        status_pages->AddModule(std::make_shared<ClusterStatusModule>(service_.get()));
         if (raft_node_) {
-            status_server_->AddModule(std::make_shared<RaftStatusModule>());
+            status_pages->AddModule(std::make_shared<RaftStatusModule>());
         }
-        status_server_->AddModule(std::make_shared<RpcStatusModule>());
-        status_server_->AddModule(std::make_shared<LogStatusModule>());
+        status_pages->AddModule(std::make_shared<RpcStatusModule>());
+        status_pages->AddModule(std::make_shared<LogStatusModule>());
+        http_server_->RegisterModule(status_pages);
 
         return absl::OkStatus();
     }
@@ -90,7 +94,7 @@ namespace watzdb {
 
     void WatzmannServer::Run() {
         running_ = true;
-        status_server_->Start();
+        http_server_->Start();
         SystemInfo::SetThreadName("watzmann");
         
         std::thread([this]() {
@@ -185,9 +189,9 @@ namespace watzdb {
             raft_node_.reset();
         }
 
-        if (status_server_) {
-            LOG(INFO) << "Stopping status server...";
-            status_server_->Stop();
+        if (http_server_) {
+            LOG(INFO) << "Stopping HTTP server...";
+            http_server_->Stop();
         }
         LOG(INFO) << "WatzmannServer stopped.";
     }

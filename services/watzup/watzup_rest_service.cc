@@ -1,0 +1,214 @@
+#include "services/watzup/watzup_rest_service.h"
+#include <httplib.h>
+#include "absl/log/log.h"
+#include "absl/strings/str_split.h"
+#include <google/protobuf/util/json_util.h>
+
+namespace watzdb {
+
+namespace {
+Value::ContentType ContentTypeFromMime(const std::string& mime) {
+    if (mime == "application/json") return Value::JSON;
+    if (mime == "text/html") return Value::HTML;
+    if (mime == "application/xml") return Value::XML;
+    if (mime == "text/css") return Value::CSS;
+    if (mime == "image/jpeg") return Value::JPG;
+    if (mime == "image/png") return Value::PNG;
+    if (mime == "image/gif") return Value::GIF;
+    if (mime == "application/pdf") return Value::PDF;
+    if (mime.find("text/") == 0) return Value::TEXT;
+    return Value::BINARY;
+}
+
+std::string MimeFromContentType(Value::ContentType ct) {
+    switch (ct) {
+        case Value::JSON: return "application/json";
+        case Value::HTML: return "text/html";
+        case Value::XML: return "application/xml";
+        case Value::CSS: return "text/css";
+        case Value::JPG: return "image/jpeg";
+        case Value::PNG: return "image/png";
+        case Value::GIF: return "image/gif";
+        case Value::PDF: return "application/pdf";
+        case Value::TEXT: return "text/plain";
+        default: return "application/octet-stream";
+    }
+}
+
+Value::Charset CharsetFromString(const std::string& charset) {
+    if (charset == "UTF-8" || charset == "utf-8") return Value::UTF8;
+    if (charset == "UTF-16" || charset == "utf-16") return Value::UTF16;
+    if (charset == "ISO-8859-1" || charset == "iso-8859-1") return Value::ISO8859_1;
+    return Value::UNKNOWN;
+}
+
+std::string StringFromCharset(Value::Charset cs) {
+    switch (cs) {
+        case Value::UTF8: return "UTF-8";
+        case Value::UTF16: return "UTF-16";
+        case Value::ISO8859_1: return "ISO-8859-1";
+        default: return "";
+    }
+}
+}
+
+WatzupRestService::WatzupRestService(WatzupProxyImpl* service) : service_(service) {}
+
+void WatzupRestService::RegisterRoutes(httplib::Server* server) {
+    server->Put("/api/v1/:key", [this](const httplib::Request& req, httplib::Response& res) { HandlePut(req, res); });
+    server->Get("/api/v1/:key", [this](const httplib::Request& req, httplib::Response& res) { HandleGet(req, res); });
+    server->Delete("/api/v1/:key", [this](const httplib::Request& req, httplib::Response& res) { HandleDelete(req, res); });
+    server->Get("/api/scan", [this](const httplib::Request& req, httplib::Response& res) { HandleScan(req, res); });
+    server->Post("/api/import", [this](const httplib::Request& req, httplib::Response& res) { HandleImport(req, res); });
+}
+
+void WatzupRestService::HandlePut(const httplib::Request& req, httplib::Response& res) {
+    std::string key = req.path_params.at("key");
+    WatzupPutRequest wreq;
+    wreq.set_key(key);
+    
+    std::string content_type_header = req.get_header_value("Content-Type");
+    std::vector<std::string> parts = absl::StrSplit(content_type_header, ';');
+    if (!parts.empty()) {
+        wreq.mutable_value()->set_content_type(ContentTypeFromMime(std::string(absl::StripAsciiWhitespace(parts[0]))));
+        for (size_t i = 1; i < parts.size(); ++i) {
+            std::string part = std::string(absl::StripAsciiWhitespace(parts[i]));
+            if (part.find("charset=") == 0) {
+                wreq.mutable_value()->set_charset(CharsetFromString(part.substr(8)));
+            }
+        }
+    } else {
+        wreq.mutable_value()->set_content_type(Value::TEXT);
+        wreq.mutable_value()->set_charset(Value::UTF8);
+    }
+    wreq.mutable_value()->set_content(req.body);
+
+    WatzupPutResponse wresp;
+    service_->PutSync(&wreq, &wresp);
+    
+    if (wresp.status().code() == Status::OK) {
+        res.status = 200;
+        res.set_content("OK", "text/plain");
+    } else {
+        res.status = 500;
+        res.set_content(wresp.status().message(), "text/plain");
+    }
+}
+
+void WatzupRestService::HandleGet(const httplib::Request& req, httplib::Response& res) {
+    std::string key = req.path_params.at("key");
+    WatzupGetRequest wreq;
+    wreq.set_key(key);
+    WatzupGetResponse wresp;
+    service_->GetSync(&wreq, &wresp);
+    
+    if (wresp.status().code() == Status::OK) {
+        std::string mime = MimeFromContentType(wresp.value().content_type());
+        std::string charset = StringFromCharset(wresp.value().charset());
+        if (!charset.empty()) {
+            mime += "; charset=" + charset;
+        }
+        res.set_content(wresp.value().content(), mime);
+    } else if (wresp.status().code() == Status::NOT_FOUND) {
+        res.status = 404;
+    } else {
+        res.status = 500;
+        res.set_content(wresp.status().message(), "text/plain");
+    }
+}
+
+void WatzupRestService::HandleDelete(const httplib::Request& req, httplib::Response& res) {
+    std::string key = req.path_params.at("key");
+    WatzupDeleteRequest wreq;
+    wreq.set_key(key);
+    WatzupDeleteResponse wresp;
+    service_->DeleteSync(&wreq, &wresp);
+    
+    if (wresp.status().code() == Status::OK) {
+        res.status = 204;
+    } else {
+        res.status = 500;
+        res.set_content(wresp.status().message(), "text/plain");
+    }
+}
+
+void WatzupRestService::HandleScan(const httplib::Request& req, httplib::Response& res) {
+    std::string start = req.get_param_value("start");
+    std::string end = req.get_param_value("end");
+    int limit = 100;
+    if (req.has_param("limit")) limit = std::stoi(req.get_param_value("limit"));
+
+    std::vector<std::pair<std::string, std::string>> kvs;
+    std::string status_text;
+    if (service_->DebugScanCollect(start, end, limit, kvs, &status_text)) {
+        // Return JSON by default for scan
+        std::string json = "[\n";
+        for (size_t i = 0; i < kvs.size(); ++i) {
+            // kvs contains pretty-printed text proto of Value
+            // Let's escape it for JSON
+            std::string escaped_val = kvs[i].second;
+            size_t pos = 0;
+            while ((pos = escaped_val.find('"', pos)) != std::string::npos) {
+                escaped_val.replace(pos, 1, "\\\"");
+                pos += 2;
+            }
+            pos = 0;
+            while ((pos = escaped_val.find('\n', pos)) != std::string::npos) {
+                escaped_val.replace(pos, 1, "\\n");
+                pos += 2;
+            }
+            json += absl::StrFormat("  {\"key\": \"%s\", \"value\": \"%s\"}%s\n", 
+                                    kvs[i].first, escaped_val, (i == kvs.size() - 1 ? "" : ","));
+        }
+        json += "]";
+        res.set_content(json, "application/json");
+    } else {
+        res.status = 500;
+        res.set_content(status_text, "text/plain");
+    }
+}
+
+void WatzupRestService::HandleImport(const httplib::Request& req, httplib::Response& res) {
+    // Bulk import logic: JSON array of objects with key, content, content_type, charset
+    // For simplicity, let's support a simple JSON format.
+    // [{"key": "k1", "content": "v1", "content_type": "text/plain", "charset": "UTF-8"}, ...]
+    
+    // Using a very basic parser for now as we don't have a full JSON library here (only protobuf one)
+    // Actually, we could use protobuf to parse the import.
+    // Let's assume the body is a WatzupWriteBatchRequest in JSON format.
+    WatzupWriteBatchRequest wreq;
+    auto status = google::protobuf::util::JsonStringToMessage(req.body, &wreq);
+    if (!status.ok()) {
+        res.status = 400;
+        res.set_content("Invalid JSON for WatzupWriteBatchRequest: " + std::string(status.message()), "text/plain");
+        return;
+    }
+
+    // Since WatzupProxyImpl::WriteBatch is a streaming RPC, we'd need to adapt.
+    // For simplicity in the REST API, let's perform individual Puts or use a helper.
+    // WatzupProxyImpl doesn't have a sync WriteBatch yet.
+    
+    int ok = 0;
+    int fail = 0;
+    for (const auto& put : wreq.puts()) {
+        WatzupPutRequest preq;
+        preq.set_key(put.key());
+        *preq.mutable_value() = put.value();
+        WatzupPutResponse presp;
+        service_->PutSync(&preq, &presp);
+        if (presp.status().code() == Status::OK) ok++;
+        else fail++;
+    }
+    for (const auto& del : wreq.deletes()) {
+        WatzupDeleteRequest dreq;
+        dreq.set_key(del);
+        WatzupDeleteResponse dresp;
+        service_->DeleteSync(&dreq, &dresp);
+        if (dresp.status().code() == Status::OK) ok++;
+        else fail++;
+    }
+
+    res.set_content(absl::StrFormat("Imported %d items, %d failed", ok, fail), "text/plain");
+}
+
+} // namespace watzdb

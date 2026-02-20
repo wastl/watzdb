@@ -2,9 +2,12 @@
 #include <httplib.h>
 #include <prometheus/counter.h>
 #include <nlohmann/json.hpp>
+#include "services/common/http/http_server.h"
+#include "services/common/status/status_http_module.h"
 #include "services/common/status/system_module.h"
 #include "services/common/status/threads_module.h"
 #include "services/common/status/raft_module.h"
+#include "services/common/monitoring/prometheus_http_module.h"
 
 namespace watzdb {
 
@@ -21,10 +24,12 @@ public:
 
 TEST_F(StatusTestBase, BasicServerTest) {
     config_.set_port(8081);
-    StatusServerBase server("Test Status", config_);
+    HttpServer server("Test Status", config_);
+    auto status_pages = std::make_shared<StatusHttpModule>("Test Status");
     
     auto mod = std::make_shared<MockModule>();
-    server.AddModule(mod);
+    status_pages->AddModule(mod);
+    server.RegisterModule(status_pages);
     
     server.Start();
     
@@ -59,14 +64,16 @@ TEST_F(StatusTestBase, BasicServerTest) {
 
 TEST_F(StatusTestBase, MultipleModulesTest) {
     config_.set_port(8082);
-    StatusServerBase server("Test Status", config_);
+    HttpServer server("Test Status", config_);
+    auto status_pages = std::make_shared<StatusHttpModule>("Test Status");
     
     auto mod1 = std::make_shared<MockModule>();
     auto mod2 = std::make_shared<MockModule>();
     // We can't easily change ID of MockModule without making it configurable, 
     // but for this test we just want to see if multiple can be added.
-    server.AddModule(mod1);
-    server.AddModule(mod2);
+    status_pages->AddModule(mod1);
+    status_pages->AddModule(mod2);
+    server.RegisterModule(status_pages);
     
     server.Start();
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -81,15 +88,17 @@ TEST_F(StatusTestBase, MultipleModulesTest) {
 
 TEST_F(StatusTestBase, BuiltinModulesServeCorrectContent) {
     config_.set_port(8083);
-    StatusServerBase server("Test Status", config_);
+    HttpServer server("Test Status", config_);
+    auto status_pages = std::make_shared<StatusHttpModule>("Test Status");
     
     auto sys = std::make_shared<SystemStatusModule>(config_);
     auto thr = std::make_shared<ThreadsStatusModule>();
     auto raft = std::make_shared<RaftStatusModule>();
     
-    server.AddModule(sys);
-    server.AddModule(thr);
-    server.AddModule(raft);
+    status_pages->AddModule(sys);
+    status_pages->AddModule(thr);
+    status_pages->AddModule(raft);
+    server.RegisterModule(status_pages);
     
     server.Start();
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -118,7 +127,7 @@ TEST_F(StatusTestBase, BuiltinModulesServeCorrectContent) {
 
 TEST_F(StatusTestBase, MetricsEndpointTest) {
     config_.set_port(8084);
-    StatusServerBase server("Test Status", config_);
+    HttpServer server("Test Status", config_);
     
     auto registry = std::make_shared<prometheus::Registry>();
     auto& counter_family = prometheus::BuildCounter()
@@ -128,7 +137,7 @@ TEST_F(StatusTestBase, MetricsEndpointTest) {
     auto& counter = counter_family.Add({});
     counter.Increment();
     
-    server.SetRegistry(registry);
+    server.RegisterModule(std::make_shared<PrometheusHttpModule>(registry));
     server.Start();
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     

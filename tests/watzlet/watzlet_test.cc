@@ -50,7 +50,7 @@ TEST_F(WatzletTest, BasicPutGet) {
     grpc::CallbackServerContext ctx1;
     PutRequest preq;
     preq.set_key(test_key);
-    preq.set_value("val1");
+    preq.mutable_value()->set_content("val1");
     PutResponse presp;
     service->Put(&ctx1, &preq, &presp);
     ASSERT_EQ(presp.status().code(), Status::OK);
@@ -61,7 +61,7 @@ TEST_F(WatzletTest, BasicPutGet) {
     GetResponse gresp;
     service->Get(&ctx2, &greq, &gresp);
     ASSERT_EQ(gresp.status().code(), Status::OK);
-    ASSERT_EQ(gresp.value(), "val1");
+    ASSERT_EQ(gresp.value().content(), "val1");
 
     // Find a key that does NOT map to shard 0
     std::string wrong_key = "zzz";
@@ -108,15 +108,15 @@ TEST_F(WatzletTest, DeleteAndScan) {
 
     // Put 3 keys
     {
-        PutRequest req; req.set_key(k1); req.set_value("v1"); PutResponse resp;
+        PutRequest req; req.set_key(k1); req.mutable_value()->set_content("v1"); PutResponse resp;
         grpc::CallbackServerContext ctx; service->Put(&ctx, &req, &resp);
     }
     {
-        PutRequest req; req.set_key(k2); req.set_value("v2"); PutResponse resp;
+        PutRequest req; req.set_key(k2); req.mutable_value()->set_content("v2"); PutResponse resp;
         grpc::CallbackServerContext ctx; service->Put(&ctx, &req, &resp);
     }
     {
-        PutRequest req; req.set_key(k3); req.set_value("v3"); PutResponse resp;
+        PutRequest req; req.set_key(k3); req.mutable_value()->set_content("v3"); PutResponse resp;
         grpc::CallbackServerContext ctx; service->Put(&ctx, &req, &resp);
     }
 
@@ -150,7 +150,7 @@ TEST_F(WatzletTest, DeleteAndScan) {
         grpc::CallbackServerContext gctx2;
         service->Get(&gctx2, &greq, &gresp);
         ASSERT_EQ(gresp.status().code(), Status::OK);
-        ASSERT_EQ(gresp.value(), "v3");
+        ASSERT_EQ(gresp.value().content(), "v3");
     }
 }
 

@@ -3,7 +3,6 @@
 
 #include <gtest/gtest.h>
 #include <httplib.h>
-#include "services/common/status/status_base.h"
 #include "config.pb.h"
 
 namespace watzdb {

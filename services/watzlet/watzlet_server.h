@@ -9,7 +9,7 @@
 #include <thread>
 #include "config.pb.h"
 #include "watzlet_service.h"
-#include "services/common/status/status_base.h"
+#include "services/common/http/http_server.h"
 #include "services/common/raft/raft_node.h"
 #include "rocksdb/db.h"
 
@@ -28,9 +28,12 @@ public:
         rocksdb::WriteOptions wo;
         rocksdb::Status s;
         switch (entry.type()) {
-            case RaftLogEntry::PUT:
-                s = db_->Put(wo, entry.put().key(), entry.put().value());
+            case RaftLogEntry::PUT: {
+                std::string serialized_value;
+                entry.put().value().SerializeToString(&serialized_value);
+                s = db_->Put(wo, entry.put().key(), serialized_value);
                 break;
+            }
             case RaftLogEntry_Type_DELETE:
                 s = db_->Delete(wo, entry.delete_().key());
                 break;
@@ -92,7 +95,7 @@ private:
     std::unique_ptr<WatzletServiceImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;
     
-    std::unique_ptr<StatusServerBase> status_server_;
+    std::unique_ptr<HttpServer> http_server_;
     
     std::atomic<bool> running_{false};
 };

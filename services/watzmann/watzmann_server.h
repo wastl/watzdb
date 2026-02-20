@@ -9,7 +9,7 @@
 #include "absl/status/status.h"
 #include "config.pb.h"
 #include "watzmann_service.h"
-#include "services/common/status/status_base.h"
+#include "services/common/http/http_server.h"
 #include "services/common/raft/raft_node.h"
 
 namespace watzdb {
@@ -89,7 +89,7 @@ private:
     std::unique_ptr<WatzmannServiceImpl> service_;
     std::unique_ptr<grpc::Server> grpc_server_;
     
-    std::unique_ptr<StatusServerBase> status_server_;
+    std::unique_ptr<HttpServer> http_server_;
     
     std::atomic<bool> running_{false};
 };

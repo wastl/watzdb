@@ -46,6 +46,11 @@ public:
     /** @brief Implementation of WatzupProxy::WriteBatch RPC. */
     grpc::ServerReadReactor<WatzupWriteBatchRequest>* WriteBatch(grpc::CallbackServerContext* context, WatzupWriteBatchResponse* response) override;
 
+    // Synchronous versions for REST API
+    void PutSync(const WatzupPutRequest* request, WatzupPutResponse* response);
+    void GetSync(const WatzupGetRequest* request, WatzupGetResponse* response);
+    void DeleteSync(const WatzupDeleteRequest* request, WatzupDeleteResponse* response);
+
     /**
      * @brief Helper for status UI: perform a scan and collect results in-memory (non-streaming).
      * @param start_key Start of the range (inclusive).
