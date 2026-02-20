@@ -11,7 +11,7 @@ storage:
   basePath: /mnt/data4
 
 image:
-  repository: watzdb/watzdb
+  repository: localhost/watzdb/watzdb
   tag: latest
   pullPolicy: IfNotPresent
 

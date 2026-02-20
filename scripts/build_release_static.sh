@@ -36,3 +36,9 @@ rm -f "${ROOT_DIR}/watzmann" "${ROOT_DIR}/watzlet" "${ROOT_DIR}/watzup"
 
 echo "Done. Binaries are at: ${BUILD_DIR}/watzmann, ${BUILD_DIR}/watzlet and ${BUILD_DIR}/watzup"
 echo "Image pushed to: ${IMAGE_NAME}"
+
+podman image scp localhost/watzdb/watzdb:latest master.cluster.wastl.net::
+podman image scp localhost/watzdb/watzdb:latest worker01.cluster.wastl.net::
+podman image scp localhost/watzdb/watzdb:latest worker02.cluster.wastl.net::
+
+echo "Images copied to Kubernetes cluster"
