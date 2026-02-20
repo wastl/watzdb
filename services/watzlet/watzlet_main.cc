@@ -30,6 +30,8 @@ ABSL_FLAG(std::string, watzmann_addr, "", "Address of Watzmann for reporting");
 ABSL_FLAG(int32_t, heartbeat_interval, 5, "Heartbeat interval in seconds");
 ABSL_FLAG(std::string, public_addr, "", "Public address (host:port) to report");
 ABSL_FLAG(std::string, log_dir, "", "Directory to store log files");
+ABSL_FLAG(std::string, pod_name, "", "Kubernetes pod name to derive shard_id and watzlet_index from");
+ABSL_FLAG(int32_t, replicas_per_shard_group, 0, "Total number of watzlets per shard (replicas + witnesses)");
 
 class FileLogSink : public absl::LogSink {
 public:
@@ -49,9 +51,32 @@ int main(int argc, char** argv) {
     absl::ParseCommandLine(argc, argv);
     watzdb::SystemInfo::Get().Initialize(argc, argv);
     
+    // Derive shard_id and watzlet_index from pod_name if provided
+    if (!absl::GetFlag(FLAGS_pod_name).empty() && 
+        absl::GetFlag(FLAGS_shard_id) == 0 && absl::GetFlag(FLAGS_watzlet_index) == 0 &&
+        absl::GetFlag(FLAGS_replicas_per_shard_group) > 0) {
+        
+        std::string pod_name = absl::GetFlag(FLAGS_pod_name);
+        size_t last_dash = pod_name.find_last_of('-');
+        if (last_dash != std::string::npos) {
+            try {
+                int32_t task_id = std::stoi(pod_name.substr(last_dash + 1));
+                int32_t n = absl::GetFlag(FLAGS_replicas_per_shard_group);
+                absl::SetFlag(&FLAGS_shard_id, task_id / n);
+                absl::SetFlag(&FLAGS_watzlet_index, task_id % n);
+            } catch (...) {
+                // ignore
+            }
+        }
+    }
+
     std::unique_ptr<FileLogSink> sink;
     if (!absl::GetFlag(FLAGS_log_dir).empty()) {
-        std::string log_file = absl::StrFormat("%s/watzlet.log", absl::GetFlag(FLAGS_log_dir));
+        std::string log_dir = absl::GetFlag(FLAGS_log_dir);
+        if (!std::filesystem::exists(log_dir)) {
+            std::filesystem::create_directories(log_dir);
+        }
+        std::string log_file = absl::StrFormat("%s/watzlet.log", log_dir);
         watzdb::SystemInfo::Get().SetLogFile(log_file);
         sink = std::make_unique<FileLogSink>(log_file);
         absl::AddLogSink(sink.get());

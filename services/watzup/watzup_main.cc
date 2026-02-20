@@ -24,6 +24,7 @@ ABSL_FLAG(int32_t, cluster_id, 0, "Cluster index to use from GlobalConfig (0-bas
 ABSL_FLAG(int32_t, heartbeat_interval, 5, "Heartbeat interval in seconds");
 ABSL_FLAG(std::string, public_addr, "", "Public address (host:port) to report");
 ABSL_FLAG(std::string, log_dir, "", "Directory to store log files");
+ABSL_FLAG(std::string, pod_name, "", "Kubernetes pod name to derive watzup_id from");
 ABSL_FLAG(int32_t, watzup_id, 0, "Unique ID of this watzup proxy (index in config)");
 
 class FileLogSink : public absl::LogSink {
@@ -44,9 +45,27 @@ int main(int argc, char** argv) {
     absl::ParseCommandLine(argc, argv);
     watzdb::SystemInfo::Get().Initialize(argc, argv);
     
+    // Derive watzup_id from pod_name if provided and watzup_id is 0
+    if (!absl::GetFlag(FLAGS_pod_name).empty() && absl::GetFlag(FLAGS_watzup_id) == 0) {
+        std::string pod_name = absl::GetFlag(FLAGS_pod_name);
+        size_t last_dash = pod_name.find_last_of('-');
+        if (last_dash != std::string::npos) {
+            try {
+                int32_t id = std::stoi(pod_name.substr(last_dash + 1));
+                absl::SetFlag(&FLAGS_watzup_id, id);
+            } catch (...) {
+                // ignore
+            }
+        }
+    }
+
     std::unique_ptr<FileLogSink> sink;
     if (!absl::GetFlag(FLAGS_log_dir).empty()) {
-        std::string log_file = absl::StrFormat("%s/watzup.log", absl::GetFlag(FLAGS_log_dir));
+        std::string log_dir = absl::GetFlag(FLAGS_log_dir);
+        if (!std::filesystem::exists(log_dir)) {
+            std::filesystem::create_directories(log_dir);
+        }
+        std::string log_file = absl::StrFormat("%s/watzup.log", log_dir);
         watzdb::SystemInfo::Get().SetLogFile(log_file);
         sink = std::make_unique<FileLogSink>(log_file);
         absl::AddLogSink(sink.get());

@@ -21,19 +21,14 @@ spec:
         - name: watzup
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["/bin/sh", "-c"]
+          command: ["/watzup"]
           args:
-            - |
-              TASK_ID=$(echo $(POD_NAME) | rev | cut -d- -f1 | rev)
-              LOG_DIR=/data/watzup-${TASK_ID}/logs
-              mkdir -p $LOG_DIR
-              /watzup \
-                --watzup_id=${TASK_ID} \
-                --config=/etc/watzdb/global-config.textproto \
-                --log_dir=$LOG_DIR \
-                {{- range .Values.watzup.extraArgs }}
-                {{ . }} \
-                {{- end }}
+            - "--config=/etc/watzdb/global-config.textproto"
+            - "--pod_name=$(POD_NAME)"
+            - "--log_dir=/data/watzup-$(POD_NAME)/logs"
+            {{- range .Values.watzup.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
           env:
             - name: POD_NAME
               valueFrom:
