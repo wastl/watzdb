@@ -35,12 +35,9 @@ WatzupProxyImpl::WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& c
         if (endpoints.size() > 1) {
             target = FormatMultiTarget(endpoints);
         } else if (endpoints.size() == 1) {
-            target = ResolveToIp(endpoints[0]);
+            target = "dns:///" + endpoints[0];
         }
         if (!target.empty()) {
-            if (target.find(':') != std::string::npos && target.find("ipv4:") == std::string::npos) {
-                target = "ipv4:" + target;
-            }
             LOG(INFO) << "Watzup prepared Watzmann target for cluster " << i << ": " << target;
             stubs->watzmann.channel.reset();
             stubs->watzmann.stub.reset();

@@ -50,7 +50,9 @@ inline std::string FormatMultiTarget(const std::vector<std::string>& endpoints) 
     std::string result = "ipv4:";
     for (size_t i = 0; i < endpoints.size(); ++i) {
         if (i > 0) result += ",";
-        result += ResolveToIp(endpoints[i]);
+        // Do NOT use ResolveToIp here. gRPC can handle hostnames in the comma-separated list.
+        // We just need to make sure each endpoint has the correct format.
+        result += endpoints[i];
     }
     return result;
 }

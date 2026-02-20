@@ -27,7 +27,7 @@ spec:
             - "--config=/etc/watzdb/global-config.textproto"
             - "--pod_name=$(POD_NAME)"
             - "--replicas_per_shard_group={{ add (int .Values.watzlet.replicasPerShard) (int .Values.watzlet.witnessesPerShard) }}"
-            - "--log_dir=/data/watzlet-$(POD_NAME)/logs"
+            - "--log_dir=/data/$(POD_NAME)/logs"
             {{- range .Values.watzlet.extraArgs }}
             - {{ . | quote }}
             {{- end }}

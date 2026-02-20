@@ -471,10 +471,8 @@ void WatzletServiceImpl::SetWatzmannEndpoints(const std::vector<std::string>& wa
     if (watzmann_endpoints.size() > 1) {
         target = FormatMultiTarget(watzmann_endpoints);
     } else {
-        target = ResolveToIp(watzmann_endpoints[0]);
-    }
-    if (!target.empty() && target.find(':') != std::string::npos && target.find("ipv4:") == std::string::npos) {
-        target = "ipv4:" + target;
+        // Use dns:/// for single hostname to enable gRPC native load balancing (e.g. for headless services)
+        target = "dns:///" + watzmann_endpoints[0];
     }
     LOG(INFO) << "Watzlet updating Watzmann target: " << target;
     
