@@ -30,9 +30,9 @@ data:
           web { port: {{ $.Values.watzlet.webPort }} }
           db_path: "/data/{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}/rocksdb"
           role: REPLICA
-          hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet-headless.{{ $.Release.Namespace }}.svc.cluster.local"
+          hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local"
           raft { 
-            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet-headless.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzlet.raftPort }}" 
+            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzlet.raftPort }}" 
             log_mode: DISK
             log_path: "/data/{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}/raft.log"
           }
@@ -46,9 +46,9 @@ data:
           web { port: {{ $.Values.watzlet.webPort }} }
           db_path: "/data/{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}/rocksdb"
           role: WITNESS
-          hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet-headless.{{ $.Release.Namespace }}.svc.cluster.local"
+          hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local"
           raft { 
-            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet-headless.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzlet.raftPort }}" 
+            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzlet.raftPort }}" 
             log_mode: DISK
             log_path: "/data/{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}/raft.log"
           }
