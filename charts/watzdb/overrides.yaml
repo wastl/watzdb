@@ -12,6 +12,11 @@ nfs:
   share: /mnt/data4
   baseSubDir: /watzdb
 
+image:
+  repository: localhost/watzdb/watzdb
+  tag: latest
+  pullPolicy: IfNotPresent
+
 watzmann:
   replicas: 3
   affinity:
