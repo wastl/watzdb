@@ -60,7 +60,7 @@ data:
       watzup {
         rpc { port: {{ $.Values.watzup.grpcPort }} }
         web { port: {{ $.Values.watzup.webPort }} }
-        hostname: "{{ include "watzdb.fullname" $ }}-watzup"
+        hostname: "{{ include "watzdb.fullname" $ }}-watzup-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzup"
         heartbeat_interval_sec: {{ $.Values.watzup.heartbeatInterval }}
       }
       {{- end }}

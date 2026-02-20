@@ -193,7 +193,7 @@ target_link_libraries(watzlet PRIVATE
         zstd::libzstd_static
         -lm
 )
-# target_link_options(watzlet PRIVATE -static)
+target_link_options(watzlet PRIVATE -static)
 add_dependencies(watzlet watzdb_proto_gen)
 
 # Watzmann
@@ -224,7 +224,7 @@ target_link_libraries(watzmann PRIVATE
         zstd::libzstd_static
         -lm
 )
-# target_link_options(watzmann PRIVATE -static)
+target_link_options(watzmann PRIVATE -static)
 add_dependencies(watzmann watzdb_proto_gen)
 
 # Watzup
@@ -255,13 +255,13 @@ target_link_libraries(watzup PRIVATE
         zstd::libzstd_static
         -lm
 )
-# target_link_options(watzup PRIVATE -static)
+target_link_options(watzup PRIVATE -static)
 add_dependencies(watzup watzdb_proto_gen)
 
 # CPP Client
 add_executable(watzdb_cpp_client clients/cpp/client_main.cc)
 target_link_libraries(watzdb_cpp_client PRIVATE watzdb_proto)
-# target_link_options(watzdb_cpp_client PRIVATE -static)
+target_link_options(watzdb_cpp_client PRIVATE -static)
 add_dependencies(watzdb_cpp_client watzdb_proto_gen)
 
 # C++ CSV Importer

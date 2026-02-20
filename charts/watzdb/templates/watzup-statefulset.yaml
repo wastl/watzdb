@@ -1,10 +1,11 @@
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: {{ include "watzdb.fullname" . }}-watzup
   labels:
     {{- include "watzdb.labels" . | nindent 4 }}
 spec:
+  serviceName: {{ include "watzdb.fullname" . }}-watzup
   replicas: {{ .Values.watzup.replicas }}
   selector:
     matchLabels:
@@ -53,9 +54,17 @@ spec:
       affinity:
         {{- toYaml .Values.watzup.affinity | nindent 8 }}
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: {{ include "watzdb.fullname" . }}-watzup
         - name: config
           configMap:
             name: {{ include "watzdb.fullname" . }}-config
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.watzup.storage.storageClassName }}
+        storageClassName: {{ .Values.watzup.storage.storageClassName }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.watzup.storage.size }}
