@@ -127,6 +127,9 @@ public:
     /** @brief Set the Watzmann control plane endpoints. */
     void SetWatzmannEndpoints(const std::vector<std::string>& endpoints);
 
+    /** @brief (Re-)creates the Watzmann stub by resolving endpoints. */
+    void CreateWatzmannStub();
+
     /** @brief Get the shard ID. */
     int32_t GetShardId() const { return shard_id_; }
     /** @brief Get the Watzlet role. */
@@ -161,6 +164,7 @@ private:
     std::unique_ptr<Watzmann::StubInterface> watzmann_stub_;
     std::atomic<bool> stop_reporting_{false};
     WatzletConfig::Role role_{WatzletConfig::REPLICA};
+    std::vector<std::string> watzmann_endpoints_;
     std::atomic<bool> report_immediately_{false};
     std::condition_variable report_cv_;
     std::mutex report_mutex_;

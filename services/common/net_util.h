@@ -8,6 +8,9 @@
 #include <cstring>
 #include "absl/log/log.h"
 
+#include <thread>
+#include <chrono>
+
 namespace watzdb {
 
 inline std::string ResolveToIp(const std::string& host_port) {
@@ -22,13 +25,28 @@ inline std::string ResolveToIp(const std::string& host_port) {
 
     if (host == "localhost" || host == "127.0.0.1") return "127.0.0.1" + port;
 
-    struct addrinfo hints, *res;
+    struct addrinfo hints, *res = nullptr;
     std::memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_INET; // IPv4
     hints.ai_socktype = SOCK_STREAM;
 
-    if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0) {
-        LOG(ERROR) << "Failed to resolve hostname: '" << host << "'";
+    // Retry DNS resolution as kube-dns might be slow to propagate new pod names.
+    // Total wait time up to ~10 seconds.
+    int retries = 20;
+    int sleep_ms = 500;
+    int s = -1;
+    for (int i = 0; i < retries; ++i) {
+        s = getaddrinfo(host.c_str(), nullptr, &hints, &res);
+        if (s == 0) break;
+        
+        if (i < retries - 1) {
+            VLOG(1) << "Retrying DNS resolution for '" << host << "' (attempt " << (i + 1) << "/" << retries << "): " << gai_strerror(s);
+            std::this_thread::sleep_for(std::chrono::milliseconds(sleep_ms));
+        }
+    }
+
+    if (s != 0) {
+        LOG(ERROR) << "Failed to resolve hostname after " << retries << " attempts: '" << host << "' (error: " << gai_strerror(s) << ")";
         return host + port;
     }
 

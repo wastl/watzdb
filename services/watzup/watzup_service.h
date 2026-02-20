@@ -95,6 +95,7 @@ private:
         };
         TimedWatzmannStub watzmann;
         std::string watzmann_target;
+        std::vector<std::string> watzmann_endpoints;
         // Map from address to timed stub
         std::map<std::string, TimedWatzletStub> watzlet_stubs;
         std::mutex mutex;
@@ -104,6 +105,7 @@ private:
     static constexpr std::chrono::seconds kChannelIdleTimeout{60};
 
     Watzmann::StubInterface* GetWatzmannStub(int32_t cluster_id);
+    void CreateWatzmannStub(int32_t cluster_id);
     Watzlet::StubInterface* GetWatzletStub(const std::string& address, ClusterStubs& stubs);
 
     LookupResponse LookupKey(const std::string& key, int32_t cluster_id);

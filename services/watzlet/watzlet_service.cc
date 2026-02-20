@@ -12,24 +12,9 @@
 namespace watzdb {
 
 WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, int32_t cluster_id, WatzletConfig::Role role, int32_t watzlet_index)
-    : db_(std::move(db)), shard_id_(shard_id), watzlet_index_(watzlet_index), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), role_(role) {
-    if (!watzmann_endpoints.empty()) {
-        std::string target;
-        if (watzmann_endpoints.size() > 1) {
-            target = FormatMultiTarget(watzmann_endpoints);
-        } else {
-            target = ResolveToIp(watzmann_endpoints[0]);
-        }
-        if (!target.empty() && target.find(':') != std::string::npos && target.find("ipv4:") == std::string::npos) {
-            target = "ipv4:" + target;
-        }
-        LOG(INFO) << "Watzlet connecting to Watzmann via target: " << target;
-        
-        grpc::ChannelArguments args;
-        args.SetLoadBalancingPolicyName("round_robin");
-        auto channel = grpc::CreateCustomChannel(target, grpc::InsecureChannelCredentials(), args);
-        watzmann_stub_ = Watzmann::NewStub(channel);
-        
+    : db_(std::move(db)), shard_id_(shard_id), watzlet_index_(watzlet_index), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), role_(role), watzmann_endpoints_(watzmann_endpoints) {
+    if (!watzmann_endpoints_.empty()) {
+        CreateWatzmannStub();
         reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
     }
 }
@@ -465,16 +450,23 @@ void WatzletServiceImpl::TriggerReport() {
     report_cv_.notify_all();
 }
 
-void WatzletServiceImpl::SetWatzmannEndpoints(const std::vector<std::string>& watzmann_endpoints) {
-    if (watzmann_endpoints.empty()) return;
+void WatzletServiceImpl::SetWatzmannEndpoints(const std::vector<std::string>& endpoints) {
+    if (endpoints.empty()) return;
+    watzmann_endpoints_ = endpoints;
+    CreateWatzmannStub();
+}
+
+void WatzletServiceImpl::CreateWatzmannStub() {
+    if (watzmann_endpoints_.empty()) return;
+    
     std::string target;
-    if (watzmann_endpoints.size() > 1) {
-        target = FormatMultiTarget(watzmann_endpoints);
+    if (watzmann_endpoints_.size() > 1) {
+        target = FormatMultiTarget(watzmann_endpoints_);
     } else {
         // Use dns:/// for single hostname to enable gRPC native load balancing (e.g. for headless services)
-        target = "dns:///" + watzmann_endpoints[0];
+        target = "dns:///" + watzmann_endpoints_[0];
     }
-    LOG(INFO) << "Watzlet updating Watzmann target: " << target;
+    LOG(INFO) << "Watzlet (re-)creating Watzmann stub via target: " << target;
     
     grpc::ChannelArguments args;
     args.SetLoadBalancingPolicyName("round_robin");
@@ -556,6 +548,14 @@ void WatzletServiceImpl::ReportToWatzmann() {
                     LOG(WARNING) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ 
                                  << " failed to report to Watzmann: " << error_msg 
                                  << " (gRPC: " << status.error_code() << ")";
+                    
+                    // If connection error, try to re-resolve Watzmann endpoints
+                    if (status.error_code() == grpc::StatusCode::UNAVAILABLE ||
+                        status.error_code() == grpc::StatusCode::DEADLINE_EXCEEDED) {
+                        LOG(INFO) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_
+                                  << " connection issue detected, re-creating Watzmann stub.";
+                        CreateWatzmannStub();
+                    }
                 }
             }
         }
