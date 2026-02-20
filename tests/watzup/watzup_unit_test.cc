@@ -63,10 +63,10 @@ TEST_F(WatzupMockTest, Forwarding) {
     service->SetWatzletStub(0, "127.0.0.1:7001", std::move(mock_let_stub));
     
     // 3. Call Put
-    WatzupPutRequest preq;
+    PutRequest preq;
     preq.set_key("abc123");
     preq.mutable_value()->set_content("val1");
-    WatzupPutResponse presp_out;
+    PutResponse presp_out;
     grpc::CallbackServerContext ctx;
     
     service->Put(&ctx, &preq, &presp_out);

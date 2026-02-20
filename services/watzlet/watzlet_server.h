@@ -20,35 +20,7 @@ public:
     WatzletRaftNode(const raft::RaftConfig& config, rocksdb::DB* db)
         : raft::RaftNode(config), db_(db) {}
 
-    absl::Status ApplyEntry(const RaftLogEntry& entry) override {
-        // Witness nodes should not apply data mutations to RocksDB, but still keep RAFT logs.
-        if (config_.is_witness) return absl::OkStatus();
-        if (!db_) return absl::FailedPreconditionError("DB not set");
-
-        rocksdb::WriteOptions wo;
-        rocksdb::Status s;
-        switch (entry.type()) {
-            case RaftLogEntry::PUT: {
-                std::string serialized_value;
-                entry.put().value().SerializeToString(&serialized_value);
-                s = db_->Put(wo, entry.put().key(), serialized_value);
-                break;
-            }
-            case RaftLogEntry_Type_DELETE:
-                s = db_->Delete(wo, entry.delete_().key());
-                break;
-            case RaftLogEntry::DELETE_RANGE:
-                s = db_->DeleteRange(wo, db_->DefaultColumnFamily(), entry.delete_range().start_key(), entry.delete_range().end_key());
-                break;
-            default:
-                return absl::InvalidArgumentError("Unknown commit type");
-        }
-
-        if (!s.ok()) {
-            return absl::InternalError(s.ToString());
-        }
-        return absl::OkStatus();
-    }
+    absl::Status ApplyEntry(const RaftLogEntry& entry) override;
 
 private:
     rocksdb::DB* db_;

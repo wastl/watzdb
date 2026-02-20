@@ -45,9 +45,9 @@ TEST_F(WatzupServerTest, RPCServiceTest) {
     auto channel = grpc::CreateChannel("localhost:50054", grpc::InsecureChannelCredentials());
     auto stub = WatzupProxy::NewStub(channel);
     
-    WatzupGetRequest greq;
+    GetRequest greq;
     greq.set_key("test_key");
-    WatzupGetResponse gresp;
+    GetResponse gresp;
     grpc::ClientContext gctx;
     
     auto gstatus = stub->Get(&gctx, greq, &gresp);

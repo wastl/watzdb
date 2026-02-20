@@ -137,6 +137,7 @@ public:
     std::string GetDbPath() const;
 
 private:
+    void PopulateTrace(RequestTrace* trace);
     grpc::Status PutInternal(grpc::ServerContext* context, const PutRequest* request, PutResponse* response);
 
     void ReportToWatzmann();

@@ -64,7 +64,7 @@ void WatzupRestService::RegisterRoutes(httplib::Server* server) {
 
 void WatzupRestService::HandlePut(const httplib::Request& req, httplib::Response& res) {
     std::string key = req.path_params.at("key");
-    WatzupPutRequest wreq;
+    PutRequest wreq;
     wreq.set_key(key);
     
     std::string content_type_header = req.get_header_value("Content-Type");
@@ -83,7 +83,7 @@ void WatzupRestService::HandlePut(const httplib::Request& req, httplib::Response
     }
     wreq.mutable_value()->set_content(req.body);
 
-    WatzupPutResponse wresp;
+    PutResponse wresp;
     service_->PutSync(&wreq, &wresp);
     
     if (wresp.status().code() == Status::OK) {
@@ -97,9 +97,9 @@ void WatzupRestService::HandlePut(const httplib::Request& req, httplib::Response
 
 void WatzupRestService::HandleGet(const httplib::Request& req, httplib::Response& res) {
     std::string key = req.path_params.at("key");
-    WatzupGetRequest wreq;
+    GetRequest wreq;
     wreq.set_key(key);
-    WatzupGetResponse wresp;
+    GetResponse wresp;
     service_->GetSync(&wreq, &wresp);
     
     if (wresp.status().code() == Status::OK) {
@@ -119,9 +119,9 @@ void WatzupRestService::HandleGet(const httplib::Request& req, httplib::Response
 
 void WatzupRestService::HandleDelete(const httplib::Request& req, httplib::Response& res) {
     std::string key = req.path_params.at("key");
-    WatzupDeleteRequest wreq;
+    DeleteRequest wreq;
     wreq.set_key(key);
-    WatzupDeleteResponse wresp;
+    DeleteResponse wresp;
     service_->DeleteSync(&wreq, &wresp);
     
     if (wresp.status().code() == Status::OK) {
@@ -175,12 +175,12 @@ void WatzupRestService::HandleImport(const httplib::Request& req, httplib::Respo
     
     // Using a very basic parser for now as we don't have a full JSON library here (only protobuf one)
     // Actually, we could use protobuf to parse the import.
-    // Let's assume the body is a WatzupWriteBatchRequest in JSON format.
-    WatzupWriteBatchRequest wreq;
+    // Let's assume the body is a WriteBatchRequest in JSON format.
+    WriteBatchRequest wreq;
     auto status = google::protobuf::util::JsonStringToMessage(req.body, &wreq);
     if (!status.ok()) {
         res.status = 400;
-        res.set_content("Invalid JSON for WatzupWriteBatchRequest: " + std::string(status.message()), "text/plain");
+        res.set_content("Invalid JSON for WriteBatchRequest: " + std::string(status.message()), "text/plain");
         return;
     }
 
@@ -191,18 +191,18 @@ void WatzupRestService::HandleImport(const httplib::Request& req, httplib::Respo
     int ok = 0;
     int fail = 0;
     for (const auto& put : wreq.puts()) {
-        WatzupPutRequest preq;
+        PutRequest preq;
         preq.set_key(put.key());
         *preq.mutable_value() = put.value();
-        WatzupPutResponse presp;
+        PutResponse presp;
         service_->PutSync(&preq, &presp);
         if (presp.status().code() == Status::OK) ok++;
         else fail++;
     }
     for (const auto& del : wreq.deletes()) {
-        WatzupDeleteRequest dreq;
+        DeleteRequest dreq;
         dreq.set_key(del);
-        WatzupDeleteResponse dresp;
+        DeleteResponse dresp;
         service_->DeleteSync(&dreq, &dresp);
         if (dresp.status().code() == Status::OK) ok++;
         else fail++;

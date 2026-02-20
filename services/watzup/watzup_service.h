@@ -5,6 +5,7 @@
 #include "watzup.grpc.pb.h"
 #include "watzmann.grpc.pb.h"
 #include "watzlet.grpc.pb.h"
+#include "services/common/net_util.h"
 #include "config.pb.h"
 #include <mutex>
 #include <map>
@@ -34,22 +35,22 @@ public:
     void SetHeartbeatInterval(int32_t seconds) { heartbeat_interval_sec_ = seconds; }
 
     /** @brief Implementation of WatzupProxy::Put RPC. */
-    grpc::ServerUnaryReactor* Put(grpc::CallbackServerContext* context, const WatzupPutRequest* request, WatzupPutResponse* response) override;
+    grpc::ServerUnaryReactor* Put(grpc::CallbackServerContext* context, const PutRequest* request, PutResponse* response) override;
     /** @brief Implementation of WatzupProxy::Get RPC. */
-    grpc::ServerUnaryReactor* Get(grpc::CallbackServerContext* context, const WatzupGetRequest* request, WatzupGetResponse* response) override;
+    grpc::ServerUnaryReactor* Get(grpc::CallbackServerContext* context, const GetRequest* request, GetResponse* response) override;
     /** @brief Implementation of WatzupProxy::Delete RPC. */
-    grpc::ServerUnaryReactor* Delete(grpc::CallbackServerContext* context, const WatzupDeleteRequest* request, WatzupDeleteResponse* response) override;
+    grpc::ServerUnaryReactor* Delete(grpc::CallbackServerContext* context, const DeleteRequest* request, DeleteResponse* response) override;
     /** @brief Implementation of WatzupProxy::DeleteRange RPC. */
-    grpc::ServerUnaryReactor* DeleteRange(grpc::CallbackServerContext* context, const WatzupDeleteRangeRequest* request, WatzupDeleteRangeResponse* response) override;
+    grpc::ServerUnaryReactor* DeleteRange(grpc::CallbackServerContext* context, const DeleteRangeRequest* request, DeleteRangeResponse* response) override;
     /** @brief Implementation of WatzupProxy::Scan RPC. */
-    grpc::ServerWriteReactor<WatzupScanResponse>* Scan(grpc::CallbackServerContext* context, const WatzupScanRequest* request) override;
+    grpc::ServerWriteReactor<ScanResponse>* Scan(grpc::CallbackServerContext* context, const ScanRequest* request) override;
     /** @brief Implementation of WatzupProxy::WriteBatch RPC. */
-    grpc::ServerReadReactor<WatzupWriteBatchRequest>* WriteBatch(grpc::CallbackServerContext* context, WatzupWriteBatchResponse* response) override;
+    grpc::ServerReadReactor<WriteBatchRequest>* WriteBatch(grpc::CallbackServerContext* context, WriteBatchResponse* response) override;
 
     // Synchronous versions for REST API
-    void PutSync(const WatzupPutRequest* request, WatzupPutResponse* response);
-    void GetSync(const WatzupGetRequest* request, WatzupGetResponse* response);
-    void DeleteSync(const WatzupDeleteRequest* request, WatzupDeleteResponse* response);
+    void PutSync(const PutRequest* request, PutResponse* response);
+    void GetSync(const GetRequest* request, GetResponse* response);
+    void DeleteSync(const DeleteRequest* request, DeleteResponse* response);
 
     /**
      * @brief Helper for status UI: perform a scan and collect results in-memory (non-streaming).
@@ -71,52 +72,14 @@ public:
 
     /** @brief Set the gRPC RPC port. */
     void SetRpcPort(int32_t port) { rpc_port_ = port; }
-    
-    /** @brief Structure holding debug information about the last proxy operation. */
-    struct LastOpDebug {
-        int32_t cluster_id;
-        std::string watzlet_address;
-        bool forwarded;
-        double latency_ms;
-    };
-
-    /** @brief Get the last operation debug information. */
-    LastOpDebug GetLastOpDebug();
 
     /** @brief Set the Web status port. */
     void SetWebPort(int32_t port) { web_port_ = port; }
     /** @brief Set the Watzup ID. */
     void SetWatzupId(int32_t id) { watzup_id_ = id; }
 
-    /**
-     * @brief Inject a Watzmann stub for testing.
-     * @param cluster_id ID of the cluster.
-     * @param stub Unique pointer to the stub interface.
-     */
-    void SetWatzmannStub(int32_t cluster_id, std::unique_ptr<Watzmann::StubInterface> stub) {
-        if (clusters_.count(cluster_id)) {
-            clusters_[cluster_id]->watzmann.stub = std::move(stub);
-            clusters_[cluster_id]->watzmann.channel.reset();
-            clusters_[cluster_id]->watzmann.last_used = std::chrono::steady_clock::now();
-        }
-    }
-
-    /**
-     * @brief Inject a Watzlet stub for testing.
-     * @param cluster_id ID of the cluster.
-     * @param address Address of the Watzlet.
-     * @param stub Unique pointer to the stub interface.
-     */
-    void SetWatzletStub(int32_t cluster_id, const std::string& address, std::unique_ptr<Watzlet::StubInterface> stub) {
-        if (clusters_.count(cluster_id)) {
-            std::lock_guard<std::mutex> lock(clusters_[cluster_id]->mutex);
-            ClusterStubs::TimedWatzletStub t;
-            t.stub = std::move(stub);
-            t.channel.reset();
-            t.last_used = std::chrono::steady_clock::now();
-            clusters_[cluster_id]->watzlet_stubs[address] = std::move(t);
-        }
-    }
+    void SetWatzmannStub(int32_t cluster_id, std::unique_ptr<Watzmann::StubInterface> stub);
+    void SetWatzletStub(int32_t cluster_id, const std::string& address, std::unique_ptr<Watzlet::StubInterface> stub);
 
 private:
     struct ClusterStubs {
@@ -144,6 +107,7 @@ private:
     Watzlet::StubInterface* GetWatzletStub(const std::string& address, ClusterStubs& stubs);
 
     LookupResponse LookupKey(const std::string& key, int32_t cluster_id);
+    void PopulateTrace(RequestTrace* trace);
     
     void ReportToWatzmann();
 
@@ -153,15 +117,6 @@ private:
     int32_t watzup_id_ = 0;
     GlobalConfig config_;
     std::map<int32_t, std::unique_ptr<ClusterStubs>> clusters_;
-
-    struct DebugInfo {
-        int32_t cluster_id;
-        std::string watzlet_address;
-        bool forwarded;
-        double latency_ms;
-    };
-    std::mutex debug_mutex_;
-    DebugInfo last_debug_info_;
 
     std::atomic<bool> stop_reporting_{false};
     std::atomic<bool> report_immediately_{false};

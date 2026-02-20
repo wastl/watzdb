@@ -89,12 +89,12 @@ int main(int argc, char** argv) {
                 const std::string& key = row[key_col];
                 const std::string& val = row[value_col];
 
-                watzdb::WatzupPutRequest req;
+                watzdb::PutRequest req;
                 req.set_key(key);
                 req.mutable_value()->set_content_type(ct);
                 req.mutable_value()->set_charset(cs);
                 req.mutable_value()->set_content(val);
-                watzdb::WatzupPutResponse resp;
+                watzdb::PutResponse resp;
                 grpc::ClientContext ctx;
                 ctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(10));
                 grpc::Status st = stub->Put(&ctx, req, &resp);
@@ -112,12 +112,12 @@ int main(int argc, char** argv) {
             size_t idx = 0;
             while (idx < num_rows) {
                 size_t end = std::min(idx + (size_t)bs, num_rows);
-                watzdb::WatzupWriteBatchResponse wb_res;
+                watzdb::WriteBatchResponse wb_res;
                 grpc::ClientContext ctx;
                 ctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(30));
                 auto writer = stub->WriteBatch(&ctx, &wb_res);
 
-                watzdb::WatzupWriteBatchRequest wb_req;
+                watzdb::WriteBatchRequest wb_req;
                 bool any = false;
                 for (size_t i = idx; i < end; ++i) {
                     size_t line_no = i + (has_header ? 2 : 1);

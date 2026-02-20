@@ -126,6 +126,8 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
     printer.PrintToString(*response, &res_text);
     RecordMetrics("Put", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
     
+    PopulateTrace(response->mutable_trace());
+
     auto* reactor = context->DefaultReactor();
     reactor->Finish(grpc_status);
     return reactor;
@@ -165,6 +167,8 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
         }
     }
     
+    PopulateTrace(response->mutable_trace());
+
     auto* reactor = context->DefaultReactor();
     reactor->Finish(grpc::Status::OK);
     return reactor;
@@ -219,6 +223,8 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
         }
     }
     
+    PopulateTrace(response->mutable_trace());
+
     auto* reactor = context->DefaultReactor();
     reactor->Finish(grpc::Status::OK);
     return reactor;
@@ -271,6 +277,8 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::DeleteRange(grpc::CallbackServerCo
         }
     }
     
+    PopulateTrace(response->mutable_trace());
+
     auto* reactor = context->DefaultReactor();
     reactor->Finish(grpc::Status::OK);
     return reactor;
@@ -323,6 +331,7 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
 
             if (count > 0) {
                 response_.mutable_status()->set_code(Status::OK);
+                service_->PopulateTrace(response_.mutable_trace());
                 StartWrite(&response_);
             } else {
                 Finish(grpc::Status::OK);
@@ -408,6 +417,7 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzletServiceImpl::WriteBatch(grpc:
             } else {
                 response_->mutable_status()->set_code(Status::NOT_LEADER);
             }
+            service_->PopulateTrace(response_->mutable_trace());
             Finish(grpc::Status::OK);
         }
 
@@ -476,6 +486,24 @@ void WatzletServiceImpl::SetWatzmannEndpoints(const std::vector<std::string>& wa
 
 std::string WatzletServiceImpl::GetDbPath() const {
     return db_ ? db_->GetName() : "";
+}
+
+void WatzletServiceImpl::PopulateTrace(RequestTrace* trace) {
+    if (!trace) return;
+    trace->set_cluster_id(cluster_id_);
+    trace->set_shard_id(shard_id_);
+    trace->set_task_id(watzlet_index_);
+    
+    std::string current_hostname;
+    if (!hostname_.empty()) {
+        current_hostname = hostname_;
+    } else {
+        char hn[256];
+        gethostname(hn, sizeof(hn));
+        current_hostname = hn;
+    }
+    std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(current_hostname, rpc_port_);
+    trace->set_watzlet_address(grpc_address);
 }
 
 void WatzletServiceImpl::ReportToWatzmann() {

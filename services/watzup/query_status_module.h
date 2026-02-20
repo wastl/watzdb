@@ -2,6 +2,7 @@
 #define WATZDB_SERVICES_COMMON_STATUS_QUERY_MODULE_H
 
 #include "services/common/status/status_base.h"
+#include "common.pb.h"
 
 namespace watzdb {
 
@@ -30,6 +31,8 @@ private:
             std::string v;
         };
         std::vector<KV> scan_results;
+        RequestTrace last_trace;
+        double last_latency_ms = 0;
         bool has_result = false;
     };
     QueryResult last_result_;

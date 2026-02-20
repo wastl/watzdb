@@ -25,10 +25,11 @@ void QueryStatusModule::HandleRequest(const httplib::Request& req) {
         last_result_.scan_results.clear();
         
         grpc::CallbackServerContext context;
+        auto start = std::chrono::steady_clock::now();
         if (last_result_.op == "GET") {
-            WatzupGetRequest g_req;
+            GetRequest g_req;
             g_req.set_key(last_result_.key);
-            WatzupGetResponse g_res;
+            GetResponse g_res;
             service_->GetSync(&g_req, &g_res);
             last_result_.status = absl::StrFormat("Status: %d (%s)", g_res.status().code(), g_res.status().message());
             if (g_res.status().code() == Status::OK) {
@@ -36,23 +37,26 @@ void QueryStatusModule::HandleRequest(const httplib::Request& req) {
             } else {
                 last_result_.value_result = "";
             }
+            last_result_.last_trace = g_res.trace();
         } else if (last_result_.op == "PUT") {
-            WatzupPutRequest p_req;
+            PutRequest p_req;
             p_req.set_key(last_result_.key);
             p_req.mutable_value()->set_content(last_result_.value);
             p_req.mutable_value()->set_content_type(Value::TEXT);
             p_req.mutable_value()->set_charset(Value::UTF8);
-            WatzupPutResponse p_res;
+            PutResponse p_res;
             service_->PutSync(&p_req, &p_res);
             last_result_.status = absl::StrFormat("Status: %d (%s)", p_res.status().code(), p_res.status().message());
             last_result_.value_result = "";
+            last_result_.last_trace = p_res.trace();
         } else if (last_result_.op == "DELETE") {
-            WatzupDeleteRequest d_req;
+            DeleteRequest d_req;
             d_req.set_key(last_result_.key);
-            WatzupDeleteResponse d_res;
+            DeleteResponse d_res;
             service_->DeleteSync(&d_req, &d_res);
             last_result_.status = absl::StrFormat("Status: %d (%s)", d_res.status().code(), d_res.status().message());
             last_result_.value_result = "";
+            last_result_.last_trace = d_res.trace();
         } else if (last_result_.op == "SCAN") {
             std::vector<std::pair<std::string, std::string>> out;
             std::string status_text;
@@ -62,7 +66,10 @@ void QueryStatusModule::HandleRequest(const httplib::Request& req) {
                 last_result_.scan_results.push_back({kv.first, kv.second});
             }
             last_result_.value_result = "";
+            last_result_.last_trace.Clear();
         }
+        auto end = std::chrono::steady_clock::now();
+        last_result_.last_latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
     }
 }
 
@@ -77,7 +84,6 @@ std::string QueryStatusModule::GetHtml() {
     else if (last_result_.op == "DELETE") dict.SetValue("OP_DELETE_SELECTED", "selected");
     else if (last_result_.op == "SCAN") dict.SetValue("OP_SCAN_SELECTED", "selected");
 
-    auto debug = service_->GetLastOpDebug();
     if (last_result_.has_result) {
         dict.ShowSection("HAS_RESULT");
         dict.SetValue("STATUS", last_result_.status);
@@ -94,10 +100,12 @@ std::string QueryStatusModule::GetHtml() {
                 kv_dict->SetValue("V", kv.v);
             }
         }
-        dict.SetValue("CLUSTER_ID", std::to_string(debug.cluster_id));
-        dict.SetValue("WATZLET_ADDR", debug.watzlet_address);
-        dict.SetValue("FORWARDED", debug.forwarded ? "Yes" : "No");
-        dict.SetFormattedValue("LATENCY", "%.2f", debug.latency_ms);
+        if (last_result_.op != "SCAN") {
+            dict.SetValue("CLUSTER_ID", std::to_string(last_result_.last_trace.cluster_id()));
+            dict.SetValue("WATZLET_ADDR", last_result_.last_trace.watzlet_address());
+            dict.SetValue("FORWARDED", last_result_.last_trace.forwarded() ? "Yes" : "No");
+            dict.SetFormattedValue("LATENCY", "%.2f", last_result_.last_latency_ms);
+        }
     }
     
     std::string output;

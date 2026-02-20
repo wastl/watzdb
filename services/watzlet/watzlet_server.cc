@@ -20,6 +20,48 @@
 #include <filesystem>
 
 namespace watzdb {
+    absl::Status WatzletRaftNode::ApplyEntry(const RaftLogEntry& entry) {
+        // Witness nodes should not apply data mutations to RocksDB, but still keep RAFT logs.
+        if (config_.is_witness) return absl::OkStatus();
+        if (!db_) return absl::FailedPreconditionError("DB not set");
+
+        rocksdb::WriteOptions wo;
+        rocksdb::Status s;
+        switch (entry.type()) {
+        case RaftLogEntry::PUT: {
+            std::string serialized_value;
+            entry.put().value().SerializeToString(&serialized_value);
+            s = db_->Put(wo, entry.put().key(), serialized_value);
+            break;
+        }
+        case RaftLogEntry::WRITE_BATCH: {
+            rocksdb::WriteBatch batch;
+            for (const auto& put : entry.write_batch().puts()) {
+                std::string serialized_value;
+                put.value().SerializeToString(&serialized_value);
+                batch.Put(put.key(), serialized_value);
+            }
+            for (const auto& del : entry.write_batch().deletes()) {
+                batch.Delete(del);
+            }
+            s = db_->Write(wo, &batch);
+            break;
+        }
+        case RaftLogEntry_Type_DELETE:
+            s = db_->Delete(wo, entry.delete_().key());
+            break;
+        case RaftLogEntry::DELETE_RANGE:
+            s = db_->DeleteRange(wo, db_->DefaultColumnFamily(), entry.delete_range().start_key(), entry.delete_range().end_key());
+            break;
+        default:
+            return absl::InvalidArgumentError("Unknown commit type");
+        }
+
+        if (!s.ok()) {
+            return absl::InternalError(s.ToString());
+        }
+        return absl::OkStatus();
+    }
 
 WatzletServer::WatzletServer(const WatzletConfig& config, const GlobalConfig& global_config) 
     : config_(config), global_config_(global_config) {}
