@@ -208,6 +208,60 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::Lookup(grpc::CallbackServerContex
     return reactor;
 }
 
+grpc::ServerUnaryReactor* WatzmannServiceImpl::LookupBatch(grpc::CallbackServerContext* context, const LookupBatchRequest* request, LookupBatchResponse* response) {
+    auto start = std::chrono::steady_clock::now();
+    
+    std::lock_guard<std::mutex> lock(mutex_);
+    response->mutable_status()->set_code(Status::OK);
+
+    std::map<int32_t, int32_t> shard_id_to_index;
+
+    for (const auto& key : request->keys()) {
+        std::string prefix;
+        if (key.size() < (size_t)prefix_len_) {
+            prefix = key;
+        } else {
+            prefix = key.substr(0, prefix_len_);
+        }
+        size_t hash = std::hash<std::string>{}(prefix);
+        int32_t shard_id = (num_shards_ > 0) ? (int32_t)(hash % num_shards_) : 0;
+        
+        response->add_key_shard_ids(shard_id);
+
+        if (shard_id_to_index.find(shard_id) == shard_id_to_index.end()) {
+            int32_t idx = response->shard_infos_size();
+            shard_id_to_index[shard_id] = idx;
+            auto* info = response->add_shard_infos();
+            info->set_shard_id(shard_id);
+            
+            auto it = leaders_.find(shard_id);
+            if (it != leaders_.end()) {
+                info->set_leader_address(it->second);
+            }
+
+            for (const auto& [addr, winfo] : watzlets_) {
+                if (winfo.shard_id == shard_id && !winfo.is_leader) {
+                    info->add_follower_addresses(winfo.grpc_address);
+                }
+            }
+        }
+    }
+
+    auto end = std::chrono::steady_clock::now();
+    double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+
+    std::string req_text, res_text;
+    google::protobuf::TextFormat::Printer printer;
+    printer.SetSingleLineMode(true);
+    printer.PrintToString(*request, &req_text);
+    printer.PrintToString(*response, &res_text);
+    RecordMetrics("LookupBatch", "OK", latency_ms, req_text, res_text);
+
+    auto* reactor = context->DefaultReactor();
+    reactor->Finish(grpc::Status::OK);
+    return reactor;
+}
+
 std::map<std::string, WatzletInfo> WatzmannServiceImpl::GetWatzlets() {
     std::lock_guard<std::mutex> lock(mutex_);
     return watzlets_;

@@ -129,6 +129,9 @@ namespace watzdb {
         if (!grpc_server_) {
             LOG(FATAL) << "Failed to start Watzmann gRPC server on port " << config_.rpc().port() << " after multiple attempts.";
         }
+        LOG(INFO) << "Watzmann gRPC server successfully started and listening on 0.0.0.0:" << config_.rpc().port();
+        LOG(INFO) << "Watzmann Web interface listening on port " << config_.web().port();
+        LOG(INFO) << "Watzmann Raft server successfully started an listening on " << config_.raft().raft_endpoint();
 
         if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 0) {
             std::thread([this]() {

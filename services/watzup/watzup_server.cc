@@ -124,7 +124,8 @@ void WatzupServer::Run() {
         LOG(ERROR) << "Failed to start Watzup gRPC server on port " << config_.rpc().port() << " after multiple attempts.";
         return;
     }
-    LOG(INFO) << "Watzup gRPC server listening on port " << config_.rpc().port();
+    LOG(INFO) << "Watzup gRPC server successfully started and listening on 0.0.0.0:" << config_.rpc().port();
+    LOG(INFO) << "Watzup Web interface listening on port " << config_.web().port();
     grpc_server_->Wait();
 }
 

@@ -38,12 +38,12 @@ public:
     void shutdown() override;
 
 private:
-    class ServiceImpl final : public ::watzdb::RaftTransport::Service, private nuraft::raft_server_handler {
+    class ServiceImpl final : public ::watzdb::RaftTransport::CallbackService, private nuraft::raft_server_handler {
     public:
         explicit ServiceImpl(GrpcRpcListener* outer) : outer_(outer) {}
-        ::grpc::Status SendMessage(::grpc::ServerContext* context,
-                               const ::watzdb::RaftMessageRequest* request,
-                               ::watzdb::RaftMessageResponse* response) override;
+        ::grpc::ServerUnaryReactor* SendMessage(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftMessageRequest* request,
+                                          ::watzdb::RaftMessageResponse* response) override;
     private:
         GrpcRpcListener* outer_;
     };

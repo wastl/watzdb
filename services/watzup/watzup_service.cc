@@ -535,6 +535,7 @@ grpc::ServerReadReactor<WatzupWriteBatchRequest>* WatzupProxyImpl::WriteBatch(gr
     public:
         WriteBatchReactor(WatzupProxyImpl* service, WatzupWriteBatchResponse* response)
             : service_(service), response_(response) {
+            start_ = std::chrono::steady_clock::now();
             StartRead(&request_);
         }
 
@@ -542,17 +543,18 @@ grpc::ServerReadReactor<WatzupWriteBatchRequest>* WatzupProxyImpl::WriteBatch(gr
             if (ok) {
                 if (first_) {
                     first_ = false;
-                    // For WriteBatch, we need to know where to send it. 
-                    // We use the first key in the first request as a hint.
-                    std::string sample_key;
-                    if (!request_.puts().empty()) sample_key = request_.puts(0).key();
-                    else if (!request_.deletes().empty()) sample_key = request_.deletes(0);
-                    
-                    lookup_ = service_->LookupKey(sample_key, service_->local_cluster_id_);
                 }
                 
-                for (const auto& p : request_.puts()) puts_.push_back(p);
-                for (const auto& d : request_.deletes()) deletes_.push_back(d);
+                for (const auto& p : request_.puts()) {
+                    puts_.push_back(p);
+                    auto* np = aggregated_req_.add_puts();
+                    np->set_key(p.key());
+                    np->set_value(p.value());
+                }
+                for (const auto& d : request_.deletes()) {
+                    deletes_.push_back(d);
+                    aggregated_req_.add_deletes(d);
+                }
                 
                 StartRead(&request_);
             } else {
@@ -564,43 +566,111 @@ grpc::ServerReadReactor<WatzupWriteBatchRequest>* WatzupProxyImpl::WriteBatch(gr
 
     private:
         void Process() {
-            if (lookup_.status().code() == Status::OK && !lookup_.leader_address().empty()) {
-                auto stub = service_->GetWatzletStub(lookup_.leader_address(), *service_->clusters_[service_->local_cluster_id_]);
+            // If nothing to do, succeed fast
+            if (puts_.empty() && deletes_.empty()) {
+                response_->mutable_status()->set_code(Status::OK);
+                RecordAndFinish("OK");
+                return;
+            }
+
+            // 1) Lookup shard leaders for all keys in one batch via Watzmann
+            auto* wm = service_->GetWatzmannStub(service_->local_cluster_id_);
+            if (!wm) {
+                FailAndFinish("No Watzmann stub for cluster");
+                return;
+            }
+            LookupBatchRequest lreq;
+            for (const auto& p : puts_) lreq.add_keys(p.key());
+            for (const auto& d : deletes_) lreq.add_keys(d);
+            LookupBatchResponse lres;
+            {
                 grpc::ClientContext cctx;
-                watzdb::WriteBatchResponse wresp;
-                auto w_writer = stub->WriteBatch(&cctx, &wresp);
-                
-                watzdb::WriteBatchRequest wr;
-                for (const auto& p : puts_) {
-                    auto* np = wr.add_puts();
-                    np->set_key(p.key());
-                    np->set_value(p.value());
-                }
-                for (const auto& d : deletes_) wr.add_deletes(d);
-                
-                if (w_writer->Write(wr)) {
-                    w_writer->WritesDone();
-                    auto s = w_writer->Finish();
-                    if (s.ok() && wresp.status().code() == Status::OK) {
-                        response_->mutable_status()->set_code(Status::OK);
-                        Finish(grpc::Status::OK);
-                        return;
-                    }
+                cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
+                auto s = wm->LookupBatch(&cctx, lreq, &lres);
+                if (!s.ok() || lres.status().code() != Status::OK) {
+                    FailAndFinish("Watzmann LookupBatch failed");
+                    return;
                 }
             }
 
+            // Build map: shard_id -> leader_address
+            std::map<int32_t, std::string> shard_leader;
+            for (const auto& si : lres.shard_infos()) {
+                shard_leader[si.shard_id()] = si.leader_address();
+            }
+
+            // 2) Group operations per leader address
+            struct Group {
+                watzdb::WriteBatchRequest req;
+            };
+            std::map<std::string, Group> groups; // leader_address -> group
+
+            // Puts occupy first N indices in key_shard_ids
+            int base = 0;
+            for (size_t i = 0; i < puts_.size(); ++i) {
+                if (i >= (size_t)lres.key_shard_ids_size()) { FailAndFinish("LookupBatch response too small (puts)"); return; }
+                int32_t shard_id = lres.key_shard_ids((int)i);
+                auto it = shard_leader.find(shard_id);
+                if (it == shard_leader.end() || it->second.empty()) { FailAndFinish("Missing leader for shard (put)"); return; }
+                auto& g = groups[it->second];
+                auto* np = g.req.add_puts();
+                np->set_key(puts_[i].key());
+                np->set_value(puts_[i].value());
+            }
+            base = (int)puts_.size();
+            for (size_t j = 0; j < deletes_.size(); ++j) {
+                int idx = base + (int)j;
+                if (idx >= lres.key_shard_ids_size()) { FailAndFinish("LookupBatch response too small (deletes)"); return; }
+                int32_t shard_id = lres.key_shard_ids(idx);
+                auto it = shard_leader.find(shard_id);
+                if (it == shard_leader.end() || it->second.empty()) { FailAndFinish("Missing leader for shard (delete)"); return; }
+                auto& g = groups[it->second];
+                g.req.add_deletes(deletes_[j]);
+            }
+
+            // 3) Send one WriteBatch per leader
+            for (auto& [leader_addr, grp] : groups) {
+                auto* wl = service_->GetWatzletStub(leader_addr, *service_->clusters_[service_->local_cluster_id_]);
+                grpc::ClientContext cctx;
+                watzdb::WriteBatchResponse wresp;
+                auto writer = wl->WriteBatch(&cctx, &wresp);
+                if (!writer->Write(grp.req)) {
+                    FailAndFinish("Watzlet WriteBatch write failed");
+                    return;
+                }
+                writer->WritesDone();
+                auto s = writer->Finish();
+                if (!s.ok() || wresp.status().code() != Status::OK) {
+                    FailAndFinish("Watzlet WriteBatch failed");
+                    return;
+                }
+            }
+
+            response_->mutable_status()->set_code(Status::OK);
+            RecordAndFinish("OK");
+        }
+
+        void FailAndFinish(const std::string& err) {
             response_->mutable_status()->set_code(Status::INTERNAL_ERROR);
-            response_->mutable_status()->set_message("Failed to perform WriteBatch in cluster");
+            response_->mutable_status()->set_message(err);
+            RecordAndFinish("Error");
+        }
+
+        void RecordAndFinish(const std::string& status) {
+            auto end = std::chrono::steady_clock::now();
+            double latency_ms = std::chrono::duration<double, std::milli>(end - start_).count();
+            RecordProxyRpc("WriteBatch", status, latency_ms, &aggregated_req_, response_);
             Finish(grpc::Status::OK);
         }
 
         WatzupProxyImpl* service_;
         WatzupWriteBatchResponse* response_;
         WatzupWriteBatchRequest request_;
-        LookupResponse lookup_;
         bool first_ = true;
         std::vector<KeyValue> puts_;
         std::vector<std::string> deletes_;
+        std::chrono::steady_clock::time_point start_;
+        WatzupWriteBatchRequest aggregated_req_;
     };
 
     return new WriteBatchReactor(this, response);

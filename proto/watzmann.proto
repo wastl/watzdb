@@ -133,6 +133,40 @@ service Watzmann {
   rpc RegisterWatzup(RegisterWatzupRequest) returns (RegisterWatzupResponse);
   /** Lookup the leader for a key. */
   rpc Lookup(LookupRequest) returns (LookupResponse);
+  /** Lookup leaders for multiple keys. */
+  rpc LookupBatch(LookupBatchRequest) returns (LookupBatchResponse);
   /** Add a server to the Watzmann RAFT cluster. */
   rpc JoinCluster(WatzmannJoinClusterRequest) returns (WatzmannJoinClusterResponse);
+}
+
+/**
+ * Request to lookup the leader for multiple keys.
+ */
+message LookupBatchRequest {
+  /** The keys to look up. */
+  repeated string keys = 1;
+}
+
+/**
+ * Response to a lookup batch request.
+ */
+message LookupBatchResponse {
+  /** Status of the batch lookup. */
+  Status status = 1;
+  /** Shard information for each requested key. */
+  repeated ShardInfo shard_infos = 2;
+  /** Shard ID to use for each key in the request, by index. */
+  repeated int32 key_shard_ids = 3;
+}
+
+/**
+ * Information about a shard.
+ */
+message ShardInfo {
+  /** Shard ID. */
+  int32 shard_id = 1;
+  /** Address of the current shard leader (host:port). */
+  string leader_address = 2;
+  /** Addresses of follower nodes for the shard. */
+  repeated string follower_addresses = 3;
 }

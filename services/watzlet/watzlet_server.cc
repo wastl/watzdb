@@ -149,6 +149,9 @@ void WatzletServer::Run() {
     if (!grpc_server_) {
         LOG(FATAL) << "Failed to start gRPC server on port " << config_.rpc().port() << " after multiple attempts.";
     }
+    LOG(INFO) << "Watzlet gRPC server successfully started and listening on 0.0.0.0:" << config_.rpc().port();
+    LOG(INFO) << "Watzlet Web interface listening on port " << config_.web().port();
+    LOG(INFO) << "Watzlet Raft server successfully started an listening on " << config_.raft().raft_endpoint();
 
     if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 0) {
         std::thread([this]() {

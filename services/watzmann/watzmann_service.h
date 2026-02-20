@@ -64,6 +64,8 @@ public:
     grpc::ServerUnaryReactor* RegisterWatzup(grpc::CallbackServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) override;
     /** @brief Implementation of Watzmann::Lookup RPC. */
     grpc::ServerUnaryReactor* Lookup(grpc::CallbackServerContext* context, const LookupRequest* request, LookupResponse* response) override;
+    /** @brief Implementation of Watzmann::LookupBatch RPC. */
+    grpc::ServerUnaryReactor* LookupBatch(grpc::CallbackServerContext* context, const LookupBatchRequest* request, LookupBatchResponse* response) override;
     /** @brief Implementation of Watzmann::JoinCluster RPC. */
     grpc::ServerUnaryReactor* JoinCluster(grpc::CallbackServerContext* context, const WatzmannJoinClusterRequest* request, WatzmannJoinClusterResponse* response) override;
 

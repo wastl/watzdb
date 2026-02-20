@@ -284,35 +284,41 @@ void GrpcRpcListener::shutdown() {
     stop();
 }
 
-::grpc::Status GrpcRpcListener::ServiceImpl::SendMessage(::grpc::ServerContext* /*context*/,
-                                                    const ::watzdb::RaftMessageRequest* request,
-                                                    ::watzdb::RaftMessageResponse* response) {
+::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::SendMessage(::grpc::CallbackServerContext* context,
+                                                                          const ::watzdb::RaftMessageRequest* request,
+                                                                          ::watzdb::RaftMessageResponse* response) {
+    auto* reactor = context->DefaultReactor();
     if (!outer_->handler_) {
         LOG(ERROR) << "gRPC RAFT: No handler registered";
-        return ::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler");
+        reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+        return reactor;
     }
 
     auto req = DeserializeReq(request->payload().data(), request->payload().size());
     if (!req) {
         LOG(ERROR) << "gRPC RAFT: Failed to deserialize request";
-        return ::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Bad request payload");
+        reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Bad request payload"));
+        return reactor;
     }
 
     nuraft::ptr<nuraft::req_msg> req_ptr(req.release());
     nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
     if (!srv) {
         LOG(ERROR) << "gRPC RAFT: Handler is not a raft_server instance";
-        return ::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type");
+        reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+        return reactor;
     }
 
     auto resp_res = process_req(srv, *req_ptr);
     if (!resp_res) {
-        return ::grpc::Status(::grpc::StatusCode::INTERNAL, "Handler returned null");
+        reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Handler returned null"));
+        return reactor;
     }
 
     auto buf = SerializeResp(resp_res);
     response->set_payload(buf->data_begin(), buf->size());
-    return ::grpc::Status::OK;
+    reactor->Finish(::grpc::Status::OK);
+    return reactor;
 }
 
 GrpcRpcClient::GrpcRpcClient(const std::string& endpoint, uint64_t id)
@@ -322,41 +328,44 @@ GrpcRpcClient::GrpcRpcClient(const std::string& endpoint, uint64_t id)
 void GrpcRpcClient::send(nuraft::ptr<nuraft::req_msg>& req,
                          nuraft::rpc_handler& when_done,
                          uint64_t send_timeout_ms) {
-    // Copy channel and req locally to keep them alive during RPC.
-    auto channel = channel_;
+    auto buf = SerializeReq(req);
+    auto* request = new ::watzdb::RaftMessageRequest();
+    request->set_payload(buf->data_begin(), buf->size());
+
+    auto* reply = new ::watzdb::RaftMessageResponse();
+    auto* context = new ::grpc::ClientContext();
+    if (send_timeout_ms) {
+        auto deadline = std::chrono::system_clock::now() + std::chrono::milliseconds(send_timeout_ms);
+        context->set_deadline(deadline);
+    }
+
+    // Capture the request to use in when_done if needed (e.g. for exception)
     auto local_req = req;
 
-    // Execute synchronously in a detached thread, then invoke handler
-    std::thread([channel, local_req, when_done, send_timeout_ms]() mutable {
-        ::watzdb::RaftMessageRequest request;
-        auto buf = SerializeReq(local_req);
-        request.set_payload(buf->data_begin(), buf->size());
+    stub_->async()->SendMessage(context, request, reply, [request, reply, context, when_done, local_req](::grpc::Status status) {
+        std::unique_ptr<::watzdb::RaftMessageRequest> req_ptr(request);
+        std::unique_ptr<::watzdb::RaftMessageResponse> reply_ptr(reply);
+        std::unique_ptr<::grpc::ClientContext> context_ptr(context);
 
-        ::watzdb::RaftMessageResponse reply;
-        ::grpc::ClientContext ctx;
-        if (send_timeout_ms) {
-            auto deadline = std::chrono::system_clock::now() + std::chrono::milliseconds(send_timeout_ms);
-            ctx.set_deadline(deadline);
-        }
-        auto stub = ::watzdb::RaftTransport::NewStub(channel);
-        auto status = stub->SendMessage(&ctx, request, &reply);
         if (!status.ok()) {
             auto ex = nuraft::cs_new<nuraft::rpc_exception>(status.error_message(), local_req);
             nuraft::ptr<nuraft::resp_msg> no_resp;
             when_done(no_resp, ex);
             return;
         }
-        auto resp = DeserializeResp(reply.payload().data(), reply.payload().size());
+
+        auto resp = DeserializeResp(reply_ptr->payload().data(), reply_ptr->payload().size());
         if (!resp) {
             auto ex = nuraft::cs_new<nuraft::rpc_exception>(std::string("Invalid response payload"), local_req);
             nuraft::ptr<nuraft::resp_msg> no_resp;
             when_done(no_resp, ex);
             return;
         }
+
         nuraft::ptr<nuraft::resp_msg> resp_ptr(resp.release());
         nuraft::ptr<nuraft::rpc_exception> no_ex;
         when_done(resp_ptr, no_ex);
-    }).detach();
+    });
 }
 
 nuraft::ptr<nuraft::rpc_client> GrpcRpcClientFactory::create_client(const std::string& endpoint) {
