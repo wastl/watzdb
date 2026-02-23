@@ -165,33 +165,97 @@ void WatzupRestService::HandleScan(const httplib::Request& req, httplib::Respons
     int limit = 100;
     if (req.has_param("limit")) limit = std::stoi(req.get_param_value("limit"));
 
-    std::vector<std::pair<std::string, std::string>> kvs;
     std::string status_text;
-    if (service_->DebugScanCollect(start, end, limit, kvs, &status_text)) {
-        // Return JSON by default for scan
-        std::string json = "[\n";
-        for (size_t i = 0; i < kvs.size(); ++i) {
-            // kvs contains pretty-printed text proto of Value
-            // Let's escape it for JSON
-            std::string escaped_val = kvs[i].second;
-            size_t pos = 0;
-            while ((pos = escaped_val.find('"', pos)) != std::string::npos) {
-                escaped_val.replace(pos, 1, "\\\"");
-                pos += 2;
+    // Content negotiation: support multipart when requested via query or Accept header
+    bool want_multipart = false;
+    if (req.has_param("format") && req.get_param_value("format") == "multipart") want_multipart = true;
+    auto accept = req.get_header_value("Accept");
+    if (!want_multipart && accept.find("multipart/mixed") != std::string::npos) want_multipart = true;
+
+    if (want_multipart) {
+        std::vector<std::pair<std::string, Value>> kvs;
+        if (service_->ScanCollect(start, end, limit, kvs, &status_text)) {
+            // Build a nested multipart/mixed response.
+            // Outer multipart: multipart/mixed; boundary=outer_boundary
+            // Each part of outer: Content-Type: multipart/mixed; boundary=inner_boundary
+            // Inner parts: 
+            //   1. Content-Type: text/plain (the key)
+            //   2. Content-Type: native_mime (the value)
+            
+            uint32_t ts = (uint32_t)time(nullptr);
+            std::string outer_boundary = "watzdb_scan_outer_" + absl::StrFormat("%08x", ts);
+            std::string body;
+            
+            for (size_t i = 0; i < kvs.size(); ++i) {
+                const auto& kv = kvs[i];
+                std::string inner_boundary = absl::StrFormat("watzdb_kv_%08x_%zu", ts, i);
+                
+                body += "--" + outer_boundary + "\r\n";
+                body += "Content-Type: multipart/mixed; boundary=" + inner_boundary + "\r\n";
+                body += "\r\n";
+                
+                // Inner part 1: Key
+                body += "--" + inner_boundary + "\r\n";
+                body += "Content-Type: text/plain\r\n";
+                body += "X-Watz-Item: Key\r\n";
+                body += "\r\n";
+                body += kv.first + "\r\n";
+                
+                // Inner part 2: Value
+                std::string mime = MimeFromContentType(kv.second.content_type());
+                std::string charset = StringFromCharset(kv.second.charset());
+                if (!charset.empty()) mime += "; charset=" + charset;
+
+                body += "--" + inner_boundary + "\r\n";
+                body += "Content-Type: " + mime + "\r\n";
+                body += "X-Watz-Item: Value\r\n";
+                body += "\r\n";
+                body += kv.second.content();
+                body += "\r\n";
+                
+                body += "--" + inner_boundary + "--\r\n";
             }
-            pos = 0;
-            while ((pos = escaped_val.find('\n', pos)) != std::string::npos) {
-                escaped_val.replace(pos, 1, "\\n");
-                pos += 2;
-            }
-            json += absl::StrFormat("  {\"key\": \"%s\", \"value\": \"%s\"}%s\n", 
-                                    kvs[i].first, escaped_val, (i == kvs.size() - 1 ? "" : ","));
+            body += "--" + outer_boundary + "--\r\n";
+            res.set_content(body, "multipart/mixed; boundary=" + outer_boundary);
+        } else {
+            res.status = 500;
+            res.set_content(status_text, "text/plain");
         }
-        json += "]";
-        res.set_content(json, "application/json");
     } else {
-        res.status = 500;
-        res.set_content(status_text, "text/plain");
+        std::vector<std::pair<std::string, std::string>> kvs;
+        if (service_->DebugScanCollect(start, end, limit, kvs, &status_text)) {
+            // Default JSON array output
+            std::string json = "[\n";
+            for (size_t i = 0; i < kvs.size(); ++i) {
+                // Escape TextFormat value for JSON string
+                const std::string& escaped_val = kvs[i].second;
+                std::string json_val;
+                for (char c : escaped_val) {
+                    switch (c) {
+                        case '\"': json_val += "\\\""; break;
+                        case '\\': json_val += "\\\\"; break;
+                        case '\b': json_val += "\\b"; break;
+                        case '\f': json_val += "\\f"; break;
+                        case '\n': json_val += "\\n"; break;
+                        case '\r': json_val += "\\r"; break;
+                        case '\t': json_val += "\\t"; break;
+                        default:
+                            if ('\x00' <= c && c <= '\x1f') {
+                                json_val += absl::StrFormat("\\u%04x", c);
+                            } else {
+                                json_val += c;
+                            }
+                    }
+                }
+                json += absl::StrFormat("  {\"key\": \"%s\", \"value\": \"%s\"}%s\n", 
+                                        kvs[i].first, json_val, (i == kvs.size() - 1 ? "" : ","));
+            }
+            json += "]";
+            res.set_content(json, "application/json");
+        } else {
+            res.status = 500;
+            res.set_content(status_text, "text/plain");
+        }
     }
 }
 

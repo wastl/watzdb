@@ -660,6 +660,21 @@ grpc::ServerWriteReactor<ScanResponse>* WatzupProxyImpl::Scan(grpc::CallbackServ
 bool WatzupProxyImpl::DebugScanCollect(const std::string& start_key, const std::string& end_key, int32_t limit,
                           std::vector<std::pair<std::string, std::string>>& out_kvs,
                           std::string* status_text) {
+    std::vector<std::pair<std::string, Value>> kvs;
+    if (ScanCollect(start_key, end_key, limit, kvs, status_text)) {
+        for (const auto& kv : kvs) {
+            std::string text_val;
+            google::protobuf::TextFormat::PrintToString(kv.second, &text_val);
+            out_kvs.emplace_back(kv.first, text_val);
+        }
+        return true;
+    }
+    return false;
+}
+
+bool WatzupProxyImpl::ScanCollect(const std::string& start_key, const std::string& end_key, int32_t limit,
+                          std::vector<std::pair<std::string, Value>>& out_kvs,
+                          std::string* status_text) {
     if (status_text) *status_text = "Error";
     LookupResponse lookup = LookupKey(start_key, local_cluster_id_);
     if (lookup.status().code() == Status::OK) {
@@ -681,9 +696,7 @@ bool WatzupProxyImpl::DebugScanCollect(const std::string& start_key, const std::
             while (reader->Read(&wresp)) {
                 any = true;
                 for (const auto& kv : wresp.kvs()) {
-                    std::string text_val;
-                    google::protobuf::TextFormat::PrintToString(kv.value(), &text_val);
-                    out_kvs.emplace_back(kv.key(), text_val);
+                    out_kvs.emplace_back(kv.key(), kv.value());
                     if ((int)out_kvs.size() >= limit && limit > 0) break;
                 }
                 if ((int)out_kvs.size() >= limit && limit > 0) break;

@@ -8,6 +8,8 @@
     <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
     <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+    <link href="https://cdn.quilljs.com/1.3.7/quill.snow.css" rel="stylesheet">
+    <script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
     <style>
         .post-card { margin-bottom: 2rem; }
     </style>
@@ -21,7 +23,43 @@
         const API_BASE = "http://master.cluster.wastl.net:8081/api";
 
         // Helper to format/parse keys: YYYYMMDDID_suffix
-        const SUFFIXES = ["title", "content", "author", "tags", "published", "updated", "comments"];
+        const SUFFIXES = ["meta", "content"]; // legacy kept but we now store metadata as JSON in _meta and HTML in _content
+
+        // Minimal multipart/mixed parser for text responses
+        function parseMultipartMixed(bodyText, contentType) {
+            const m = /boundary=([^;]+)/i.exec(contentType || '');
+            if (!m) return [];
+            const boundary = m[1].trim();
+            const delimiter = `--${boundary}`;
+            const closing = `--${boundary}--`;
+            // Split by boundary, ignore preamble and epilogue
+            const partsRaw = bodyText.split(delimiter);
+            const out = [];
+            for (let part of partsRaw) {
+                part = part.trimStart();
+                if (!part || part.startsWith('--')) continue; // skip closing
+                // Separate headers and body by first blank line (CRLF CRLF) - be tolerant with LF only
+                let headerEnd = part.indexOf('\r\n\r\n');
+                let sepLen = 4;
+                if (headerEnd === -1) { headerEnd = part.indexOf('\n\n'); sepLen = 2; }
+                if (headerEnd === -1) continue;
+                const headerText = part.substring(0, headerEnd);
+                let body = part.substring(headerEnd + sepLen);
+                // Remove trailing CRLF that precedes the next boundary
+                body = body.replace(/\r?\n$/, '');
+                const headers = {};
+                for (const line of headerText.split(/\r?\n/)) {
+                    const idx = line.indexOf(':');
+                    if (idx > 0) {
+                        const k = line.substring(0, idx).trim().toLowerCase();
+                        const v = line.substring(idx + 1).trim();
+                        headers[k] = v;
+                    }
+                }
+                out.push({ headers, body });
+            }
+            return out;
+        }
 
         const BlogApp = () => {
             const [view, setView] = useState('list'); // 'list', 'create', 'view'
@@ -38,35 +76,79 @@
             const fetchPosts = async () => {
                 setLoading(true);
                 try {
-                    // Fetch all keys related to blog posts. We can use a prefix scan if we knew the year,
-                    // but for now let's just scan a wide range or everything.
-                    // Start with '202' for 202x posts.
-                    const response = await fetch(`${API_BASE}/scan?limit=1000`);
-                    const data = await response.json();
+                    // Try to fetch metadata about posts first
+                    let startKey = '';
+                    let endKey = '';
                     
-                    // Group keys by their post ID (the first 10 characters)
-                    const postGroups = {};
-                    data.forEach(item => {
-                        const key = item.key;
-                        const match = key.match(/^(\d{10})_(.+)$/);
-                        if (match) {
-                            const postId = match[1];
-                            const suffix = match[2];
-                            if (!postGroups[postId]) postGroups[postId] = { id: postId };
-                            
-                            // Extract content from proto-string (crude parsing for demo)
-                            // The REST API returns stringified Value proto
-                            let content = item.value;
-                            const contentMatch = content.match(/content: "([\s\S]*)"/);
-                            if (contentMatch) {
-                                content = contentMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');
+                    try {
+                        const metaResponse = await fetch(`${API_BASE}/v1/blog_metadata`);
+                        if (metaResponse.ok) {
+                            const metaText = await metaResponse.text();
+                            const meta = JSON.parse(metaText);
+                            if (meta.firstPostId && meta.lastPostId) {
+                                startKey = meta.firstPostId + "_meta";
+                                endKey = meta.lastPostId + "_meta\uffff";
                             }
+                        }
+                    } catch (e) {
+                        console.log("No metadata found, falling back to wide scan");
+                    }
 
-                            postGroups[postId][suffix] = content;
+                    const url = new URL(`${API_BASE}/scan`);
+                    url.searchParams.append('limit', '1000');
+                    if (startKey) url.searchParams.append('start', startKey);
+                    if (endKey) url.searchParams.append('end', endKey);
+                    url.searchParams.append('format', 'multipart');
+
+                    const response = await fetch(url, { headers: { 'Accept': 'multipart/mixed' } });
+                    const ct = response.headers.get('Content-Type') || response.headers.get('content-type') || '';
+                    let entries = [];
+                    if (/^multipart\/mixed/i.test(ct)) {
+                        const text = await response.text();
+                        const items = parseMultipartMixed(text, ct);
+                        for (const item of items) {
+                            // Each item is a nested multipart
+                            const innerCt = item.headers['content-type'];
+                            const kvParts = parseMultipartMixed(item.body, innerCt);
+                            let key = '';
+                            let value = '';
+                            for (const p of kvParts) {
+                                if (p.headers['x-watz-item'] === 'Key') key = p.body.trim();
+                                else if (p.headers['x-watz-item'] === 'Value') value = p.body;
+                            }
+                            if (key) entries.push({ key, value });
+                        }
+                    } else {
+                        const data = await response.json();
+                        entries = Array.isArray(data) ? data : [];
+                    }
+                    
+                    // We only want metadata entries to build a lightweight list
+                    const postList = [];
+                    entries.forEach(item => {
+                        const key = item.key;
+                        const match = key.match(/^(\d{10})_meta$/);
+                        if (!match) return;
+                        const postId = match[1];
+                        // Extract raw JSON string
+                        let jsonStr = item.value;
+                        try {
+                            const meta = JSON.parse(jsonStr);
+                            postList.push({
+                                id: postId,
+                                title: meta.title || 'Untitled',
+                                author: meta.author || 'Anonymous',
+                                published: meta.published,
+                                updated: meta.updated,
+                                summary: meta.summary || '',
+                                tags: Array.isArray(meta.tags) ? meta.tags.join(', ') : (meta.tags || ''),
+                                images: Array.isArray(meta.images) ? meta.images : []
+                            });
+                        } catch (e) {
+                            // ignore bad meta
                         }
                     });
-
-                    const postList = Object.values(postGroups).sort((a, b) => b.id.localeCompare(a.id));
+                    postList.sort((a, b) => b.id.localeCompare(a.id));
                     setPosts(postList);
                 } catch (error) {
                     console.error("Failed to fetch posts:", error);
@@ -90,15 +172,69 @@
                 };
 
                 try {
-                    for (const suffix of SUFFIXES) {
-                        if (postData[suffix]) {
-                            await fetch(`${API_BASE}/v1/${postId}_${suffix}`, {
+                    // Update metadata
+                    let firstPostId = postId;
+                    let lastPostId = postId;
+                    let postsList = [];
+                    try {
+                        const metaResponse = await fetch(`${API_BASE}/v1/blog_metadata`);
+                        if (metaResponse.ok) {
+                            const metaText = await metaResponse.text();
+                            const meta = JSON.parse(metaText);
+                            firstPostId = meta.firstPostId < postId ? meta.firstPostId : postId;
+                            lastPostId = meta.lastPostId > postId ? meta.lastPostId : postId;
+                            postsList = Array.isArray(meta.posts) ? meta.posts : [];
+                        }
+                    } catch (e) {
+                        // Metadata might not exist yet
+                    }
+                    if (!postsList.includes(postId)) postsList.push(postId);
+
+                    await fetch(`${API_BASE}/v1/blog_metadata`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ firstPostId, lastPostId, posts: postsList })
+                    });
+
+                    // Save metadata JSON for the post
+                    const tagsArray = (formData.tags || '').split(',').map(t => t.trim()).filter(Boolean);
+                    const summary = (formData.plainText || '').trim().slice(0, 200);
+                    const images = (formData.images || []).map(f => f.name);
+                    const meta = {
+                        title: formData.title,
+                        author: formData.author,
+                        tags: tagsArray,
+                        published: postData.published,
+                        updated: postData.updated,
+                        summary,
+                        images
+                    };
+                    await fetch(`${API_BASE}/v1/${postId}_meta`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(meta)
+                    });
+
+                    // Save HTML content
+                    if (formData.contentHtml) {
+                        await fetch(`${API_BASE}/v1/${postId}_content`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'text/html; charset=UTF-8' },
+                            body: formData.contentHtml
+                        });
+                    }
+
+                    // Upload images as separate values
+                    if (formData.images && formData.images.length) {
+                        for (const file of formData.images) {
+                            await fetch(`${API_BASE}/v1/${postId}_image_${encodeURIComponent(file.name)}`, {
                                 method: 'PUT',
-                                headers: { 'Content-Type': 'text/plain' },
-                                body: postData[suffix]
+                                headers: { 'Content-Type': file.type || 'application/octet-stream' },
+                                body: file
                             });
                         }
                     }
+
                     setView('list');
                 } catch (error) {
                     console.error("Failed to create post:", error);
@@ -106,9 +242,81 @@
                 setLoading(false);
             };
 
-            const viewPost = (post) => {
-                setCurrentPost(post);
+            const loadPostDetails = async (post) => {
+                const enriched = { ...post };
+                try {
+                    // Load HTML content on demand
+                    const resp = await fetch(`${API_BASE}/v1/${post.id}_content`);
+                    if (resp.ok) {
+                        const html = await resp.text();
+                        enriched.contentHtml = html;
+                    }
+                } catch (e) { /* ignore */ }
+                // Prepare image URLs if any were recorded in meta
+                if (Array.isArray(enriched.images)) {
+                    enriched.imageUrls = enriched.images.map(name => `${API_BASE}/v1/${post.id}_image_${encodeURIComponent(name)}`);
+                }
+                setCurrentPost(enriched);
+            };
+
+            const viewPost = async (post) => {
                 setView('view');
+                await loadPostDetails(post);
+            };
+
+            const loadComments = async (postId) => {
+                try {
+                    const url = new URL(`${API_BASE}/scan`);
+                    url.searchParams.append('limit', '1000');
+                    url.searchParams.append('start', `${postId}_comment_`);
+                    url.searchParams.append('end', `${postId}_comment_\uffff`);
+                    url.searchParams.append('format', 'multipart');
+                    const response = await fetch(url, { headers: { 'Accept': 'multipart/mixed' } });
+                    const ct = response.headers.get('Content-Type') || response.headers.get('content-type') || '';
+                    let entries = [];
+                    if (/^multipart\/mixed/i.test(ct)) {
+                        const text = await response.text();
+                        const items = parseMultipartMixed(text, ct);
+                        for (const item of items) {
+                            const innerCt = item.headers['content-type'];
+                            const kvParts = parseMultipartMixed(item.body, innerCt);
+                            let key = '';
+                            let value = '';
+                            for (const p of kvParts) {
+                                if (p.headers['x-watz-item'] === 'Key') key = p.body.trim();
+                                else if (p.headers['x-watz-item'] === 'Value') value = p.body;
+                            }
+                            if (key) entries.push({ key, value });
+                        }
+                    } else {
+                        const data = await response.json();
+                        entries = Array.isArray(data) ? data : [];
+                    }
+                    const comments = [];
+                    entries.forEach(item => {
+                        const key = item.key;
+                        if (!key.startsWith(`${postId}_comment_`)) return;
+                        try {
+                            const c = JSON.parse(item.value);
+                            comments.push(c);
+                        } catch (e) {}
+                    });
+                    setCurrentPost(prev => prev ? { ...prev, comments } : prev);
+                } catch (e) {
+                    console.error('Failed to load comments', e);
+                }
+            };
+
+            const addComment = async (postId, author, text) => {
+                const ts = new Date().toISOString().replace(/[-:.TZ]/g, '');
+                const key = `${postId}_comment_${ts}`;
+                const body = JSON.stringify({ author, text, created: new Date().toISOString() });
+                await fetch(`${API_BASE}/v1/${key}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body
+                });
+                await loadComments(postId);
             };
 
             return (
@@ -142,7 +350,7 @@
                                                 <p className="title is-4">{post.title || "Untitled"}</p>
                                                 <p className="subtitle is-6">By {post.author || "Anonymous"} on {post.published ? new Date(post.published).toLocaleDateString() : 'Unknown'}</p>
                                                 <div className="content">
-                                                    {post.content ? (post.content.substring(0, 200) + (post.content.length > 200 ? '...' : '')) : "No content."}
+                                                    {post.summary ? post.summary : "No summary available."}
                                                 </div>
                                                 <button className="button is-link is-light" onClick={() => viewPost(post)}>Read More</button>
                                             </div>
@@ -153,15 +361,14 @@
 
                             {view === 'create' && <PostForm onSubmit={createPost} onCancel={() => setView('list')} />}
 
-                            {view === 'view' && (
+                            {view === 'view' && currentPost && (
                                 <div className="box">
                                     <button className="button is-small mb-4" onClick={() => setView('list')}>&larr; Back</button>
                                     <h1 className="title">{currentPost.title}</h1>
-                                    <p className="subtitle is-6">By {currentPost.author} | Published: {new Date(currentPost.published).toLocaleString()}</p>
+                                    <p className="subtitle is-6">By {currentPost.author} | Published: {currentPost.published ? new Date(currentPost.published).toLocaleString() : ''}</p>
                                     <hr />
-                                    <div className="content" style={{whiteSpace: 'pre-wrap'}}>
-                                        {currentPost.content}
-                                    </div>
+                                    {!currentPost.contentHtml && <progress className="progress is-small is-primary" max="100">15%</progress>}
+                                    <div className="content" dangerouslySetInnerHTML={{ __html: currentPost.contentHtml || '' }} />
                                     {currentPost.tags && (
                                         <div className="tags">
                                             {currentPost.tags.split(',').map(tag => (
@@ -169,6 +376,38 @@
                                             ))}
                                         </div>
                                     )}
+                                    {currentPost.imageUrls && currentPost.imageUrls.length > 0 && (
+                                        <div className="mt-4">
+                                            <h3 className="title is-5">Images</h3>
+                                            <div className="columns is-multiline">
+                                                {currentPost.imageUrls.map((src) => (
+                                                    <div key={src} className="column is-one-quarter">
+                                                        <figure className="image is-4by3">
+                                                            <img src={src} alt="post image" />
+                                                        </figure>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                    <div className="mt-5">
+                                        <button className="button is-link is-light" onClick={() => loadComments(currentPost.id)}>Show comments</button>
+                                        {currentPost.comments && (
+                                            <div className="mt-3">
+                                                <h3 className="title is-5">Comments</h3>
+                                                {currentPost.comments.length === 0 && <p>No comments yet.</p>}
+                                                {currentPost.comments.map((c, idx) => (
+                                                    <article key={idx} className="message is-light">
+                                                        <div className="message-header">
+                                                            <p>{c.author || 'Anonymous'} <span className="has-text-grey-light" style={{marginLeft: '1rem'}}>{c.created ? new Date(c.created).toLocaleString() : ''}</span></p>
+                                                        </div>
+                                                        <div className="message-body">{c.text}</div>
+                                                    </article>
+                                                ))}
+                                                <CommentForm onSubmit={(author, text) => addComment(currentPost.id, author, text)} />
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -181,17 +420,35 @@
             const [formData, setFormData] = useState({
                 title: '',
                 author: '',
-                content: '',
                 tags: ''
             });
+            const [images, setImages] = useState([]);
+            const editorRef = React.useRef(null);
+            const quillRef = React.useRef(null);
+
+            useEffect(() => {
+                if (editorRef.current && !quillRef.current) {
+                    quillRef.current = new Quill(editorRef.current, {
+                        theme: 'snow',
+                        placeholder: 'Write your post content here...'
+                    });
+                }
+            }, []);
 
             const handleChange = (e) => {
                 setFormData({ ...formData, [e.target.name]: e.target.value });
             };
 
-            const handleSubmit = (e) => {
+            const handleImages = (e) => {
+                const files = Array.from(e.target.files || []);
+                setImages(files);
+            };
+
+            const handleSubmit = async (e) => {
                 e.preventDefault();
-                onSubmit(formData);
+                const html = quillRef.current ? quillRef.current.root.innerHTML : '';
+                const plainText = quillRef.current ? quillRef.current.getText() : '';
+                await onSubmit({ ...formData, contentHtml: html, plainText, images });
             };
 
             return (
@@ -219,7 +476,13 @@
                         <div className="field">
                             <label className="label">Content</label>
                             <div className="control">
-                                <textarea className="textarea" name="content" value={formData.content} onChange={handleChange} rows="10" required></textarea>
+                                <div ref={editorRef} style={{height: '300px'}} />
+                            </div>
+                        </div>
+                        <div className="field">
+                            <label className="label">Images</label>
+                            <div className="control">
+                                <input className="input" type="file" accept="image/*" multiple onChange={handleImages} />
                             </div>
                         </div>
                         <div className="field is-grouped">
@@ -232,6 +495,25 @@
                         </div>
                     </form>
                 </div>
+            );
+        };
+
+        const CommentForm = ({ onSubmit }) => {
+            const [author, setAuthor] = useState('');
+            const [text, setText] = useState('');
+            return (
+                <form onSubmit={(e) => { e.preventDefault(); onSubmit(author, text); setText(''); }} className="box mt-4">
+                    <h4 className="title is-6">Add a comment</h4>
+                    <div className="field">
+                        <label className="label">Name</label>
+                        <div className="control"><input className="input" value={author} onChange={(e)=>setAuthor(e.target.value)} placeholder="Your name" /></div>
+                    </div>
+                    <div className="field">
+                        <label className="label">Comment</label>
+                        <div className="control"><textarea className="textarea" value={text} onChange={(e)=>setText(e.target.value)} rows="3" placeholder="Write a comment..." /></div>
+                    </div>
+                    <div className="field"><button className="button is-primary" type="submit">Post Comment</button></div>
+                </form>
             );
         };
 

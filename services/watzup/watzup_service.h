@@ -66,6 +66,13 @@ public:
                           std::string* status_text);
 
     /**
+     * @brief Similar to DebugScanCollect but returns Value objects.
+     */
+    bool ScanCollect(const std::string& start_key, const std::string& end_key, int32_t limit,
+                     std::vector<std::pair<std::string, Value>>& out_kvs,
+                     std::string* status_text);
+
+    /**
      * @brief Manually trigger a registration report to Watzmann.
      */
     void TriggerReport();
