@@ -128,12 +128,19 @@
                     entries.forEach(item => {
                         const key = item.key;
                         const match = key.match(/^(\d{10})_meta$/);
-                        if (!match) return;
+                        if (!match) {
+                            console.log("Ignoring legacy or non-post key:", key);
+                            return;
+                        }
                         const postId = match[1];
                         // Extract raw JSON string
                         let jsonStr = item.value;
                         try {
                             const meta = JSON.parse(jsonStr);
+                            if (!meta.title) {
+                                console.log("Ignoring post with missing title:", postId);
+                                return;
+                            }
                             postList.push({
                                 id: postId,
                                 title: meta.title || 'Untitled',
@@ -145,7 +152,7 @@
                                 images: Array.isArray(meta.images) ? meta.images : []
                             });
                         } catch (e) {
-                            // ignore bad meta
+                            console.log("Ignoring post with malformed metadata:", postId, e);
                         }
                     });
                     postList.sort((a, b) => b.id.localeCompare(a.id));

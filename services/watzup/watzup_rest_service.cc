@@ -58,12 +58,13 @@ void WatzupRestService::RegisterRoutes(httplib::Server* server) {
     server->Options("/api/v1/:key", [](const httplib::Request& req, httplib::Response& res) {
         res.set_header("Access-Control-Allow-Origin", "*");
         res.set_header("Access-Control-Allow-Methods", "PUT, GET, DELETE, OPTIONS");
-        res.set_header("Access-Control-Allow-Headers", "Content-Type");
+        res.set_header("Access-Control-Allow-Headers", "Content-Type, Accept");
         res.status = 204;
     });
     server->Options("/api/scan", [](const httplib::Request& req, httplib::Response& res) {
         res.set_header("Access-Control-Allow-Origin", "*");
         res.set_header("Access-Control-Allow-Methods", "GET, OPTIONS");
+        res.set_header("Access-Control-Allow-Headers", "Content-Type, Accept");
         res.status = 204;
     });
 
