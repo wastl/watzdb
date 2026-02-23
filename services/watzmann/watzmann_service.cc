@@ -21,7 +21,12 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzlet(grpc::CallbackSer
     
     grpc::Status grpc_status = grpc::Status::OK;
     try {
-        if (raft_node_) {
+        // Fast-path: if we know we're not an effective leader, return NOT_LEADER with a hint.
+        if (raft_node_ && !raft_node_->isLeaderInQuorum()) {
+            response->mutable_status()->set_code(Status::NOT_LEADER);
+            auto hint = SystemInfo::Get().GetRaftLeader();
+            if (!hint.empty()) response->set_leader_hint(hint);
+        } else if (raft_node_) {
             RaftLogEntry entry;
             entry.set_type(RaftLogEntry::REGISTER);
             entry.mutable_register_request()->CopyFrom(*request);
@@ -35,6 +40,8 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzlet(grpc::CallbackSer
                 if (status.code() == absl::StatusCode::kFailedPrecondition) {
                     response->mutable_status()->set_code(Status::NOT_LEADER);
                     response->mutable_status()->set_message(std::string(status.message()));
+                    auto hint = SystemInfo::Get().GetRaftLeader();
+                    if (!hint.empty()) response->set_leader_hint(hint);
                 } else {
                     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
                     response->mutable_status()->set_message(std::string(status.message()));
@@ -62,6 +69,26 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzlet(grpc::CallbackSer
     printer.PrintToString(*response, &res_text);
     RecordMetrics("RegisterWatzlet", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
 
+    // Map application status to gRPC status if no exception-derived status was set
+    if (grpc_status.ok()) {
+        switch (response->status().code()) {
+            case Status::OK:
+                grpc_status = grpc::Status::OK; break;
+            case Status::NOT_FOUND:
+                grpc_status = grpc::Status(grpc::StatusCode::NOT_FOUND, response->status().message()); break;
+            case Status::WRONG_SHARD:
+                grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+            case Status::NOT_LEADER:
+                grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+            case Status::INTERNAL_ERROR:
+                grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, response->status().message()); break;
+            case Status::LEADER_REDIRECT:
+                grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+            default:
+                grpc_status = grpc::Status(grpc::StatusCode::UNKNOWN, response->status().message()); break;
+        }
+    }
+
     auto* reactor = context->DefaultReactor();
     reactor->Finish(grpc_status);
     return reactor;
@@ -73,7 +100,12 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzup(grpc::CallbackServ
     
     grpc::Status grpc_status = grpc::Status::OK;
     try {
-        if (raft_node_) {
+        // Fast-path: if we know we're not an effective leader, return NOT_LEADER with a hint.
+        if (raft_node_ && !raft_node_->isLeaderInQuorum()) {
+            response->mutable_status()->set_code(Status::NOT_LEADER);
+            auto hint = SystemInfo::Get().GetRaftLeader();
+            if (!hint.empty()) response->set_leader_hint(hint);
+        } else if (raft_node_) {
             RaftLogEntry entry;
             entry.set_type(RaftLogEntry::REGISTER_WATZUP);
             entry.mutable_register_watzup_request()->CopyFrom(*request);
@@ -87,6 +119,8 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzup(grpc::CallbackServ
                 if (status.code() == absl::StatusCode::kFailedPrecondition) {
                     response->mutable_status()->set_code(Status::NOT_LEADER);
                     response->mutable_status()->set_message(std::string(status.message()));
+                    auto hint = SystemInfo::Get().GetRaftLeader();
+                    if (!hint.empty()) response->set_leader_hint(hint);
                 } else {
                     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
                     response->mutable_status()->set_message(std::string(status.message()));
@@ -110,6 +144,26 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzup(grpc::CallbackServ
     printer.PrintToString(*request, &req_text);
     printer.PrintToString(*response, &res_text);
     RecordMetrics("RegisterWatzup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
+
+    // Map application status to gRPC status if no exception-derived status was set
+    if (grpc_status.ok()) {
+        switch (response->status().code()) {
+            case Status::OK:
+                grpc_status = grpc::Status::OK; break;
+            case Status::NOT_FOUND:
+                grpc_status = grpc::Status(grpc::StatusCode::NOT_FOUND, response->status().message()); break;
+            case Status::WRONG_SHARD:
+                grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+            case Status::NOT_LEADER:
+                grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+            case Status::INTERNAL_ERROR:
+                grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, response->status().message()); break;
+            case Status::LEADER_REDIRECT:
+                grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+            default:
+                grpc_status = grpc::Status(grpc::StatusCode::UNKNOWN, response->status().message()); break;
+        }
+    }
 
     auto* reactor = context->DefaultReactor();
     reactor->Finish(grpc_status);
@@ -204,7 +258,24 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::Lookup(grpc::CallbackServerContex
     RecordMetrics("Lookup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
 
     auto* reactor = context->DefaultReactor();
-    reactor->Finish(grpc::Status::OK);
+    grpc::Status grpc_status = grpc::Status::OK;
+    switch (response->status().code()) {
+        case Status::OK:
+            grpc_status = grpc::Status::OK; break;
+        case Status::NOT_FOUND:
+            grpc_status = grpc::Status(grpc::StatusCode::NOT_FOUND, response->status().message()); break;
+        case Status::WRONG_SHARD:
+            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+        case Status::NOT_LEADER:
+            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+        case Status::INTERNAL_ERROR:
+            grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, response->status().message()); break;
+        case Status::LEADER_REDIRECT:
+            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+        default:
+            grpc_status = grpc::Status(grpc::StatusCode::UNKNOWN, response->status().message()); break;
+    }
+    reactor->Finish(grpc_status);
     return reactor;
 }
 
@@ -258,7 +329,24 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::LookupBatch(grpc::CallbackServerC
     RecordMetrics("LookupBatch", "OK", latency_ms, req_text, res_text);
 
     auto* reactor = context->DefaultReactor();
-    reactor->Finish(grpc::Status::OK);
+    grpc::Status grpc_status = grpc::Status::OK;
+    switch (response->status().code()) {
+        case Status::OK:
+            grpc_status = grpc::Status::OK; break;
+        case Status::NOT_FOUND:
+            grpc_status = grpc::Status(grpc::StatusCode::NOT_FOUND, response->status().message()); break;
+        case Status::WRONG_SHARD:
+            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+        case Status::NOT_LEADER:
+            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+        case Status::INTERNAL_ERROR:
+            grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, response->status().message()); break;
+        case Status::LEADER_REDIRECT:
+            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+        default:
+            grpc_status = grpc::Status(grpc::StatusCode::UNKNOWN, response->status().message()); break;
+    }
+    reactor->Finish(grpc_status);
     return reactor;
 }
 
@@ -298,7 +386,24 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::JoinCluster(grpc::CallbackServerC
     }
 
     auto* reactor = context->DefaultReactor();
-    reactor->Finish(grpc::Status::OK);
+    grpc::Status grpc_status = grpc::Status::OK;
+    switch (response->status().code()) {
+        case Status::OK:
+            grpc_status = grpc::Status::OK; break;
+        case Status::NOT_FOUND:
+            grpc_status = grpc::Status(grpc::StatusCode::NOT_FOUND, response->status().message()); break;
+        case Status::WRONG_SHARD:
+            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+        case Status::NOT_LEADER:
+            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+        case Status::INTERNAL_ERROR:
+            grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, response->status().message()); break;
+        case Status::LEADER_REDIRECT:
+            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+        default:
+            grpc_status = grpc::Status(grpc::StatusCode::UNKNOWN, response->status().message()); break;
+    }
+    reactor->Finish(grpc_status);
     return reactor;
 }
 

@@ -6,6 +6,7 @@ metadata:
     {{- include "watzdb.labels" . | nindent 4 }}
 spec:
   serviceName: {{ include "watzdb.fullname" . }}-watzlet
+  podManagementPolicy: OrderedReady
   replicas: {{ mul (int .Values.watzlet.shards) (add (int .Values.watzlet.replicasPerShard) (int .Values.watzlet.witnessesPerShard)) }}
   selector:
     matchLabels:
@@ -44,6 +45,13 @@ spec:
               containerPort: {{ .Values.watzlet.webPort }}
             - name: raft
               containerPort: {{ .Values.watzlet.raftPort }}
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: web
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 6
           volumeMounts:
             - name: data
               mountPath: /data

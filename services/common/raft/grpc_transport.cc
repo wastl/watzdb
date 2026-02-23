@@ -322,8 +322,16 @@ void GrpcRpcListener::shutdown() {
 }
 
 GrpcRpcClient::GrpcRpcClient(const std::string& endpoint, uint64_t id)
-    : channel_(::grpc::CreateChannel(endpoint, ::grpc::InsecureChannelCredentials())),
-      stub_(::watzdb::RaftTransport::NewStub(channel_)), id_(id) {}
+    : id_(id) {
+      ::grpc::ChannelArguments args;
+      args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
+      args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
+      args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
+      args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
+      args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, 10000);
+      channel_ = ::grpc::CreateCustomChannel(endpoint, ::grpc::InsecureChannelCredentials(), args);
+      stub_ = ::watzdb::RaftTransport::NewStub(channel_);
+}
 
 void GrpcRpcClient::send(nuraft::ptr<nuraft::req_msg>& req,
                          nuraft::rpc_handler& when_done,

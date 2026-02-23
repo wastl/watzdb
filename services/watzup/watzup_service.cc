@@ -928,6 +928,27 @@ void WatzupProxyImpl::ReportToWatzmann() {
                         s.error_code() == grpc::StatusCode::FAILED_PRECONDITION ||
                         s.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
                         VLOG(1) << "Watzmann instance was not ready or not leader for Watzup registration, will retry.";
+                        // If server provided a leader hint, redirect our stub to that endpoint immediately.
+                        if (!resp.leader_hint().empty()) {
+                            std::lock_guard<std::mutex> lk(clusters_[local_cluster_id_]->mutex);
+                            auto& cs = *clusters_[local_cluster_id_];
+                            std::string target = resp.leader_hint();
+                            LOG(INFO) << "Watzup: Redirecting Watzmann target to leader hint: " << target;
+                            grpc::ChannelArguments args;
+                            args.SetLoadBalancingPolicyName("pick_first");
+                            args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
+                            args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
+                            args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
+                            args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
+                            args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, 10000);
+                            std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors2;
+                            interceptors2.push_back(std::make_unique<ClientTracingInterceptorFactory>());
+                            auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
+                                target, grpc::InsecureChannelCredentials(), args, std::move(interceptors2));
+                            cs.watzmann.channel = channel;
+                            cs.watzmann.stub = Watzmann::NewStub(channel);
+                            cs.watzmann_target = target;
+                        }
                     } else {
                         LOG(ERROR) << "Failed to register Watzup with Watzmann: " << error_msg 
                                    << " | gRPC Status: " << s.error_code() << ": " << s.error_message()

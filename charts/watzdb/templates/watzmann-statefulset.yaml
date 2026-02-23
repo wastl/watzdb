@@ -6,6 +6,7 @@ metadata:
     {{- include "watzdb.labels" . | nindent 4 }}
 spec:
   serviceName: {{ include "watzdb.fullname" . }}-watzmann-headless
+  podManagementPolicy: OrderedReady
   replicas: {{ .Values.watzmann.replicas }}
   selector:
     matchLabels:
@@ -43,6 +44,13 @@ spec:
               containerPort: {{ .Values.watzmann.httpPort }}
             - name: raft
               containerPort: {{ .Values.watzmann.raftPort }}
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 6
           volumeMounts:
             - name: data
               mountPath: /data

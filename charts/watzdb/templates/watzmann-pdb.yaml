@@ -1,0 +1,12 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "watzdb.fullname" . }}-watzmann-pdb
+  labels:
+    {{- include "watzdb.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ max 1 (sub (int .Values.watzmann.replicas) 1) }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: watzmann
+      app.kubernetes.io/instance: {{ include "watzdb.fullname" . }}

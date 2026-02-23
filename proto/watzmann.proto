@@ -44,6 +44,8 @@ message RegisterWatzupRequest {
 message RegisterWatzupResponse {
   /** Status of the registration. */
   Status status = 1;
+  /** Optional hint with the leader endpoint to redirect to. */
+  string leader_hint = 2;
 }
 
 /**
@@ -52,6 +54,8 @@ message RegisterWatzupResponse {
 message RegisterWatzletResponse {
   /** Status of the registration. */
   Status status = 1;
+  /** Optional hint with the leader endpoint to redirect to. */
+  string leader_hint = 2;
 }
 
 /**
