@@ -107,7 +107,7 @@ TEST_F(RaftCornerCaseTest, SendEntryToFollowerFails) {
     RaftLogEntry entry;
     entry.set_type(RaftLogEntry::PUT);
     entry.mutable_put()->set_key("key");
-    entry.mutable_put()->set_value("val");
+    entry.mutable_put()->mutable_value()->set_content("val");
 
     // nodes_[1] is follower.
     // NOTE: By default auto_forwarding is ON in our RaftNode, so SendEntry to follower

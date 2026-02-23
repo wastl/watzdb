@@ -204,23 +204,61 @@ void WatzletServer::Run() {
     if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 0) {
         std::thread([this]() {
             SystemInfo::SetThreadName("raft-join");
-            std::this_thread::sleep_for(std::chrono::seconds(2));
+            std::this_thread::sleep_for(std::chrono::seconds(3));
+
+            // Determine our location and pick watzlet[0] in the same shard as the join target
+            auto loc_res = ConfigUtils::GetWatzletLocation(global_config_, config_);
+            if (!loc_res.ok()) {
+                LOG(ERROR) << "Watzlet join: cannot determine location: " << loc_res.status().message();
+                return;
+            }
+            auto loc = loc_res.value();
+            const auto& cluster = global_config_.clusters(loc.cluster_index);
+            if (cluster.shards(loc.shard_id).watzlet_size() == 0) return;
+            const auto& first_wl = cluster.shards(loc.shard_id).watzlet(0);
+            std::string host = first_wl.hostname().empty() ? "127.0.0.1" : first_wl.hostname();
+            std::string target = absl::StrFormat("%s:%d", host, first_wl.rpc().port());
+
             int32_t node_id = raft_node_->GetConfig().node_id;
-            std::string first_node_rpc = absl::StrFormat("localhost:%d", config_.rpc().port() - node_id);
-            for (int i = 0; i < 10 && running_; ++i) {
-                std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
-                interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
-                auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
-                    first_node_rpc, grpc::InsecureChannelCredentials(), grpc::ChannelArguments(), std::move(interceptors));
+            LOG(INFO) << "Watzlet " << node_id << " attempting to join shard via " << target;
+
+            std::shared_ptr<grpc::Channel> channel;
+            int backoff_sec = 2;
+            for (int i = 0; i < 20 && running_; ++i) {
+                if (!channel) {
+                    grpc::ChannelArguments args;
+                    args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
+                    args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
+                    args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
+                    args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
+                    std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
+                    interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
+                    channel = grpc::experimental::CreateCustomChannelWithInterceptors(
+                        target, grpc::InsecureChannelCredentials(), args, std::move(interceptors));
+                }
+                // Recreate channel if it is in bad state
+                auto st = channel->GetState(true);
+                if (st == GRPC_CHANNEL_SHUTDOWN || st == GRPC_CHANNEL_TRANSIENT_FAILURE) {
+                    channel.reset();
+                    continue;
+                }
+
                 auto stub = Watzlet::NewStub(channel);
                 JoinClusterRequest req;
                 req.set_server_id(node_id);
                 req.set_endpoint(config_.raft().raft_endpoint());
                 JoinClusterResponse resp;
                 grpc::ClientContext context;
-                context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
-                if (stub->JoinCluster(&context, req, &resp).ok() && resp.status().code() == Status::OK) break;
-                std::this_thread::sleep_for(std::chrono::seconds(2));
+                context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(10));
+                auto status = stub->JoinCluster(&context, req, &resp);
+                if (status.ok() && resp.status().code() == Status::OK) {
+                    LOG(INFO) << "Watzlet " << node_id << " successfully joined shard cluster";
+                    break;
+                }
+                LOG(WARNING) << "Watzlet " << node_id << " failed to join shard (attempt " << i + 1 << "): "
+                             << (status.ok() ? resp.status().message() : status.error_message());
+                std::this_thread::sleep_for(std::chrono::seconds(backoff_sec));
+                backoff_sec = std::min(backoff_sec + 1, 10);
             }
         }).detach();
     }

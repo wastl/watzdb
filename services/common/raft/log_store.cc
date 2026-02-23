@@ -21,23 +21,63 @@ void LogStore::load_from_disk() {
         return;
     }
 
-    while (is.peek() != EOF) {
-        nuraft::ulong index;
-        nuraft::ulong term;
-        nuraft::log_val_type type;
-        size_t data_size;
+    // Determine file size to validate record boundaries
+    is.seekg(0, std::ios::end);
+    std::streampos file_size = is.tellg();
+    is.seekg(0, std::ios::beg);
 
+    size_t loaded = 0;
+    bool truncated = false;
+
+    while (is && is.peek() != EOF) {
+        std::streampos record_pos = is.tellg();
+        nuraft::ulong index = 0;
+        nuraft::ulong term = 0;
+        nuraft::log_val_type type = nuraft::log_val_type::app_log;
+        size_t data_size = 0;
+
+        // Read header carefully and validate
         is.read(reinterpret_cast<char*>(&index), sizeof(index));
+        if (!is) { truncated = true; break; }
         is.read(reinterpret_cast<char*>(&term), sizeof(term));
+        if (!is) { truncated = true; break; }
         is.read(reinterpret_cast<char*>(&type), sizeof(type));
+        if (!is) { truncated = true; break; }
         is.read(reinterpret_cast<char*>(&data_size), sizeof(data_size));
+        if (!is) { truncated = true; break; }
+
+        // Sanity check on data_size (cap to 64 MB per entry)
+        constexpr size_t kMaxEntrySize = 64 * 1024 * 1024;
+        if (data_size > kMaxEntrySize) {
+            LOG(WARNING) << "Corrupt RAFT log record (index=" << index << ") with invalid size " << data_size
+                         << ", truncating file at offset " << static_cast<long long>(record_pos);
+            truncated = true;
+            break;
+        }
+
+        // Ensure we don't read beyond file size
+        if (record_pos + static_cast<std::streamoff>(sizeof(index) + sizeof(term) + sizeof(type) + sizeof(data_size) + data_size) > file_size) {
+            LOG(WARNING) << "Detected partial RAFT log record at EOF, truncating at offset "
+                         << static_cast<long long>(record_pos);
+            truncated = true;
+            break;
+        }
 
         nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(data_size);
         is.read(reinterpret_cast<char*>(buf->data()), data_size);
+        if (!is) { truncated = true; break; }
 
         nuraft::ptr<nuraft::log_entry> entry = nuraft::cs_new<nuraft::log_entry>(term, buf, type);
         logs_[index] = entry;
+        ++loaded;
     }
+
+    if (truncated) {
+        // Rewrite the file from in-memory map to drop the bad tail
+        LOG(WARNING) << "RAFT log file appears to be truncated/corrupt; rewriting from last good state (" << loaded << " entries)";
+        rewrite_disk();
+    }
+
     LOG(INFO) << "Loaded " << logs_.size() << " log entries from " << log_path_;
 }
 

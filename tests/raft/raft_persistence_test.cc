@@ -70,7 +70,7 @@ TEST_F(RaftPersistenceTest, DiskPersistenceAndRecovery) {
         RaftLogEntry entry;
         entry.set_type(RaftLogEntry::PUT);
         entry.mutable_put()->set_key("persistent_key");
-        entry.mutable_put()->set_value("persistent_value");
+        entry.mutable_put()->mutable_value()->set_content("persistent_value");
 
         ASSERT_TRUE(node->SendEntry(entry).ok());
 
@@ -111,8 +111,8 @@ TEST_F(RaftPersistenceTest, DiskPersistenceAndRecovery) {
         RaftLogEntry entry2;
         entry2.set_type(RaftLogEntry::PUT);
         entry2.mutable_put()->set_key("key2");
-        entry2.mutable_put()->set_value("value2");
-        
+        entry2.mutable_put()->mutable_value()->set_content("value2");
+
         ASSERT_TRUE(node->SendEntry(entry2).ok());
         
         // Wait for apply. If recovery worked, this should be index 2 (or higher if there were config entries).

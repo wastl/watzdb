@@ -135,7 +135,7 @@ TEST_F(RaftCommonTest, ReplicationConsistencyLeaderFailoverCatchup) {
     RaftLogEntry entry;
     entry.set_type(RaftLogEntry::PUT);
     entry.mutable_put()->set_key("key1");
-    entry.mutable_put()->set_value("value1");
+    entry.mutable_put()->mutable_value()->set_content("value1");
 
     ASSERT_TRUE(leader->SendEntry(entry).ok());
     
@@ -197,7 +197,7 @@ TEST_F(RaftCommonTest, ReplicationConsistencyLeaderFailoverCatchup) {
     RaftLogEntry entry2;
     entry2.set_type(RaftLogEntry::PUT);
     entry2.mutable_put()->set_key("key2");
-    entry2.mutable_put()->set_value("value2");
+    entry2.mutable_put()->mutable_value()->set_content("value2");
     
     // Try appending a few times if leadership hasn't fully transferred yet
     bool sent = false;

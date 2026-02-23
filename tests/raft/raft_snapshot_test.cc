@@ -57,7 +57,7 @@ TEST(RaftSnapshotTest, TriggerSnapshot) {
         RaftLogEntry entry;
         entry.set_type(RaftLogEntry::PUT);
         entry.mutable_put()->set_key("key_" + std::to_string(i));
-        entry.mutable_put()->set_value("value_" + std::to_string(i));
+        entry.mutable_put()->mutable_value()->set_content("value_" + std::to_string(i));
         ASSERT_TRUE(node->SendEntry(entry).ok());
     }
 
@@ -80,7 +80,7 @@ TEST(RaftSnapshotTest, TriggerSnapshot) {
     RaftLogEntry entry;
     entry.set_type(RaftLogEntry::PUT);
     entry.mutable_put()->set_key("key_after_snapshot");
-    entry.mutable_put()->set_value("value_after_snapshot");
+    entry.mutable_put()->mutable_value()->set_content("value_after_snapshot");
     ASSERT_TRUE(node->SendEntry(entry).ok());
 
     // Wait for it to be applied

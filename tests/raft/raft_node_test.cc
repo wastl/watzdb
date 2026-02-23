@@ -139,7 +139,7 @@ TEST(RaftNodeTest, SendEntryNotLeader) {
     RaftLogEntry entry;
     entry.set_type(RaftLogEntry::PUT);
     entry.mutable_put()->set_key("key");
-    entry.mutable_put()->set_value("value");
+    entry.mutable_put()->mutable_value()->set_content("value");
     
     // Initially not leader, so SendEntry should fail
     auto status = node.SendEntry(entry);

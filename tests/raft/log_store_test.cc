@@ -89,4 +89,72 @@ TEST_F(LogStoreTest, Persistence) {
     }
 }
 
+TEST_F(LogStoreTest, PersistenceRecoveryTruncatedTail) {
+    std::string log_path = "test_log_store/log_trunc.bin";
+    
+    // 1. Create a valid log file with 3 entries
+    {
+        LogStore store(log_path);
+        auto e1 = CreateEntry(1, "data1");
+        auto e2 = CreateEntry(2, "data2");
+        auto e3 = CreateEntry(3, "data3");
+        store.append(e1);
+        store.append(e2);
+        store.append(e3);
+    }
+    
+    // 2. Truncate the file mid-way through the last record
+    size_t file_size = std::filesystem::file_size(log_path);
+    // Each record is index(8) + term(8) + type(4) + size(8) + data(size)
+    // For CreateEntry(0), size is 0, so record is 8+8+4+8 = 28 bytes.
+    // Let's truncate 10 bytes from the end, which will break the 3rd record header.
+    std::filesystem::resize_file(log_path, file_size - 10);
+    
+    // 3. Re-open. It should detect the partial record, truncate it, and keep first 2 entries.
+    {
+        LogStore store(log_path);
+        EXPECT_EQ(store.next_slot(), 3); // next slot after index 2 is 3
+        EXPECT_EQ(store.term_at(1), 1);
+        EXPECT_EQ(store.term_at(2), 2);
+        EXPECT_EQ(store.entry_at(3), nullptr);
+        
+        // Verify the file was actually rewritten/truncated on disk too
+        EXPECT_LT(std::filesystem::file_size(log_path), file_size - 10);
+    }
+}
+
+TEST_F(LogStoreTest, PersistenceRecoveryCorruptSize) {
+    std::string log_path = "test_log_store/log_corrupt_size.bin";
+
+    // 1. Create a valid log file with 2 entries
+    {
+        LogStore store(log_path);
+        auto e1 = CreateEntry(1, "data1");
+        auto e2 = CreateEntry(2, "data2");
+        store.append(e1);
+        store.append(e2);
+    }
+
+    // 2. Corrupt the size of the 2nd record to be too large (e.g. > 64MB)
+    // Entry 1: 28 bytes. Entry 2 starts at offset 28.
+    // size is 8 bytes at offset 25 + 17 = 42?
+    // Let's just search for it or write it at multiple likely offsets.
+    {
+        std::fstream fs(log_path, std::ios::binary | std::ios::in | std::ios::out);
+        size_t bad_size = 128 * 1024 * 1024; // 128 MB
+        for (int i = 25; i < 50; ++i) {
+            fs.seekp(i);
+            fs.write(reinterpret_cast<char*>(&bad_size), sizeof(bad_size));
+        }
+    }
+
+    // 3. Re-open. It should detect corrupt size and truncate at record 2.
+    {
+        LogStore store(log_path);
+        EXPECT_EQ(store.next_slot(), 2);
+        EXPECT_EQ(store.term_at(1), 1);
+        EXPECT_EQ(store.entry_at(2), nullptr);
+    }
+}
+
 } // namespace watzdb::raft
