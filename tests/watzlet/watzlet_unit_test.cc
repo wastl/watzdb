@@ -86,4 +86,30 @@ TEST_F(WatzletMockTest, RaftLeaderCheck) {
     EXPECT_EQ(presp.status().code(), Status::LEADER_REDIRECT);
 }
 
+TEST_F(WatzletMockTest, RoleChangeTriggersReport) {
+    std::function<void(nuraft::srv_role)> role_callback;
+    
+    // Capture the callback when it is set
+    EXPECT_CALL(*mock_raft, SetRoleChangeCallback(_))
+        .WillOnce(::testing::SaveArg<0>(&role_callback));
+        
+    // Reset the service to trigger SetRaftNode again (or just call it manually)
+    service->SetRaftNode(mock_raft.get());
+    
+    ASSERT_TRUE(role_callback != nullptr);
+    
+    RegisterWatzletResponse resp;
+    resp.mutable_status()->set_code(Status::OK);
+    
+    // Expect registration when the callback is invoked
+    EXPECT_CALL(*mock_watzmann, RegisterWatzlet(_, _, _))
+        .WillOnce(DoAll(SetArgPointee<2>(resp), Return(grpc::Status::OK)));
+        
+    // Trigger role change
+    role_callback(nuraft::srv_role::leader);
+    
+    // Small sleep to allow reporting thread to pick it up
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+}
+
 } // namespace watzdb

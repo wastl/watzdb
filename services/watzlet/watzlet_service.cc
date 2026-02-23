@@ -469,6 +469,7 @@ void WatzletServiceImpl::CreateWatzmannStub() {
         target = "dns:///" + watzmann_endpoints_[0];
     }
     LOG(INFO) << "Watzlet (re-)creating Watzmann stub via target: " << target;
+    watzmann_target_ = target;
     
     grpc::ChannelArguments args;
     args.SetLoadBalancingPolicyName("round_robin");
@@ -483,6 +484,15 @@ void WatzletServiceImpl::CreateWatzmannStub() {
 
 std::string WatzletServiceImpl::GetDbPath() const {
     return db_ ? db_->GetName() : "";
+}
+
+void WatzletServiceImpl::SetRaftNode(raft::RaftNode* raft_node) {
+    raft_node_ = raft_node;
+    if (raft_node_) {
+        raft_node_->SetRoleChangeCallback([this](nuraft::srv_role) {
+            this->TriggerReport();
+        });
+    }
 }
 
 void WatzletServiceImpl::PopulateTrace(RequestTrace* trace) {
@@ -553,17 +563,22 @@ void WatzletServiceImpl::ReportToWatzmann() {
                             << " registration failed: Watzmann not leader. Will retry.";
                     if (!resp.leader_hint().empty()) {
                         // Redirect to hinted leader endpoint for faster convergence
-                        LOG(INFO) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_
-                                  << " redirecting Watzmann target to leader hint: " << resp.leader_hint();
-                        grpc::ChannelArguments args;
-                        args.SetLoadBalancingPolicyName("pick_first");
-                        args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
-                        args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
-                        args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
-                        args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
-                        args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, 10000);
-                        auto channel = grpc::CreateCustomChannel(resp.leader_hint(), grpc::InsecureChannelCredentials(), args);
-                        watzmann_stub_ = Watzmann::NewStub(channel);
+                        if (watzmann_target_ == resp.leader_hint()) {
+                            // Already targeting this hint
+                        } else {
+                            LOG(INFO) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_
+                                      << " redirecting Watzmann target to leader hint: " << resp.leader_hint();
+                            watzmann_target_ = resp.leader_hint();
+                            grpc::ChannelArguments args;
+                            args.SetLoadBalancingPolicyName("pick_first");
+                            args.SetInt(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
+                            args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
+                            args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
+                            args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
+                            args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, 5000);
+                            auto channel = grpc::CreateCustomChannel(resp.leader_hint(), grpc::InsecureChannelCredentials(), args);
+                            watzmann_stub_ = Watzmann::NewStub(channel);
+                        }
                     }
                 } else {
                     LOG(WARNING) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ 

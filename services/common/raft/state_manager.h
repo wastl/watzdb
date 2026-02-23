@@ -46,6 +46,7 @@ namespace watzdb::raft {
         void system_exit(const int exit_code) override;
 
     private:
+        void load_state_from_disk();
         nuraft::int32 srv_id_;
         std::string endpoint_;
         std::string seed_endpoint_;

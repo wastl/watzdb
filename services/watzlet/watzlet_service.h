@@ -119,7 +119,7 @@ public:
     /** @brief Set the public address of the Watzlet. */
     void SetPublicAddr(const std::string& addr) { public_addr_ = addr; }
     /** @brief Set the RAFT node associated with this Watzlet. */
-    void SetRaftNode(raft::RaftNode* raft_node) { raft_node_ = raft_node; }
+    void SetRaftNode(raft::RaftNode* raft_node);
     /** @brief Get the underlying RocksDB instance. */
     rocksdb::DB* GetDb() { return db_.get(); }
     /** @brief Set the role of this Watzlet. */
@@ -171,6 +171,7 @@ private:
     std::thread reporting_thread_;
     int32_t heartbeat_interval_sec_ = 30;
     bool last_leader_state_{false};
+    std::string watzmann_target_;
     raft::RaftNode* raft_node_ = nullptr;
 };
 

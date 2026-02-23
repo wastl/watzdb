@@ -933,6 +933,10 @@ void WatzupProxyImpl::ReportToWatzmann() {
                             std::lock_guard<std::mutex> lk(clusters_[local_cluster_id_]->mutex);
                             auto& cs = *clusters_[local_cluster_id_];
                             std::string target = resp.leader_hint();
+                            if (cs.watzmann_target == target) {
+                                // Already targeting the hint, don't recreate unnecessarily
+                                return;
+                            }
                             LOG(INFO) << "Watzup: Redirecting Watzmann target to leader hint: " << target;
                             grpc::ChannelArguments args;
                             args.SetLoadBalancingPolicyName("pick_first");
@@ -940,7 +944,7 @@ void WatzupProxyImpl::ReportToWatzmann() {
                             args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
                             args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
                             args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
-                            args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, 10000);
+                            args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, 5000);
                             std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors2;
                             interceptors2.push_back(std::make_unique<ClientTracingInterceptorFactory>());
                             auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(

@@ -21,6 +21,7 @@ public:
     MockRaftNode(const raft::RaftConfig& cfg) : raft::RaftNode(cfg) {}
     MOCK_METHOD(absl::Status, ApplyEntry, (const RaftLogEntry& entry), (override));
     MOCK_METHOD(bool, isLeader, (), (override));
+    MOCK_METHOD(void, SetRoleChangeCallback, (std::function<void(nuraft::srv_role)> cb), (override));
 };
 
 class MockWatzmannStub : public Watzmann::StubInterface {

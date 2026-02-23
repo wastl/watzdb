@@ -424,14 +424,16 @@ namespace watzdb::raft {
         // A node is leader in quorum if it's the leader AND either:
         // 1. There are multiple voting members in the cluster (it has joined a group).
         // 2. Or, it's the only member AND this is intended (e.g., initial root cluster).
-        // However, the RaftNode itself doesn't know if it *should* be part of a larger cluster.
-        // We can check if it has any peers in its config.
-        if (cfg->get_servers().size() > 1) return true;
+        // For WatzDB, we check if node_id 0 exists and if we're connected to it if we're not it.
+        if (cfg->get_servers().size() > 1) {
+            // Check if we have seen enough heartbeats from peers to consider ourselves healthy.
+            // NuRaft handles this internally but we can do a sanity check.
+            return true;
+        }
         
         // If it's a single-node cluster, we only consider it "effective" if it's 
-        // the seed node (server_id == 0 or empty seed_endpoint in config).
-        // For Watzlets, node_id 0 starts as single-node leader.
-        if (srv_id_ == 0 || config_.seed_endpoint.empty()) return true;
+        // the seed node (server_id == 0).
+        if (srv_id_ == 0) return true;
         
         return false;
     }

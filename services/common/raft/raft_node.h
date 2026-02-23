@@ -111,7 +111,7 @@ public:
      * @brief Set a callback for RAFT role changes (e.g., FOLLOWER to LEADER).
      * @param cb The callback function.
      */
-    void SetRoleChangeCallback(std::function<void(nuraft::srv_role)> cb);
+    virtual void SetRoleChangeCallback(std::function<void(nuraft::srv_role)> cb);
 
     /**
      * @brief Get the current status of the RAFT node.

@@ -186,7 +186,22 @@ void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
     info.role = request.role();
     
     if (info.is_leader) {
-        leaders_[info.shard_id] = info.grpc_address;
+        auto it = leaders_.find(info.shard_id);
+        if (it != leaders_.end()) {
+            // Tie-break: if there's already a leader, only overwrite if the new one has a more recent last_seen.
+            // This prevents older registration reports (from a node that just lost leadership) from
+            // overwriting the true current leader in the UI.
+            auto old_info_it = watzlets_.find(it->second);
+            if (old_info_it != watzlets_.end()) {
+                if (info.last_seen > old_info_it->second.last_seen) {
+                    leaders_[info.shard_id] = info.grpc_address;
+                }
+            } else {
+                leaders_[info.shard_id] = info.grpc_address;
+            }
+        } else {
+            leaders_[info.shard_id] = info.grpc_address;
+        }
     } else {
         // follower registration implicitly tracked in watzlets_
     }
