@@ -147,6 +147,69 @@ TEST_F(WatzmannUnitTest, MultipleWatzlets) {
     EXPECT_EQ(lresp.follower_addresses(0), "addr2");
 }
 
+TEST_F(WatzmannUnitTest, WitnessExclusionFromLookup) {
+    // Register leader for shard 1
+    {
+        RegisterWatzletRequest req;
+        req.set_shard_id(1);
+        req.set_watzlet_id(0);
+        req.set_grpc_address("leader");
+        req.set_is_leader(true);
+        req.set_role("REPLICA");
+        RegisterWatzletResponse resp;
+        grpc::CallbackServerContext ctx;
+        service->RegisterWatzlet(&ctx, &req, &resp);
+    }
+    // Register follower for shard 1
+    {
+        RegisterWatzletRequest req;
+        req.set_shard_id(1);
+        req.set_watzlet_id(1);
+        req.set_grpc_address("follower");
+        req.set_is_leader(false);
+        req.set_role("REPLICA");
+        RegisterWatzletResponse resp;
+        grpc::CallbackServerContext ctx;
+        service->RegisterWatzlet(&ctx, &req, &resp);
+    }
+    // Register witness for shard 1
+    {
+        RegisterWatzletRequest req;
+        req.set_shard_id(1);
+        req.set_watzlet_id(2);
+        req.set_grpc_address("witness");
+        req.set_is_leader(false);
+        req.set_role("WITNESS");
+        RegisterWatzletResponse resp;
+        grpc::CallbackServerContext ctx;
+        service->RegisterWatzlet(&ctx, &req, &resp);
+    }
+
+    auto get_shard = [&](const std::string& key) {
+        std::string prefix = key.substr(0, 3);
+        return (std::hash<std::string>{}(prefix) % 5);
+    };
+    std::string key = "abc";
+    while (get_shard(key) != 1) { key[0]++; }
+
+    LookupRequest lreq;
+    lreq.set_key(key);
+    LookupResponse lresp;
+    grpc::CallbackServerContext lctx;
+    service->Lookup(&lctx, &lreq, &lresp);
+
+    EXPECT_EQ(lresp.status().code(), Status::OK);
+    EXPECT_EQ(lresp.leader_address(), "leader");
+    // Should ONLY have follower, NOT witness
+    ASSERT_EQ(lresp.follower_addresses_size(), 1);
+    EXPECT_EQ(lresp.follower_addresses(0), "follower");
+    
+    // Double check that "witness" is NOT in the list
+    for (const auto& addr : lresp.follower_addresses()) {
+        EXPECT_NE(addr, "witness");
+    }
+}
+
 TEST_F(WatzmannUnitTest, NotLeaderFails) {
     service = std::make_unique<WatzmannServiceImpl>(3, 5);
     // For unit tests without a RaftNode, it acts as a standalone leader

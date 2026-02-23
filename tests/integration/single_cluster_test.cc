@@ -108,7 +108,7 @@ TEST_F(SingleClusterIntegrationTest, ClusterStartupAndBasicPutGet) {
     grpc::ClientContext pcctx;
     PutRequest preq;
     preq.set_key(key);
-    preq.set_value("v1");
+    preq.mutable_value()->set_content("v1");
     PutResponse presp;
     auto pr = stub->Put(&pcctx, preq, &presp);
     ASSERT_TRUE(pr.ok());
@@ -121,7 +121,7 @@ TEST_F(SingleClusterIntegrationTest, ClusterStartupAndBasicPutGet) {
     auto gr = stub->Get(&gcctx, greq, &gresp);
     ASSERT_TRUE(gr.ok());
     ASSERT_EQ(gresp.status().code(), Status::OK);
-    ASSERT_EQ(gresp.value(), "v1");
+    ASSERT_EQ(gresp.value().content(), "v1");
 }
 
 } // namespace watzdb

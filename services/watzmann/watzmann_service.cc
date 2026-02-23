@@ -177,9 +177,9 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::Lookup(grpc::CallbackServerContex
     auto it = leaders_.find(shard_id);
     response->set_shard_id(shard_id);
     
-    // Always add followers for this shard if they exist
+    // Always add followers for this shard if they exist, but skip witnesses
     for (const auto& [addr, info] : watzlets_) {
-        if (info.shard_id == shard_id && !info.is_leader) {
+        if (info.shard_id == shard_id && !info.is_leader && info.role != "WITNESS") {
             response->add_follower_addresses(info.grpc_address);
         }
     }
@@ -240,7 +240,7 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::LookupBatch(grpc::CallbackServerC
             }
 
             for (const auto& [addr, winfo] : watzlets_) {
-                if (winfo.shard_id == shard_id && !winfo.is_leader) {
+                if (winfo.shard_id == shard_id && !winfo.is_leader && winfo.role != "WITNESS") {
                     info->add_follower_addresses(winfo.grpc_address);
                 }
             }

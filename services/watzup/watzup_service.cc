@@ -604,6 +604,7 @@ grpc::ServerWriteReactor<ScanResponse>* WatzupProxyImpl::Scan(grpc::CallbackServ
                     resp_.Clear();
                     resp_.mutable_status()->set_code(Status::INTERNAL_ERROR);
                     resp_.mutable_status()->set_message("Failed to perform Scan in cluster");
+                    service_->PopulateTrace(resp_.mutable_trace());
                     StartWrite(&resp_);
                     error_sent_ = true;
                 } else {

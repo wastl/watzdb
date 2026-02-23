@@ -55,11 +55,38 @@ std::string StringFromCharset(Value::Charset cs) {
 WatzupRestService::WatzupRestService(WatzupProxyImpl* service) : service_(service) {}
 
 void WatzupRestService::RegisterRoutes(httplib::Server* server) {
-    server->Put("/api/v1/:key", [this](const httplib::Request& req, httplib::Response& res) { HandlePut(req, res); });
-    server->Get("/api/v1/:key", [this](const httplib::Request& req, httplib::Response& res) { HandleGet(req, res); });
-    server->Delete("/api/v1/:key", [this](const httplib::Request& req, httplib::Response& res) { HandleDelete(req, res); });
-    server->Get("/api/scan", [this](const httplib::Request& req, httplib::Response& res) { HandleScan(req, res); });
-    server->Post("/api/import", [this](const httplib::Request& req, httplib::Response& res) { HandleImport(req, res); });
+    server->Options("/api/v1/:key", [](const httplib::Request& req, httplib::Response& res) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        res.set_header("Access-Control-Allow-Methods", "PUT, GET, DELETE, OPTIONS");
+        res.set_header("Access-Control-Allow-Headers", "Content-Type");
+        res.status = 204;
+    });
+    server->Options("/api/scan", [](const httplib::Request& req, httplib::Response& res) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        res.set_header("Access-Control-Allow-Methods", "GET, OPTIONS");
+        res.status = 204;
+    });
+
+    server->Put("/api/v1/:key", [this](const httplib::Request& req, httplib::Response& res) { 
+        res.set_header("Access-Control-Allow-Origin", "*");
+        HandlePut(req, res); 
+    });
+    server->Get("/api/v1/:key", [this](const httplib::Request& req, httplib::Response& res) { 
+        res.set_header("Access-Control-Allow-Origin", "*");
+        HandleGet(req, res); 
+    });
+    server->Delete("/api/v1/:key", [this](const httplib::Request& req, httplib::Response& res) { 
+        res.set_header("Access-Control-Allow-Origin", "*");
+        HandleDelete(req, res); 
+    });
+    server->Get("/api/scan", [this](const httplib::Request& req, httplib::Response& res) { 
+        res.set_header("Access-Control-Allow-Origin", "*");
+        HandleScan(req, res); 
+    });
+    server->Post("/api/import", [this](const httplib::Request& req, httplib::Response& res) { 
+        res.set_header("Access-Control-Allow-Origin", "*");
+        HandleImport(req, res); 
+    });
 }
 
 void WatzupRestService::HandlePut(const httplib::Request& req, httplib::Response& res) {

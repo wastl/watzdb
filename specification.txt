@@ -264,7 +264,7 @@ Stuff is now missing from the status pages, and the information is still incorre
 
 ----
 Let's build a sample client application that allows to access a WatzDB database. It should be a blog implemented in
-Java using the Java client. All information is stored in a single database using key/value pairs. Keys are designed as
+Javascript with React and Bulma. All information is stored in a single database using key/value pairs. Keys are designed as
 follows:
 
 Prefix for blog posts:
@@ -277,9 +277,14 @@ Suffixes:
 - title
 - content
 - author
+- tags
+- published
+- updated
+- comments
 
-Implement some simple Web UIs using Bulma CSS to allow users to create and show blog posts, as well as to list all
-posts.
+Implement some simple Web UIs using the REST API to allow users to create and show blog posts, as well as to list all
+posts. Since this is an application supposed to demonstrate the capabilities of WatzDB, please try to keep the code
+simple and easy to understand, and try to make use of all functionality provided by the WatzDB API and database.
 
 ---
 Let's continue refactoring config.proto. All of the fields currently in GlobalConfig should be moved to ClusterConfig,

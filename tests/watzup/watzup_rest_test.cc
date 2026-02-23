@@ -102,6 +102,13 @@ TEST_F(WatzupRestTest, PutGetDelete) {
     res = cli.Delete("/api/v1/testkey");
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 204);
+
+    // Test OPTIONS for CORS
+    res = cli.Options("/api/v1/testkey");
+    ASSERT_TRUE(res);
+    EXPECT_EQ(res->status, 204);
+    EXPECT_EQ(res->get_header_value("Access-Control-Allow-Origin"), "*");
+    EXPECT_EQ(res->get_header_value("Access-Control-Allow-Methods"), "PUT, GET, DELETE, OPTIONS");
 }
 
 } // namespace watzdb

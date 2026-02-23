@@ -21,22 +21,26 @@ std::string WatzletStatusModule::GetHtml() {
 
     uint64_t num_keys = 0;
     std::string keys_val;
-    if (service_->GetDb()->GetProperty("rocksdb.estimate-num-keys", &keys_val)) {
+    if (service_->GetDb() && service_->GetDb()->GetProperty("rocksdb.estimate-num-keys", &keys_val)) {
         num_keys = std::stoull(keys_val);
     }
     dict.SetValue("NUM_KEYS", std::to_string(num_keys));
 
     std::string live_size_val;
-    if (service_->GetDb()->GetProperty("rocksdb.total-sst-files-size", &live_size_val)) {
+    if (service_->GetDb() && service_->GetDb()->GetProperty("rocksdb.total-sst-files-size", &live_size_val)) {
         dict.SetValue("DB_SIZE", live_size_val + " bytes");
     } else {
-        dict.SetValue("DB_SIZE", "Unknown");
+        dict.SetValue("DB_SIZE", service_->GetRole() == WatzletConfig::WITNESS ? "N/A (Witness)" : "Unknown");
     }
 
     dict.SetValue("DB_PATH", service_->GetDbPath());
 
     std::string stats;
-    service_->GetDb()->GetProperty("rocksdb.stats", &stats);
+    if (service_->GetDb()) {
+        service_->GetDb()->GetProperty("rocksdb.stats", &stats);
+    } else {
+        stats = "RocksDB not initialized for witness node.";
+    }
     dict.SetValue("ROCKSDB_STATS", stats);
 
     std::string output;
@@ -48,13 +52,13 @@ std::string WatzletStatusModule::GetHtml() {
 std::string WatzletStatusModule::GetJson() {
     uint64_t num_keys = 0;
     std::string keys_val;
-    if (service_->GetDb()->GetProperty("rocksdb.estimate-num-keys", &keys_val)) {
+    if (service_->GetDb() && service_->GetDb()->GetProperty("rocksdb.estimate-num-keys", &keys_val)) {
         num_keys = std::stoull(keys_val);
     }
 
     std::string live_size_val;
     uint64_t db_size = 0;
-    if (service_->GetDb()->GetProperty("rocksdb.total-sst-files-size", &live_size_val)) {
+    if (service_->GetDb() && service_->GetDb()->GetProperty("rocksdb.total-sst-files-size", &live_size_val)) {
         db_size = std::stoull(live_size_val);
     }
 

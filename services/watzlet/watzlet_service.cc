@@ -276,8 +276,8 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
             : db_(db), request_(request), service_(service) {
             if (service_->GetRole() == WatzletConfig::WITNESS) {
                 ScanResponse resp;
-                resp.mutable_status()->set_code(Status::OK); // Changed to OK for minimal response
                 resp.mutable_status()->set_code(Status::LEADER_REDIRECT);
+                service_->PopulateTrace(resp.mutable_trace());
                 
                 Next(resp);
                 Finish(grpc::Status::OK);
@@ -319,6 +319,8 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
                 service_->PopulateTrace(response_.mutable_trace());
                 StartWrite(&response_);
             } else {
+                response_.Clear();
+                service_->PopulateTrace(response_.mutable_trace());
                 Finish(grpc::Status::OK);
             }
         }

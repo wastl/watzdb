@@ -80,22 +80,24 @@ absl::Status WatzletServer::Initialize() {
         LOG(WARNING) << "Failed to initialize Prometheus registry";
     }
 
-    // Ensure db_path directory exists
-    try {
-        std::filesystem::create_directories(config_.db_path());
-    } catch (const std::exception& e) {
-        LOG(ERROR) << "Failed to create directory " << config_.db_path() << ": " << e.what();
-    }
+    if (config_.role() != WatzletConfig::WITNESS) {
+        // Ensure db_path directory exists
+        try {
+            std::filesystem::create_directories(config_.db_path());
+        } catch (const std::exception& e) {
+            LOG(ERROR) << "Failed to create directory " << config_.db_path() << ": " << e.what();
+        }
 
-    rocksdb::DB* db_raw;
-    rocksdb::Options options;
-    options.create_if_missing = true;
-    rocksdb::Status s = rocksdb::DB::Open(options, config_.db_path(), &db_raw);
-    if (!s.ok()) {
-        LOG(ERROR) << "Failed to open RocksDB: " << s.ToString();
-        return absl::InternalError("Failed to open RocksDB");
+        rocksdb::DB* db_raw;
+        rocksdb::Options options;
+        options.create_if_missing = true;
+        rocksdb::Status s = rocksdb::DB::Open(options, config_.db_path(), &db_raw);
+        if (!s.ok()) {
+            LOG(ERROR) << "Failed to open RocksDB: " << s.ToString();
+            return absl::InternalError("Failed to open RocksDB");
+        }
+        db_.reset(db_raw);
     }
-    db_.reset(db_raw);
 
     // Find our cluster
     auto loc_st = ConfigUtils::GetWatzletLocation(global_config_, config_);

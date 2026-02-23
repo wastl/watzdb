@@ -17,6 +17,7 @@
 #include "services/common/monitoring/prometheus_http_module.h"
 
 #include "services/common/config/config_utils.h"
+#include <cstdint>
 
 namespace watzdb {
 
@@ -34,12 +35,41 @@ absl::Status WatzupServer::Initialize() {
         Metrics::Get().Initialize(registry_);
     } catch (...) {}
 
-    // Get cluster_id and watzup_id by finding our config in the global list
+    // Get cluster_id and watzup_id by finding our config in the global list.
+    // We favor the watzup_id if it's already been set (e.g., from pod_name flags).
     int32_t cluster_id = -1;
     int32_t watzup_id = -1;
+    
+    // Try to find the cluster and validate the watzup_id if we have one.
+    // If we don't have an ID, we'll try to find it by port, but that's ambiguous in K8s.
     for (int i = 0; i < global_config_.clusters_size(); ++i) {
-        for (int j = 0; j < global_config_.clusters(i).watzup_size(); ++j) {
-            const auto& w = global_config_.clusters(i).watzup(j);
+        const auto& cluster = global_config_.clusters(i);
+        // If we have multiple clusters, we might need a cluster_id flag too.
+        // For now, assume cluster 0 or the one containing our watzup_id/port.
+        
+        // If we can derive the watzup_id from the pod hostname (StatefulSet), use it.
+        int32_t derived_id = -1;
+        {
+            char hn[256];
+            if (gethostname(hn, sizeof(hn)) == 0) {
+                std::string pod_name = hn;
+                size_t last_dash = pod_name.find_last_of('-');
+                if (last_dash != std::string::npos) {
+                    try {
+                        derived_id = std::stoi(pod_name.substr(last_dash + 1));
+                    } catch (...) {}
+                }
+            }
+        }
+        if (derived_id >= 0 && derived_id < cluster.watzup_size()) {
+            cluster_id = i;
+            watzup_id = derived_id;
+            break;
+        }
+
+        // Fallback: search by port (ambiguous if all instances use the same port).
+        for (int j = 0; j < cluster.watzup_size(); ++j) {
+            const auto& w = cluster.watzup(j);
             if (w.rpc().port() == config_.rpc().port()) {
                 cluster_id = i;
                 watzup_id = j;

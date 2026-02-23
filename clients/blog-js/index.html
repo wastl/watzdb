@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WatzDB Blog</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+    <style>
+        .post-card { margin-bottom: 2rem; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const API_BASE = "http://master.cluster.wastl.net:8081/api";
+
+        // Helper to format/parse keys: YYYYMMDDID_suffix
+        const SUFFIXES = ["title", "content", "author", "tags", "published", "updated", "comments"];
+
+        const BlogApp = () => {
+            const [view, setView] = useState('list'); // 'list', 'create', 'view'
+            const [posts, setPosts] = useState([]);
+            const [currentPost, setCurrentPost] = useState(null);
+            const [loading, setLoading] = useState(false);
+
+            useEffect(() => {
+                if (view === 'list') {
+                    fetchPosts();
+                }
+            }, [view]);
+
+            const fetchPosts = async () => {
+                setLoading(true);
+                try {
+                    // Fetch all keys related to blog posts. We can use a prefix scan if we knew the year,
+                    // but for now let's just scan a wide range or everything.
+                    // Start with '202' for 202x posts.
+                    const response = await fetch(`${API_BASE}/scan?limit=1000`);
+                    const data = await response.json();
+                    
+                    // Group keys by their post ID (the first 10 characters)
+                    const postGroups = {};
+                    data.forEach(item => {
+                        const key = item.key;
+                        const match = key.match(/^(\d{10})_(.+)$/);
+                        if (match) {
+                            const postId = match[1];
+                            const suffix = match[2];
+                            if (!postGroups[postId]) postGroups[postId] = { id: postId };
+                            
+                            // Extract content from proto-string (crude parsing for demo)
+                            // The REST API returns stringified Value proto
+                            let content = item.value;
+                            const contentMatch = content.match(/content: "([\s\S]*)"/);
+                            if (contentMatch) {
+                                content = contentMatch[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');
+                            }
+
+                            postGroups[postId][suffix] = content;
+                        }
+                    });
+
+                    const postList = Object.values(postGroups).sort((a, b) => b.id.localeCompare(a.id));
+                    setPosts(postList);
+                } catch (error) {
+                    console.error("Failed to fetch posts:", error);
+                }
+                setLoading(false);
+            };
+
+            const createPost = async (formData) => {
+                setLoading(true);
+                const now = new Date();
+                const year = now.getFullYear().toString();
+                const month = (now.getMonth() + 1).toString().padStart(2, '0');
+                const day = now.getDate().toString().padStart(2, '0');
+                const id = Math.floor(Math.random() * 100).toString().padStart(2, '0');
+                const postId = `${year}${month}${day}${id}`;
+
+                const postData = {
+                    ...formData,
+                    published: now.toISOString(),
+                    updated: now.toISOString()
+                };
+
+                try {
+                    for (const suffix of SUFFIXES) {
+                        if (postData[suffix]) {
+                            await fetch(`${API_BASE}/v1/${postId}_${suffix}`, {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'text/plain' },
+                                body: postData[suffix]
+                            });
+                        }
+                    }
+                    setView('list');
+                } catch (error) {
+                    console.error("Failed to create post:", error);
+                }
+                setLoading(false);
+            };
+
+            const viewPost = (post) => {
+                setCurrentPost(post);
+                setView('view');
+            };
+
+            return (
+                <div>
+                    <nav className="navbar is-primary">
+                        <div className="container">
+                            <div className="navbar-brand">
+                                <a className="navbar-item is-size-4 has-text-weight-bold" onClick={() => setView('list')}>
+                                    WatzDB Blog
+                                </a>
+                            </div>
+                            <div className="navbar-end">
+                                <div className="navbar-item">
+                                    <button className="button is-light" onClick={() => setView('create')}>New Post</button>
+                                </div>
+                            </div>
+                        </div>
+                    </nav>
+
+                    <section className="section">
+                        <div className="container">
+                            {loading && <progress className="progress is-small is-primary" max="100">15%</progress>}
+                            
+                            {view === 'list' && (
+                                <div>
+                                    <h1 className="title">Recent Posts</h1>
+                                    {posts.length === 0 && !loading && <p>No posts found. Create your first one!</p>}
+                                    {posts.map(post => (
+                                        <div key={post.id} className="card post-card">
+                                            <div className="card-content">
+                                                <p className="title is-4">{post.title || "Untitled"}</p>
+                                                <p className="subtitle is-6">By {post.author || "Anonymous"} on {post.published ? new Date(post.published).toLocaleDateString() : 'Unknown'}</p>
+                                                <div className="content">
+                                                    {post.content ? (post.content.substring(0, 200) + (post.content.length > 200 ? '...' : '')) : "No content."}
+                                                </div>
+                                                <button className="button is-link is-light" onClick={() => viewPost(post)}>Read More</button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {view === 'create' && <PostForm onSubmit={createPost} onCancel={() => setView('list')} />}
+
+                            {view === 'view' && (
+                                <div className="box">
+                                    <button className="button is-small mb-4" onClick={() => setView('list')}>&larr; Back</button>
+                                    <h1 className="title">{currentPost.title}</h1>
+                                    <p className="subtitle is-6">By {currentPost.author} | Published: {new Date(currentPost.published).toLocaleString()}</p>
+                                    <hr />
+                                    <div className="content" style={{whiteSpace: 'pre-wrap'}}>
+                                        {currentPost.content}
+                                    </div>
+                                    {currentPost.tags && (
+                                        <div className="tags">
+                                            {currentPost.tags.split(',').map(tag => (
+                                                <span key={tag} className="tag is-info is-light">{tag.trim()}</span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </section>
+                </div>
+            );
+        };
+
+        const PostForm = ({ onSubmit, onCancel }) => {
+            const [formData, setFormData] = useState({
+                title: '',
+                author: '',
+                content: '',
+                tags: ''
+            });
+
+            const handleChange = (e) => {
+                setFormData({ ...formData, [e.target.name]: e.target.value });
+            };
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                onSubmit(formData);
+            };
+
+            return (
+                <div className="box">
+                    <h2 className="title">Create New Post</h2>
+                    <form onSubmit={handleSubmit}>
+                        <div className="field">
+                            <label className="label">Title</label>
+                            <div className="control">
+                                <input className="input" type="text" name="title" value={formData.title} onChange={handleChange} required />
+                            </div>
+                        </div>
+                        <div className="field">
+                            <label className="label">Author</label>
+                            <div className="control">
+                                <input className="input" type="text" name="author" value={formData.author} onChange={handleChange} required />
+                            </div>
+                        </div>
+                        <div className="field">
+                            <label className="label">Tags (comma separated)</label>
+                            <div className="control">
+                                <input className="input" type="text" name="tags" value={formData.tags} onChange={handleChange} placeholder="tech, blog, watzdb" />
+                            </div>
+                        </div>
+                        <div className="field">
+                            <label className="label">Content</label>
+                            <div className="control">
+                                <textarea className="textarea" name="content" value={formData.content} onChange={handleChange} rows="10" required></textarea>
+                            </div>
+                        </div>
+                        <div className="field is-grouped">
+                            <div className="control">
+                                <button type="submit" className="button is-primary">Publish</button>
+                            </div>
+                            <div className="control">
+                                <button type="button" className="button is-light" onClick={onCancel}>Cancel</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<BlogApp />);
+    </script>
+</body>
+</html>

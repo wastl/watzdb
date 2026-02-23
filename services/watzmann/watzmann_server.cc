@@ -138,17 +138,29 @@ namespace watzdb {
         LOG(INFO) << "Watzmann Raft server successfully started an listening on " << config_.raft().raft_endpoint();
 
         if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 0) {
-            std::thread([this]() {
+            std::thread([this, node_id = raft_node_->GetConfig().node_id]() {
                 SystemInfo::SetThreadName("raft-join");
-                std::this_thread::sleep_for(std::chrono::seconds(2));
-                int32_t node_id = raft_node_->GetConfig().node_id;
-                std::string first_node_rpc = absl::StrFormat("localhost:%d", config_.rpc().port() - node_id);
-                LOG(INFO) << "Watzmann " << node_id << " attempting to join cluster via " << first_node_rpc;
-                for (int i = 0; i < 10 && running_; ++i) {
+                std::this_thread::sleep_for(std::chrono::seconds(5)); // Give node 0 some time to start
+
+                // Find cluster config
+                auto node_id_st = ConfigUtils::GetNodeId(global_config_, config_);
+                if (!node_id_st.ok()) {
+                    LOG(ERROR) << "Could not find node id for raft join: " << node_id_st.status().message();
+                    return;
+                }
+                const auto& cluster = global_config_.clusters(node_id_st.value().cluster_index);
+                
+                // Always try to join via node 0
+                if (cluster.watzmann_size() == 0) return;
+                const auto& first_w = cluster.watzmann(0);
+                std::string target = absl::StrFormat("%s:%d", first_w.hostname(), first_w.rpc().port());
+                
+                LOG(INFO) << "Watzmann " << node_id << " attempting to join cluster via " << target;
+                for (int i = 0; i < 20 && running_; ++i) {
                     std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
                     interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
                     auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
-                        first_node_rpc, grpc::InsecureChannelCredentials(), grpc::ChannelArguments(), std::move(interceptors));
+                        target, grpc::InsecureChannelCredentials(), grpc::ChannelArguments(), std::move(interceptors));
                     auto stub = Watzmann::NewStub(channel);
                     WatzmannJoinClusterRequest req;
                     req.set_server_id(node_id);
@@ -163,7 +175,7 @@ namespace watzdb {
                     }
                     LOG(WARNING) << "Watzmann " << node_id << " failed to join cluster (attempt " << i + 1 << "): "
                              << (status.ok() ? resp.status().message() : status.error_message());
-                    std::this_thread::sleep_for(std::chrono::seconds(2));
+                    std::this_thread::sleep_for(std::chrono::seconds(5));
                 }
             }).detach();
         }

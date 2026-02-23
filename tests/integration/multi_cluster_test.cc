@@ -109,7 +109,7 @@ TEST_F(MultiClusterIntegrationTest, CrossClusterLookupAndFollowerRead) {
         grpc::ClientContext cctx;
         PutRequest preq;
         preq.set_key(test_key);
-        preq.set_value("multi_val");
+        preq.mutable_value()->set_content("multi_val");
         PutResponse presp;
         auto s = stub->Put(&cctx, preq, &presp);
         ASSERT_TRUE(s.ok());

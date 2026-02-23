@@ -66,7 +66,7 @@ TEST_F(StreamingTest, WriteBatchStreaming) {
         WriteBatchRequest req;
         auto put = req.add_puts();
         put->set_key(GetKeyForShard0(i));
-        put->set_value("val" + std::to_string(i));
+        put->mutable_value()->set_content("val" + std::to_string(i));
         ASSERT_TRUE(writer->Write(req));
     }
     writer->WritesDone();
@@ -81,7 +81,7 @@ TEST_F(StreamingTest, WriteBatchStreaming) {
         greq.set_key(GetKeyForShard0(i));
         GetResponse gresp;
         stub->Get(&gctx, greq, &gresp);
-        ASSERT_EQ(gresp.value(), "val" + std::to_string(i));
+        ASSERT_EQ(gresp.value().content(), "val" + std::to_string(i));
     }
 }
 
@@ -91,7 +91,7 @@ TEST_F(StreamingTest, ScanStreaming) {
         grpc::ClientContext ctx;
         PutRequest req;
         req.set_key(GetKeyForShard0(i));
-        req.set_value("v" + std::to_string(i));
+        req.mutable_value()->set_content("v" + std::to_string(i));
         PutResponse resp;
         auto s = stub->Put(&ctx, req, &resp);
         ASSERT_TRUE(s.ok());
