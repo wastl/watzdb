@@ -290,14 +290,24 @@ void GrpcRpcListener::shutdown() {
     auto* reactor = context->DefaultReactor();
     if (!outer_->handler_) {
         LOG(ERROR) << "gRPC RAFT: No handler registered";
-        reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+        // Return a FAILED response to let peer handle it gracefully
+        nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(0, nuraft::msg_type::append_entries_response, -1, -1, 0L, false);
+        resp->set_result_code(nuraft::cmd_result_code::FAILED);
+        auto buf = SerializeResp(resp);
+        response->set_payload(buf->data_begin(), buf->size());
+        reactor->Finish(::grpc::Status::OK);
         return reactor;
     }
 
     auto req = DeserializeReq(request->payload().data(), request->payload().size());
     if (!req) {
         LOG(ERROR) << "gRPC RAFT: Failed to deserialize request";
-        reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Bad request payload"));
+        // Respond with FAILED so that sender can retry/backoff instead of transport error
+        nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(0, nuraft::msg_type::append_entries_response, -1, -1, 0L, false);
+        resp->set_result_code(nuraft::cmd_result_code::BAD_REQUEST);
+        auto buf = SerializeResp(resp);
+        response->set_payload(buf->data_begin(), buf->size());
+        reactor->Finish(::grpc::Status::OK);
         return reactor;
     }
 
@@ -305,13 +315,23 @@ void GrpcRpcListener::shutdown() {
     nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
     if (!srv) {
         LOG(ERROR) << "gRPC RAFT: Handler is not a raft_server instance";
-        reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+        // Return FAILED so peer treats it as RAFT-level failure
+        nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(req_ptr->get_term(), req_ptr->get_type(), req_ptr->get_dst(), req_ptr->get_src(), 0L, false);
+        resp->set_result_code(nuraft::cmd_result_code::FAILED);
+        auto buf = SerializeResp(resp);
+        response->set_payload(buf->data_begin(), buf->size());
+        reactor->Finish(::grpc::Status::OK);
         return reactor;
     }
 
     auto resp_res = process_req(srv, *req_ptr);
     if (!resp_res) {
-        reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Handler returned null"));
+        // Create a generic FAILED response preserving src/dst to avoid null-response path in NuRaft
+        nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(req_ptr->get_term(), req_ptr->get_type(), req_ptr->get_dst(), req_ptr->get_src(), 0L, false);
+        resp->set_result_code(nuraft::cmd_result_code::FAILED);
+        auto buf = SerializeResp(resp);
+        response->set_payload(buf->data_begin(), buf->size());
+        reactor->Finish(::grpc::Status::OK);
         return reactor;
     }
 
@@ -356,17 +376,21 @@ void GrpcRpcClient::send(nuraft::ptr<nuraft::req_msg>& req,
         std::unique_ptr<::grpc::ClientContext> context_ptr(context);
 
         if (!status.ok()) {
-            auto ex = nuraft::cs_new<nuraft::rpc_exception>(status.error_message(), local_req);
-            nuraft::ptr<nuraft::resp_msg> no_resp;
-            when_done(no_resp, ex);
+            // Synthesize a FAILED response so NuRaft can handle transport errors uniformly
+            auto r = nuraft::cs_new<nuraft::resp_msg>(local_req->get_term(), local_req->get_type(), local_req->get_dst(), local_req->get_src(), 0L, false);
+            r->set_result_code(nuraft::cmd_result_code::FAILED);
+            nuraft::ptr<nuraft::rpc_exception> no_ex;
+            when_done(r, no_ex);
             return;
         }
 
         auto resp = DeserializeResp(reply_ptr->payload().data(), reply_ptr->payload().size());
         if (!resp) {
-            auto ex = nuraft::cs_new<nuraft::rpc_exception>(std::string("Invalid response payload"), local_req);
-            nuraft::ptr<nuraft::resp_msg> no_resp;
-            when_done(no_resp, ex);
+            // Treat as FAILED response to avoid null callback path
+            auto r = nuraft::cs_new<nuraft::resp_msg>(local_req->get_term(), local_req->get_type(), local_req->get_dst(), local_req->get_src(), 0L, false);
+            r->set_result_code(nuraft::cmd_result_code::FAILED);
+            nuraft::ptr<nuraft::rpc_exception> no_ex;
+            when_done(r, no_ex);
             return;
         }
 
