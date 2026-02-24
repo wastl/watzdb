@@ -47,6 +47,8 @@ namespace watzdb::raft {
         int election_timeout_upper_ms = 4000;
         /** @brief Snapshot threshold (number of log entries). */
         int snapshot_threshold = 1000;
+        /** @brief Number of log entries to keep beyond the last snapshot (0 = 2x snapshot_threshold). */
+        int reserved_log_items = 0;
         /** @brief Whether this node is a witness (no-op apply, cannot be leader). */
         bool is_witness = false;
     };

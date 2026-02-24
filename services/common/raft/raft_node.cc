@@ -4,6 +4,9 @@
 #include "absl_nuraft_logger.h"
 #include "absl/log/log.h"
 #include "grpc_transport.h"
+#include <fstream>
+#include <filesystem>
+#include <iostream>
 
 namespace watzdb::raft {
     class StateMachineProxy : public StateMachine {
@@ -17,7 +20,13 @@ namespace watzdb::raft {
             RaftLogEntry entry;
             if (data.size() == 0)
                 return nullptr;
-            if (!entry.ParseFromArray(data.data(), data.size() - 1)) {
+            // Parse application entry payload. Prefer exact size, but tolerate a legacy
+            // trailing null terminator if present (older code appended one byte 0).
+            bool parsed = entry.ParseFromArray(data.data(), static_cast<int>(data.size()));
+            if (!parsed && data.size() > 0 && data.data()[data.size() - 1] == 0) {
+                parsed = entry.ParseFromArray(data.data(), static_cast<int>(data.size() - 1));
+            }
+            if (!parsed) {
                 // Non-application entries may reach here with non-zero payload sizes; ignore gracefully.
                 LOG(WARNING) << "Ignoring non-application Raft log at index " << log_idx << " (parse failed)";
                 return nullptr;
@@ -33,6 +42,12 @@ namespace watzdb::raft {
         }
 
         // Snapshot plumbing: keep snapshot bytes in memory for send/receive.
+        void RestoreSnapshotMeta(nuraft::ptr<nuraft::snapshot> snap) {
+            std::lock_guard<std::mutex> lk(snapshot_mu_);
+            last_snapshot_ = snap;
+            last_committed_idx_ = snap->get_last_log_idx();
+        }
+
         void save_snapshot_data(nuraft::snapshot& /*s*/, const nuraft::ulong offset, nuraft::buffer& data) override {
             // Receiving snapshot chunks from leader when syncing
             std::lock_guard<std::mutex> lk(snapshot_mu_);
@@ -41,15 +56,16 @@ namespace watzdb::raft {
             snapshot_bytes_.insert(snapshot_bytes_.end(), data.data_begin(), data.data_begin() + n);
         }
 
-        int read_snapshot_data(nuraft::snapshot& /*s*/, const nuraft::ulong offset, nuraft::buffer& data) override {
+        int read_snapshot_data(nuraft::snapshot& s, const nuraft::ulong offset, nuraft::buffer& data) override {
             // Sending our snapshot bytes to a follower.
             std::lock_guard<std::mutex> lk(snapshot_mu_);
             if (offset >= snapshot_bytes_.size()) return 0;
             size_t remain = snapshot_bytes_.size() - static_cast<size_t>(offset);
             size_t to_copy = std::min(static_cast<size_t>(data.size()), remain);
             std::memcpy(data.data_begin(), snapshot_bytes_.data() + offset, to_copy);
+            // Reset position to 0 so NuRaft serializes from the beginning of the buffer.
+            // (snapshot_sync_req::serialize uses data_->size() - data_->pos() for length)
             data.pos(0);
-            data.pos(to_copy);
             return static_cast<int>(to_copy);
         }
 
@@ -83,9 +99,21 @@ namespace watzdb::raft {
             {
                 std::lock_guard<std::mutex> lk(snapshot_mu_);
                 snapshot_bytes_.assign(bytes.begin(), bytes.end());
+                // Use raw_binary snapshot type so NuRaft calls read_snapshot_data /
+                // save_snapshot_data (our implementation) instead of the logical
+                // object interface (read_logical_snp_obj) which we do not implement.
+                s.set_type(nuraft::snapshot::raw_binary);
+                // NuRaft requires size >= 1 for raw_binary snapshots; use a
+                // single null byte as a placeholder when there is no app state.
+                if (snapshot_bytes_.empty()) snapshot_bytes_.push_back(0);
+                // Set the snapshot size so NuRaft knows how many bytes to read
+                // via read_snapshot_data when syncing to a new follower.
+                s.set_size(snapshot_bytes_.size());
                 auto buf = s.serialize();
                 last_snapshot_ = nuraft::snapshot::deserialize(*buf);
             }
+            // Persist snapshot metadata so we can restore it after restart.
+            node_->SaveSnapshotMeta(s);
             if (when_done) {
                 nuraft::ptr<std::exception> err;
                 bool res = true;
@@ -104,6 +132,42 @@ namespace watzdb::raft {
           registry_(config.registry) {
     }
 
+    void RaftNode::SaveSnapshotMeta(nuraft::snapshot& s) {
+        if (config_.log_path.empty()) return;
+        std::string meta_path = config_.log_path + ".snapshot";
+        nuraft::ptr<nuraft::buffer> buf = s.serialize();
+        std::ofstream ofs(meta_path, std::ios::binary | std::ios::trunc);
+        if (ofs) {
+            ofs.write(reinterpret_cast<const char*>(buf->data_begin()), buf->size());
+            ofs.flush();
+            LOG(INFO) << "RAFT (" << srv_id_ << "): Saved snapshot meta (last_log_idx="
+                      << s.get_last_log_idx() << ", last_log_term=" << s.get_last_log_term() << ")";
+        } else {
+            LOG(ERROR) << "RAFT (" << srv_id_ << "): Failed to save snapshot meta to " << meta_path;
+        }
+    }
+
+    nuraft::ptr<nuraft::snapshot> RaftNode::LoadSnapshotMeta() {
+        if (config_.log_path.empty()) return nullptr;
+        std::string meta_path = config_.log_path + ".snapshot";
+        if (!std::filesystem::exists(meta_path)) return nullptr;
+        std::ifstream ifs(meta_path, std::ios::binary);
+        if (!ifs) return nullptr;
+        ifs.seekg(0, std::ios::end);
+        size_t size = ifs.tellg();
+        ifs.seekg(0, std::ios::beg);
+        if (size == 0) return nullptr;
+        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(size);
+        ifs.read(reinterpret_cast<char*>(buf->data_begin()), size);
+        if (!ifs) return nullptr;
+        auto snap = nuraft::snapshot::deserialize(*buf);
+        if (snap) {
+            LOG(INFO) << "RAFT (" << srv_id_ << "): Restored snapshot meta (last_log_idx="
+                      << snap->get_last_log_idx() << ", last_log_term=" << snap->get_last_log_term() << ")";
+        }
+        return snap;
+    }
+
     RaftNode::~RaftNode() {
         auto st = Shutdown();
         if (!st.ok()) {
@@ -119,6 +183,15 @@ namespace watzdb::raft {
         }
 
         sm_ = nuraft::cs_new<StateMachineProxy>(this, registry_, name_);
+        // Restore persisted snapshot metadata so NuRaft knows the last snapshot
+        // index and does not re-apply already-committed log entries on restart.
+        {
+            auto snap = LoadSnapshotMeta();
+            if (snap) {
+                auto* proxy = static_cast<StateMachineProxy*>(sm_.get());
+                proxy->RestoreSnapshotMeta(snap);
+            }
+        }
         smgr_ = nuraft::cs_new<StateManager>(srv_id_, endpoint_, config_.seed_endpoint, config_.log_path);
 
         if (config_.log_mode == LogMode::DISK) {
@@ -147,6 +220,12 @@ namespace watzdb::raft {
         params.election_timeout_lower_bound_ = config_.election_timeout_lower_ms;
         params.election_timeout_upper_bound_ = config_.election_timeout_upper_ms;
         params.snapshot_distance_ = config_.snapshot_threshold;
+        // Keep only a small window of log entries beyond the last snapshot.
+        // NuRaft default is 100000 which causes unbounded log growth.
+        // We keep 2x the snapshot threshold as a safety margin unless overridden.
+        params.reserved_log_items_ = (config_.reserved_log_items > 0)
+            ? static_cast<nuraft::ulong>(config_.reserved_log_items)
+            : static_cast<nuraft::ulong>(config_.snapshot_threshold) * 2;
         params.auto_forwarding_ = config_.auto_forwarding;
         params.return_method_ = nuraft::raft_params::async_handler;
 
@@ -240,10 +319,10 @@ namespace watzdb::raft {
             return absl::FailedPreconditionError("RaftNode not initialized");
 
         size_t size = entry.ByteSizeLong();
-        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(size + 1);
-        entry.SerializeToArray(buf->data(), size);
-        buf->pos(size);
-        buf->put((nuraft::byte)0);
+        nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(size);
+        if (size > 0) {
+            entry.SerializeToArray(buf->data_begin(), static_cast<int>(size));
+        }
         buf->pos(0);
 
         auto result = raft_instance_->append_entries({buf});

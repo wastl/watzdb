@@ -381,3 +381,9 @@ gRPC transport for NuRaft: it seems we can use a structured and typed proto mess
 (nuraft::req_msg) and a response nuraft::resp_msg instead of using raw bytes (nuraft::buffer). Let's do that instead of
 using a proprietary format. Please define proto messages for the request and response in watzdb/proto/raft.proto and
 change the gRPC transport code accordingly.
+----
+The message format for the RAFT protocol in raft.proto is not consistent with the format used in the NuRaft library and
+pretty chaotic. We have many different msg_type types for raft messages that we could turn into proto enums and
+appropriate, non-overloaded proto messages used in Raft messages. For example, we could have a message type for
+AppendEntriesRequest and AppendEntriesResponse, a message type for InstallSnapshotRequest and InstallSnapshotResponse,
+etc. Can you please clean up the message format in raft.proto?

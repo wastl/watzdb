@@ -17,7 +17,6 @@ namespace watzdb {
 static void RecordProxyRpc(const std::string& method, const std::string& status, double latency_ms, const google::protobuf::Message* req, const google::protobuf::Message* res) {
     std::string req_text, res_text;
     google::protobuf::TextFormat::Printer printer;
-    printer.SetSingleLineMode(true);
     if (req) printer.PrintToString(*req, &req_text);
     if (res) printer.PrintToString(*res, &res_text);
     Metrics::Get().RecordRpc("WatzupProxy", method, status, latency_ms, req_text, res_text, true);
@@ -954,7 +953,6 @@ void WatzupProxyImpl::ReportToWatzmann() {
                 
                 std::string req_str, res_str;
                 google::protobuf::TextFormat::Printer printer;
-                printer.SetSingleLineMode(true);
                 printer.PrintToString(req, &req_str);
                 printer.PrintToString(resp, &res_str);
                 Metrics::Get().RecordRpc("Watzmann", "RegisterWatzup", success ? "OK" : "Error", 0.0, req_str, res_str, false);

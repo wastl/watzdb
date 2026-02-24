@@ -6,7 +6,9 @@
 #include <libnuraft/buffer_serializer.hxx>
 #include <libnuraft/resp_msg.hxx>
 #include <libnuraft/raft_server_handler.hxx>
+#include <libnuraft/snapshot_sync_req.hxx>
 #include <chrono>
+#include <iostream>
 
 namespace watzdb::raft {
     // Apache 2.0 Notice: The following serialization logic is derived from
@@ -49,54 +51,114 @@ namespace watzdb::raft {
         }
     }
 
+    void FillHeaderFromMsg(const nuraft::msg_base& msg, ::watzdb::RaftMessageHeader* out) {
+        out->set_term(msg.get_term());
+        out->set_src(msg.get_src());
+        out->set_dst(msg.get_dst());
+    }
+
+    void FillMsgFromHeader(const ::watzdb::RaftMessageHeader& header, nuraft::msg_base& msg) {
+        // msg_base doesn't have setters for these, they are usually set in constructor.
+        // But we can use this to verify if needed or just use the header values.
+    }
+
+    watzdb::RaftResultCode ToProtoResultCode(nuraft::cmd_result_code rc) {
+        return static_cast<watzdb::RaftResultCode>(static_cast<int32_t>(rc));
+    }
+
+    nuraft::cmd_result_code FromProtoResultCode(watzdb::RaftResultCode rc) {
+        return static_cast<nuraft::cmd_result_code>(static_cast<int32_t>(rc));
+    }
+
+    void FillProtoFromLogEntry(const nuraft::ptr<nuraft::log_entry>& entry, ::watzdb::NuRaftLogEntryWire* out) {
+        if (!entry) return;
+        out->set_term(entry->get_term());
+        out->set_val_type(static_cast<uint32_t>(entry->get_val_type()));
+        out->set_timestamp(entry->get_timestamp());
+        
+        watzdb::RaftLogEntry app;
+        const void* data = entry->get_buf().data_begin();
+        size_t len = entry->get_buf().size();
+        if (len > 0 && app.ParseFromArray(data, static_cast<int>(len))) {
+            *out->mutable_app_log() = app;
+        } else {
+            out->set_raw(std::string(static_cast<const char*>(data), len));
+        }
+    }
+
+    nuraft::ptr<nuraft::log_entry> BuildLogEntryFromProto(const ::watzdb::NuRaftLogEntryWire& in) {
+        std::string bytes;
+        if (in.has_app_log()) {
+            in.app_log().SerializeToString(&bytes);
+        } else if (in.has_raw()) {
+            bytes = in.raw();
+        }
+        nuraft::ptr<nuraft::buffer> data_buf = nuraft::buffer::alloc(bytes.size());
+        if (!bytes.empty()) {
+            ::memcpy(data_buf->data_begin(), bytes.data(), bytes.size());
+        }
+        data_buf->pos(0);
+        return nuraft::cs_new<nuraft::log_entry>(
+            in.term(), data_buf, static_cast<nuraft::log_val_type>(in.val_type()), in.timestamp());
+    }
+
     void FillProtoFromReq(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftMessageRequest* out) {
         if (!out)
             return;
         out->Clear();
-        out->set_type((int32_t)req->get_type());
-        out->set_src(req->get_src());
-        out->set_dst(req->get_dst());
-        out->set_term(req->get_term());
+        out->set_type(static_cast<::watzdb::RaftMessageType>(req->get_type()));
+        FillHeaderFromMsg(*req, out->mutable_header());
         out->set_last_log_term(req->get_last_log_term());
         out->set_last_log_idx(req->get_last_log_idx());
         out->set_commit_idx(req->get_commit_idx());
 
-        for (auto& entry : req->log_entries()) {
-            ::watzdb::NuRaftLogEntryWire* e = out->add_entries();
-            e->set_term(entry->get_term());
-            e->set_val_type((uint32_t)entry->get_val_type());
-            e->set_timestamp(entry->get_timestamp());
-            watzdb::RaftLogEntry app;
-            const void* data = entry->get_buf().data_begin();
-            size_t len = entry->get_buf().size();
-            if (len > 0 && app.ParseFromArray(data, (int)len)) {
-                *e->mutable_app_log() = app;
-            } else {
-                e->set_raw(std::string((const char*)data, len));
+        if (req->get_type() == nuraft::install_snapshot_request) {
+            if (!req->log_entries().empty()) {
+                nuraft::ptr<nuraft::log_entry> entry = req->log_entries().at(0);
+                if (entry) {
+                    nuraft::ptr<nuraft::buffer> buf = entry->get_buf_ptr();
+                    if (buf) {
+                        buf->pos(0);
+                        try {
+                            auto snp_req = nuraft::snapshot_sync_req::deserialize(*buf);
+                            if (snp_req) {
+                                out->set_snapshot_offset(snp_req->get_offset());
+                                out->set_snapshot_done(snp_req->is_done());
+                                auto& data_buf = snp_req->get_data();
+                                out->set_snapshot_data(data_buf.data_begin(), data_buf.size());
+                            }
+                        } catch (...) {
+                            LOG(ERROR) << "gRPC RAFT: Failed to deserialize snapshot_sync_req";
+                        }
+                    }
+                }
+            }
+        } else {
+            for (auto& entry : req->log_entries()) {
+                FillProtoFromLogEntry(entry, out->add_entries());
             }
         }
     }
 
-    std::unique_ptr<nuraft::req_msg> BuildReqFromProto(const ::watzdb::RaftMessageRequest& in) {
-        auto req = std::make_unique<nuraft::req_msg>(
-            in.term(), (nuraft::msg_type)in.type(), in.src(), in.dst(),
+    nuraft::ptr<nuraft::req_msg> BuildReqFromProto(const ::watzdb::RaftMessageRequest& in) {
+        auto req = nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), static_cast<nuraft::msg_type>(in.type()), in.header().src(), in.header().dst(),
             in.last_log_term(), in.last_log_idx(), in.commit_idx());
 
-        for (const auto& e : in.entries()) {
-            std::string bytes;
-            if (e.has_app_log()) {
-                e.app_log().SerializeToString(&bytes);
-            } else if (e.has_raw()) {
-                bytes = e.raw();
+        if (in.type() == watzdb::INSTALL_SNAPSHOT_REQUEST) {
+            nuraft::ptr<nuraft::buffer> data_buf = nuraft::buffer::alloc(in.snapshot_data().size());
+            if (!in.snapshot_data().empty()) {
+                ::memcpy(data_buf->data_begin(), in.snapshot_data().data(), in.snapshot_data().size());
             }
-            nuraft::ptr<nuraft::buffer> data_buf = nuraft::buffer::alloc(bytes.size());
-            if (!bytes.empty()) {
-                ::memcpy(data_buf->data_begin(), bytes.data(), bytes.size());
-            }
-            data_buf->pos(0);
-            auto le = nuraft::cs_new<nuraft::log_entry>(
-                e.term(), data_buf, (nuraft::log_val_type)e.val_type(), e.timestamp());
+            auto snp_req = nuraft::cs_new<nuraft::snapshot_sync_req>(
+                nullptr, in.snapshot_offset(), data_buf, in.snapshot_done());
+            auto serialized_snp = snp_req->serialize();
+            auto le = nuraft::cs_new<nuraft::log_entry>(in.header().term(), serialized_snp, nuraft::snp_sync_req);
             req->log_entries().push_back(le);
+        } else {
+            for (const auto& e : in.entries()) {
+                req->log_entries().push_back(BuildLogEntryFromProto(e));
+            }
         }
         return req;
     }
@@ -105,22 +167,358 @@ namespace watzdb::raft {
         if (!out)
             return;
         out->Clear();
-        out->set_type((int32_t)resp->get_type());
-        out->set_src(resp->get_src());
-        out->set_dst(resp->get_dst());
-        out->set_term(resp->get_term());
+        out->set_type(static_cast<::watzdb::RaftMessageType>(resp->get_type()));
+        FillHeaderFromMsg(*resp, out->mutable_header());
         out->set_next_idx(resp->get_next_idx());
         out->set_accepted(resp->get_accepted());
-        out->set_result_code((int32_t)resp->get_result_code());
+        out->set_result_code(ToProtoResultCode(resp->get_result_code()));
         out->set_next_batch_size_hint_in_bytes(resp->get_next_batch_size_hint_in_bytes());
     }
 
     std::unique_ptr<nuraft::resp_msg> BuildRespFromProto(const ::watzdb::RaftMessageResponse& in) {
         auto resp = std::make_unique<nuraft::resp_msg>(
-            in.term(), (nuraft::msg_type)in.type(), in.src(), in.dst(),
+            in.header().term(), static_cast<nuraft::msg_type>(in.type()), in.header().src(), in.header().dst(),
             in.next_idx(), in.accepted());
-        resp->set_result_code((nuraft::cmd_result_code)in.result_code());
+        resp->set_result_code(FromProtoResultCode(in.result_code()));
         resp->set_next_batch_size_hint_in_bytes(in.next_batch_size_hint_in_bytes());
+        return resp;
+    }
+
+    // New specialized conversion helpers
+
+    void FillAppendEntriesRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftAppendEntriesRequest* out) {
+        if (!req) return;
+        FillHeaderFromMsg(*req, out->mutable_header());
+        out->set_last_log_term(req->get_last_log_term());
+        out->set_last_log_idx(req->get_last_log_idx());
+        out->set_commit_idx(req->get_commit_idx());
+        for (auto& entry : req->log_entries()) {
+            if (entry) FillProtoFromLogEntry(entry, out->add_entries());
+        }
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromAppendEntries(const ::watzdb::RaftAppendEntriesRequest& in) {
+        auto req = nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::append_entries_request, in.header().src(), in.header().dst(),
+            in.last_log_term(), in.last_log_idx(), in.commit_idx());
+        for (const auto& e : in.entries()) {
+            req->log_entries().push_back(BuildLogEntryFromProto(e));
+        }
+        return req;
+    }
+
+    void FillAppendEntriesResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftAppendEntriesResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+        out->set_next_idx(resp->get_next_idx());
+        out->set_accepted(resp->get_accepted());
+        out->set_result_code(ToProtoResultCode(resp->get_result_code()));
+        out->set_next_batch_size_hint_in_bytes(resp->get_next_batch_size_hint_in_bytes());
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromAppendEntries(const ::watzdb::RaftAppendEntriesResponse& in) {
+        auto resp = nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::append_entries_response, in.header().src(), in.header().dst(),
+            in.next_idx(), in.accepted());
+        resp->set_result_code(FromProtoResultCode(in.result_code()));
+        resp->set_next_batch_size_hint_in_bytes(in.next_batch_size_hint_in_bytes());
+        return resp;
+    }
+    
+    // InstallSnapshot specialized conversion
+    void FillInstallSnapshotRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftInstallSnapshotRequest* out) {
+        if (!req) return;
+        FillHeaderFromMsg(*req, out->mutable_header());
+        out->set_last_log_term(req->get_last_log_term());
+        out->set_last_log_idx(req->get_last_log_idx());
+        out->set_commit_idx(req->get_commit_idx());
+        
+        if (!req->log_entries().empty()) {
+            nuraft::ptr<nuraft::log_entry> entry = req->log_entries().at(0);
+            if (entry) {
+                nuraft::ptr<nuraft::buffer> buf = entry->get_buf_ptr();
+                if (buf) {
+                    buf->pos(0);
+                    try {
+                        auto snp_req = nuraft::snapshot_sync_req::deserialize(*buf);
+                        if (snp_req) {
+                            out->set_snapshot_offset(snp_req->get_offset());
+                            out->set_snapshot_done(snp_req->is_done());
+                            auto& data_buf = snp_req->get_data();
+                            out->set_snapshot_data(data_buf.data_begin(), data_buf.size());
+                        }
+                    } catch (...) {
+                        LOG(ERROR) << "gRPC RAFT: Failed to deserialize snapshot_sync_req";
+                    }
+                }
+            }
+        }
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromInstallSnapshot(const ::watzdb::RaftInstallSnapshotRequest& in) {
+        auto req = nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::install_snapshot_request, in.header().src(), in.header().dst(),
+            in.last_log_term(), in.last_log_idx(), in.commit_idx());
+
+        nuraft::ptr<nuraft::buffer> data_buf = nuraft::buffer::alloc(in.snapshot_data().size());
+        if (!in.snapshot_data().empty()) {
+            ::memcpy(data_buf->data_begin(), in.snapshot_data().data(), in.snapshot_data().size());
+        }
+        auto snp_req = nuraft::cs_new<nuraft::snapshot_sync_req>(
+            nullptr, in.snapshot_offset(), data_buf, in.snapshot_done());
+        auto serialized_snp = snp_req->serialize();
+        auto le = nuraft::cs_new<nuraft::log_entry>(in.header().term(), serialized_snp, nuraft::snp_sync_req);
+        req->log_entries().push_back(le);
+        return req;
+    }
+
+    void FillInstallSnapshotResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftInstallSnapshotResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+        out->set_next_idx(resp->get_next_idx());
+        out->set_accepted(resp->get_accepted());
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromInstallSnapshot(const ::watzdb::RaftInstallSnapshotResponse& in) {
+        auto resp = nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::install_snapshot_response, in.header().src(), in.header().dst(),
+            in.next_idx(), in.accepted());
+        return resp;
+    }
+
+    // RequestVote specialized conversion
+    void FillRequestVoteRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftRequestVoteRequest* out) {
+        FillHeaderFromMsg(*req, out->mutable_header());
+        out->set_last_log_term(req->get_last_log_term());
+        out->set_last_log_idx(req->get_last_log_idx());
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromRequestVote(const ::watzdb::RaftRequestVoteRequest& in) {
+        return nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::request_vote_request, in.header().src(), in.header().dst(),
+            in.last_log_term(), in.last_log_idx(), 0);
+    }
+
+    void FillRequestVoteResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftRequestVoteResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+        out->set_accepted(resp->get_accepted());
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromRequestVote(const ::watzdb::RaftRequestVoteResponse& in) {
+        auto resp = nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::request_vote_response, in.header().src(), in.header().dst(),
+            0, in.accepted());
+        return resp;
+    }
+    
+    // AddServer specialized conversion
+    void FillAddServerRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftAddServerRequest* out) {
+        FillHeaderFromMsg(*req, out->mutable_header());
+        for (auto& entry : req->log_entries()) {
+            FillProtoFromLogEntry(entry, out->add_entries());
+        }
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromAddServer(const ::watzdb::RaftAddServerRequest& in) {
+        auto req = nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::add_server_request, in.header().src(), in.header().dst(),
+            0, 0, 0);
+        for (const auto& e : in.entries()) {
+            req->log_entries().push_back(BuildLogEntryFromProto(e));
+        }
+        return req;
+    }
+
+    void FillAddServerResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftAddServerResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+        out->set_next_idx(resp->get_next_idx());
+        out->set_accepted(resp->get_accepted());
+        out->set_result_code(ToProtoResultCode(resp->get_result_code()));
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromAddServer(const ::watzdb::RaftAddServerResponse& in) {
+        auto resp = nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::add_server_response, in.header().src(), in.header().dst(),
+            in.next_idx(), in.accepted());
+        resp->set_result_code(FromProtoResultCode(in.result_code()));
+        return resp;
+    }
+
+    // RemoveServer specialized conversion
+    void FillRemoveServerRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftRemoveServerRequest* out) {
+        FillHeaderFromMsg(*req, out->mutable_header());
+        for (auto& entry : req->log_entries()) {
+            FillProtoFromLogEntry(entry, out->add_entries());
+        }
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromRemoveServer(const ::watzdb::RaftRemoveServerRequest& in) {
+        auto req = nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::remove_server_request, in.header().src(), in.header().dst(),
+            0, 0, 0);
+        for (const auto& e : in.entries()) {
+            req->log_entries().push_back(BuildLogEntryFromProto(e));
+        }
+        return req;
+    }
+
+    void FillRemoveServerResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftRemoveServerResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+        out->set_next_idx(resp->get_next_idx());
+        out->set_accepted(resp->get_accepted());
+        out->set_result_code(ToProtoResultCode(resp->get_result_code()));
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromRemoveServer(const ::watzdb::RaftRemoveServerResponse& in) {
+        auto resp = nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::remove_server_response, in.header().src(), in.header().dst(),
+            in.next_idx(), in.accepted());
+        resp->set_result_code(FromProtoResultCode(in.result_code()));
+        return resp;
+    }
+
+    // SyncLog specialized conversion
+    void FillSyncLogRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftSyncLogRequest* out) {
+        FillHeaderFromMsg(*req, out->mutable_header());
+        out->set_last_log_term(req->get_last_log_term());
+        out->set_last_log_idx(req->get_last_log_idx());
+        out->set_commit_idx(req->get_commit_idx());
+        for (auto& entry : req->log_entries()) {
+            FillProtoFromLogEntry(entry, out->add_entries());
+        }
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromSyncLog(const ::watzdb::RaftSyncLogRequest& in) {
+        auto req = nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::sync_log_request, in.header().src(), in.header().dst(),
+            in.last_log_term(), in.last_log_idx(), in.commit_idx());
+        for (const auto& e : in.entries()) {
+            req->log_entries().push_back(BuildLogEntryFromProto(e));
+        }
+        return req;
+    }
+
+    void FillSyncLogResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftSyncLogResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+        out->set_next_idx(resp->get_next_idx());
+        out->set_accepted(resp->get_accepted());
+        out->set_result_code(ToProtoResultCode(resp->get_result_code()));
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromSyncLog(const ::watzdb::RaftSyncLogResponse& in) {
+        auto resp = nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::sync_log_response, in.header().src(), in.header().dst(),
+            in.next_idx(), in.accepted());
+        resp->set_result_code(FromProtoResultCode(in.result_code()));
+        return resp;
+    }
+
+    // JoinCluster specialized conversion
+    void FillJoinClusterRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftJoinClusterInternalRequest* out) {
+        FillHeaderFromMsg(*req, out->mutable_header());
+        for (auto& entry : req->log_entries()) {
+            FillProtoFromLogEntry(entry, out->add_entries());
+        }
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromJoinCluster(const ::watzdb::RaftJoinClusterInternalRequest& in) {
+        auto req = nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::join_cluster_request, in.header().src(), in.header().dst(),
+            0, 0, 0);
+        for (const auto& e : in.entries()) {
+            req->log_entries().push_back(BuildLogEntryFromProto(e));
+        }
+        return req;
+    }
+
+    void FillJoinClusterResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftJoinClusterInternalResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+        out->set_next_idx(resp->get_next_idx());
+        out->set_accepted(resp->get_accepted());
+        out->set_result_code(ToProtoResultCode(resp->get_result_code()));
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromJoinCluster(const ::watzdb::RaftJoinClusterInternalResponse& in) {
+        auto resp = nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::join_cluster_response, in.header().src(), in.header().dst(),
+            in.next_idx(), in.accepted());
+        resp->set_result_code(FromProtoResultCode(in.result_code()));
+        return resp;
+    }
+
+    // LeaveCluster specialized conversion
+    void FillLeaveClusterRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftLeaveClusterInternalRequest* out) {
+        FillHeaderFromMsg(*req, out->mutable_header());
+        for (auto& entry : req->log_entries()) {
+            FillProtoFromLogEntry(entry, out->add_entries());
+        }
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromLeaveCluster(const ::watzdb::RaftLeaveClusterInternalRequest& in) {
+        auto req = nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::leave_cluster_request, in.header().src(), in.header().dst(),
+            0, 0, 0);
+        for (const auto& e : in.entries()) {
+            req->log_entries().push_back(BuildLogEntryFromProto(e));
+        }
+        return req;
+    }
+
+    void FillLeaveClusterResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftLeaveClusterInternalResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+        out->set_next_idx(resp->get_next_idx());
+        out->set_accepted(resp->get_accepted());
+        out->set_result_code(ToProtoResultCode(resp->get_result_code()));
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromLeaveCluster(const ::watzdb::RaftLeaveClusterInternalResponse& in) {
+        auto resp = nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::leave_cluster_response, in.header().src(), in.header().dst(),
+            in.next_idx(), in.accepted());
+        resp->set_result_code(FromProtoResultCode(in.result_code()));
+        return resp;
+    }
+
+    // Ping specialized conversion
+    void FillPingRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftPingRequest* out) {
+        FillHeaderFromMsg(*req, out->mutable_header());
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromPing(const ::watzdb::RaftPingRequest& in) {
+        return nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::ping_request, in.header().src(), in.header().dst(),
+            0, 0, 0);
+    }
+
+    void FillPingResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftPingResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromPing(const ::watzdb::RaftPingResponse& in) {
+        return nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::ping_response, in.header().src(), in.header().dst());
+    }
+
+    // PreVote specialized conversion
+    void FillPreVoteRequest(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftPreVoteRequest* out) {
+        FillHeaderFromMsg(*req, out->mutable_header());
+        out->set_last_log_term(req->get_last_log_term());
+        out->set_last_log_idx(req->get_last_log_idx());
+    }
+
+    nuraft::ptr<nuraft::req_msg> BuildReqFromPreVote(const ::watzdb::RaftPreVoteRequest& in) {
+        return nuraft::cs_new<nuraft::req_msg>(
+            in.header().term(), nuraft::pre_vote_request, in.header().src(), in.header().dst(),
+            in.last_log_term(), in.last_log_idx(), 0);
+    }
+
+    void FillPreVoteResponse(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftPreVoteResponse* out) {
+        FillHeaderFromMsg(*resp, out->mutable_header());
+        out->set_accepted(resp->get_accepted());
+    }
+
+    nuraft::ptr<nuraft::resp_msg> BuildRespFromPreVote(const ::watzdb::RaftPreVoteResponse& in) {
+        auto resp = nuraft::cs_new<nuraft::resp_msg>(
+            in.header().term(), nuraft::pre_vote_response, in.header().src(), in.header().dst(),
+            0, in.accepted());
         return resp;
     }
 
@@ -146,6 +544,11 @@ namespace watzdb::raft {
 
         std::string address = std::string("0.0.0.0:") + std::to_string(port_);
         builder_.AddListeningPort(address, ::grpc::InsecureServerCredentials());
+        {
+            std::vector<std::unique_ptr<grpc::experimental::ServerInterceptorFactoryInterface>> creators;
+            creators.push_back(std::make_unique<TracingInterceptorFactory>());
+            builder_.experimental().SetInterceptorCreators(std::move(creators));
+        }
         builder_.SetMaxReceiveMessageSize(1024 * 1024 * 100);
         builder_.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
         builder_.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
@@ -189,61 +592,260 @@ namespace watzdb::raft {
                                                                           ::watzdb::RaftMessageResponse* response) {
         auto* reactor = context->DefaultReactor();
         if (!outer_->handler_) {
-            LOG(ERROR) << "gRPC RAFT: No handler registered";
-            // Attempt to build request to get type for response synthesis
-            auto req = BuildReqFromProto(*request);
-            nuraft::msg_type resp_type = nuraft::msg_type::append_entries_response;
-            if (req)
-                resp_type = get_resp_type(req->get_type());
-
-            // Return a FAILED response to let peer handle it gracefully
-            nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(
-                req ? req->get_term() : 0, resp_type, req ? req->get_dst() : -1, req ? req->get_src() : -1, 0L, false);
+            nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(0, nuraft::append_entries_response, -1, -1, 0L, false);
             resp->set_result_code(nuraft::cmd_result_code::FAILED);
             FillProtoFromResp(resp, response);
             reactor->Finish(::grpc::Status::OK);
             return reactor;
         }
-
         auto req = BuildReqFromProto(*request);
-        if (!req) {
-            LOG(ERROR) << "gRPC RAFT: Failed to build request from proto";
-            // Respond with FAILED so that sender can retry/backoff instead of transport error
-            nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(
-                0, nuraft::msg_type::append_entries_response, -1, -1, 0L, false);
-            resp->set_result_code(nuraft::cmd_result_code::BAD_REQUEST);
-            FillProtoFromResp(resp, response);
-            reactor->Finish(::grpc::Status::OK);
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        auto resp_res = process_req(srv, *req);
+        if (!resp_res) {
+            resp_res = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), get_resp_type(req->get_type()), req->get_dst(), req->get_src(), 0L, false);
+            resp_res->set_result_code(nuraft::cmd_result_code::FAILED);
+        }
+        FillProtoFromResp(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
+
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::AppendEntries(::grpc::CallbackServerContext* context,
+                                                                            const ::watzdb::RaftAppendEntriesRequest* request,
+                                                                            ::watzdb::RaftAppendEntriesResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
             return reactor;
         }
-
-        nuraft::ptr<nuraft::req_msg> req_ptr(req.release());
         nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
         if (!srv) {
-            LOG(ERROR) << "gRPC RAFT: Handler is not a raft_server instance";
-            // Return FAILED so peer treats it as RAFT-level failure
-            nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(
-                req_ptr->get_term(), get_resp_type(req_ptr->get_type()), req_ptr->get_dst(), req_ptr->get_src(), 0L,
-                false);
-            resp->set_result_code(nuraft::cmd_result_code::FAILED);
-            FillProtoFromResp(resp, response);
-            reactor->Finish(::grpc::Status::OK);
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
             return reactor;
         }
-
-        auto resp_res = process_req(srv, *req_ptr);
-        if (!resp_res) {
-            // Create a generic FAILED response preserving src/dst to avoid null-response path in NuRaft
-            nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(
-                req_ptr->get_term(), get_resp_type(req_ptr->get_type()), req_ptr->get_dst(), req_ptr->get_src(), 0L,
-                false);
-            resp->set_result_code(nuraft::cmd_result_code::FAILED);
-            FillProtoFromResp(resp, response);
-            reactor->Finish(::grpc::Status::OK);
+        auto req = BuildReqFromAppendEntries(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
             return reactor;
         }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillAppendEntriesResponse(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
 
-        FillProtoFromResp(resp_res, response);
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::RequestVote(::grpc::CallbackServerContext* context,
+                                                                          const ::watzdb::RaftRequestVoteRequest* request,
+                                                                          ::watzdb::RaftRequestVoteResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+            return reactor;
+        }
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        if (!srv) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+            return reactor;
+        }
+        auto req = BuildReqFromRequestVote(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+            return reactor;
+        }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillRequestVoteResponse(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
+
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::InstallSnapshot(::grpc::CallbackServerContext* context,
+                                                                              const ::watzdb::RaftInstallSnapshotRequest* request,
+                                                                              ::watzdb::RaftInstallSnapshotResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+            return reactor;
+        }
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        if (!srv) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+            return reactor;
+        }
+        auto req = BuildReqFromInstallSnapshot(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+            return reactor;
+        }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillInstallSnapshotResponse(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
+
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::AddServer(::grpc::CallbackServerContext* context,
+                                                                        const ::watzdb::RaftAddServerRequest* request,
+                                                                        ::watzdb::RaftAddServerResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+            return reactor;
+        }
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        if (!srv) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+            return reactor;
+        }
+        auto req = BuildReqFromAddServer(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+            return reactor;
+        }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillAddServerResponse(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
+
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::RemoveServer(::grpc::CallbackServerContext* context,
+                                                                           const ::watzdb::RaftRemoveServerRequest* request,
+                                                                           ::watzdb::RaftRemoveServerResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+            return reactor;
+        }
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        if (!srv) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+            return reactor;
+        }
+        auto req = BuildReqFromRemoveServer(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+            return reactor;
+        }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillRemoveServerResponse(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
+
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::SyncLog(::grpc::CallbackServerContext* context,
+                                                                      const ::watzdb::RaftSyncLogRequest* request,
+                                                                      ::watzdb::RaftSyncLogResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+            return reactor;
+        }
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        if (!srv) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+            return reactor;
+        }
+        auto req = BuildReqFromSyncLog(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+            return reactor;
+        }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillSyncLogResponse(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
+
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::JoinCluster(::grpc::CallbackServerContext* context,
+                                                                          const ::watzdb::RaftJoinClusterInternalRequest* request,
+                                                                          ::watzdb::RaftJoinClusterInternalResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+            return reactor;
+        }
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        if (!srv) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+            return reactor;
+        }
+        auto req = BuildReqFromJoinCluster(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+            return reactor;
+        }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillJoinClusterResponse(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
+
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::LeaveCluster(::grpc::CallbackServerContext* context,
+                                                                           const ::watzdb::RaftLeaveClusterInternalRequest* request,
+                                                                           ::watzdb::RaftLeaveClusterInternalResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+            return reactor;
+        }
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        if (!srv) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+            return reactor;
+        }
+        auto req = BuildReqFromLeaveCluster(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+            return reactor;
+        }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillLeaveClusterResponse(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
+
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::Ping(::grpc::CallbackServerContext* context,
+                                                                   const ::watzdb::RaftPingRequest* request,
+                                                                   ::watzdb::RaftPingResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+            return reactor;
+        }
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        if (!srv) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+            return reactor;
+        }
+        auto req = BuildReqFromPing(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+            return reactor;
+        }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillPingResponse(resp_res, response);
+        reactor->Finish(::grpc::Status::OK);
+        return reactor;
+    }
+
+    ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::PreVote(::grpc::CallbackServerContext* context,
+                                                                      const ::watzdb::RaftPreVoteRequest* request,
+                                                                      ::watzdb::RaftPreVoteResponse* response) {
+        auto* reactor = context->DefaultReactor();
+        if (!outer_->handler_) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+            return reactor;
+        }
+        nuraft::raft_server* srv = dynamic_cast<nuraft::raft_server*>(outer_->handler_.get());
+        if (!srv) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INTERNAL, "Invalid handler type"));
+            return reactor;
+        }
+        auto req = BuildReqFromPreVote(*request);
+        if (!req) {
+            reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+            return reactor;
+        }
+        auto resp_res = process_req(srv, *req);
+        if (resp_res) FillPreVoteResponse(resp_res, response);
         reactor->Finish(::grpc::Status::OK);
         return reactor;
     }
@@ -269,52 +871,252 @@ namespace watzdb::raft {
     void GrpcRpcClient::send(nuraft::ptr<nuraft::req_msg>& req,
                              nuraft::rpc_handler& when_done,
                              uint64_t send_timeout_ms) {
-        auto* request = new ::watzdb::RaftMessageRequest();
-        FillProtoFromReq(req, request);
-
-        auto* reply = new ::watzdb::RaftMessageResponse();
-        auto* context = new ::grpc::ClientContext();
-        if (send_timeout_ms) {
-            auto deadline = std::chrono::system_clock::now() + std::chrono::milliseconds(send_timeout_ms);
-            context->set_deadline(deadline);
+        auto deadline = std::chrono::system_clock::now() + std::chrono::milliseconds(send_timeout_ms ? send_timeout_ms : 30000);
+        
+        switch (req->get_type()) {
+            case nuraft::append_entries_request: {
+                auto* request = new ::watzdb::RaftAppendEntriesRequest();
+                FillAppendEntriesRequest(req, request);
+                auto* reply = new ::watzdb::RaftAppendEntriesResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->AppendEntries(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftAppendEntriesRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftAppendEntriesResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::append_entries_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromAppendEntries(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            case nuraft::request_vote_request: {
+                auto* request = new ::watzdb::RaftRequestVoteRequest();
+                FillRequestVoteRequest(req, request);
+                auto* reply = new ::watzdb::RaftRequestVoteResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->RequestVote(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftRequestVoteRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftRequestVoteResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::request_vote_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromRequestVote(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            case nuraft::install_snapshot_request: {
+                auto* request = new ::watzdb::RaftInstallSnapshotRequest();
+                FillInstallSnapshotRequest(req, request);
+                auto* reply = new ::watzdb::RaftInstallSnapshotResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->InstallSnapshot(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftInstallSnapshotRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftInstallSnapshotResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::install_snapshot_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromInstallSnapshot(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            case nuraft::add_server_request: {
+                auto* request = new ::watzdb::RaftAddServerRequest();
+                FillAddServerRequest(req, request);
+                auto* reply = new ::watzdb::RaftAddServerResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->AddServer(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftAddServerRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftAddServerResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::add_server_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromAddServer(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            case nuraft::remove_server_request: {
+                auto* request = new ::watzdb::RaftRemoveServerRequest();
+                FillRemoveServerRequest(req, request);
+                auto* reply = new ::watzdb::RaftRemoveServerResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->RemoveServer(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftRemoveServerRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftRemoveServerResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::remove_server_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromRemoveServer(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            case nuraft::sync_log_request: {
+                auto* request = new ::watzdb::RaftSyncLogRequest();
+                FillSyncLogRequest(req, request);
+                auto* reply = new ::watzdb::RaftSyncLogResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->SyncLog(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftSyncLogRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftSyncLogResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::sync_log_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromSyncLog(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            case nuraft::join_cluster_request: {
+                auto* request = new ::watzdb::RaftJoinClusterInternalRequest();
+                FillJoinClusterRequest(req, request);
+                auto* reply = new ::watzdb::RaftJoinClusterInternalResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->JoinCluster(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftJoinClusterInternalRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftJoinClusterInternalResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::join_cluster_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromJoinCluster(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            case nuraft::leave_cluster_request: {
+                auto* request = new ::watzdb::RaftLeaveClusterInternalRequest();
+                FillLeaveClusterRequest(req, request);
+                auto* reply = new ::watzdb::RaftLeaveClusterInternalResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->LeaveCluster(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftLeaveClusterInternalRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftLeaveClusterInternalResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::leave_cluster_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromLeaveCluster(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            case nuraft::ping_request: {
+                auto* request = new ::watzdb::RaftPingRequest();
+                FillPingRequest(req, request);
+                auto* reply = new ::watzdb::RaftPingResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->Ping(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftPingRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftPingResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::ping_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromPing(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            case nuraft::pre_vote_request: {
+                auto* request = new ::watzdb::RaftPreVoteRequest();
+                FillPreVoteRequest(req, request);
+                auto* reply = new ::watzdb::RaftPreVoteResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->PreVote(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftPreVoteRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftPreVoteResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), nuraft::pre_vote_response, req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = BuildRespFromPreVote(*reply_p);
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
+            default: {
+                auto* request = new ::watzdb::RaftMessageRequest();
+                FillProtoFromReq(req, request);
+                auto* reply = new ::watzdb::RaftMessageResponse();
+                auto* context = new ::grpc::ClientContext();
+                context->set_deadline(deadline);
+                stub_->async()->SendMessage(context, request, reply, [request, reply, context, when_done, req](::grpc::Status status) {
+                    std::unique_ptr<::watzdb::RaftMessageRequest> req_p(request);
+                    std::unique_ptr<::watzdb::RaftMessageResponse> reply_p(reply);
+                    std::unique_ptr<::grpc::ClientContext> context_p(context);
+                    nuraft::ptr<nuraft::resp_msg> r;
+                    nuraft::ptr<nuraft::rpc_exception> no_ex;
+                    if (!status.ok()) {
+                        r = nuraft::cs_new<nuraft::resp_msg>(req->get_term(), get_resp_type(req->get_type()), req->get_dst(), req->get_src(), 0L, false);
+                        r->set_result_code(nuraft::cmd_result_code::FAILED);
+                    } else {
+                        r = nuraft::ptr<nuraft::resp_msg>(BuildRespFromProto(*reply_p).release());
+                    }
+                    when_done(r, no_ex);
+                });
+                break;
+            }
         }
-
-        // Capture the request to use in when_done if needed (e.g. for exception)
-        auto local_req = req;
-
-        stub_->async()->SendMessage(context, request, reply,
-                                    [request, reply, context, when_done, local_req](::grpc::Status status) {
-                                        std::unique_ptr<::watzdb::RaftMessageRequest> req_ptr(request);
-                                        std::unique_ptr<::watzdb::RaftMessageResponse> reply_ptr(reply);
-                                        std::unique_ptr<::grpc::ClientContext> context_ptr(context);
-
-                                        if (!status.ok()) {
-                                            // Synthesize a FAILED response so NuRaft can handle transport errors uniformly
-                                            auto r = nuraft::cs_new<nuraft::resp_msg>(
-                                                local_req->get_term(), get_resp_type(local_req->get_type()),
-                                                local_req->get_dst(), local_req->get_src(), 0L, false);
-                                            r->set_result_code(nuraft::cmd_result_code::FAILED);
-                                            nuraft::ptr<nuraft::rpc_exception> no_ex;
-                                            when_done(r, no_ex);
-                                            return;
-                                        }
-
-                                        auto resp = BuildRespFromProto(*reply_ptr);
-                                        if (!resp) {
-                                            // Treat as FAILED response to avoid null callback path
-                                            auto r = nuraft::cs_new<nuraft::resp_msg>(
-                                                local_req->get_term(), get_resp_type(local_req->get_type()),
-                                                local_req->get_dst(), local_req->get_src(), 0L, false);
-                                            r->set_result_code(nuraft::cmd_result_code::FAILED);
-                                            nuraft::ptr<nuraft::rpc_exception> no_ex;
-                                            when_done(r, no_ex);
-                                            return;
-                                        }
-
-                                        nuraft::ptr<nuraft::resp_msg> resp_ptr(resp.release());
-                                        nuraft::ptr<nuraft::rpc_exception> no_ex;
-                                        when_done(resp_ptr, no_ex);
-                                    });
     }
 
     nuraft::ptr<nuraft::rpc_client> GrpcRpcClientFactory::create_client(const std::string& endpoint) {

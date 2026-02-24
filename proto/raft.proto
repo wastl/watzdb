@@ -6,6 +6,58 @@ import "watzlet.proto";
 import "watzmann.proto";
 import "common.proto";
 
+// Enum for NuRaft's msg_type (from libnuraft/msg_type.hxx)
+enum RaftMessageType {
+  RAFT_UNKNOWN_MSG = 0;
+  REQUEST_VOTE_REQUEST = 1;
+  REQUEST_VOTE_RESPONSE = 2;
+  APPEND_ENTRIES_REQUEST = 3;
+  APPEND_ENTRIES_RESPONSE = 4;
+  CLIENT_REQUEST = 5;
+  ADD_SERVER_REQUEST = 6;
+  ADD_SERVER_RESPONSE = 7;
+  REMOVE_SERVER_REQUEST = 8;
+  REMOVE_SERVER_RESPONSE = 9;
+  SYNC_LOG_REQUEST = 10;
+  SYNC_LOG_RESPONSE = 11;
+  JOIN_CLUSTER_REQUEST = 12;
+  JOIN_CLUSTER_RESPONSE = 13;
+  LEAVE_CLUSTER_REQUEST = 14;
+  LEAVE_CLUSTER_RESPONSE = 15;
+  INSTALL_SNAPSHOT_REQUEST = 16;
+  INSTALL_SNAPSHOT_RESPONSE = 17;
+  PING_REQUEST = 18;
+  PING_RESPONSE = 19;
+  PRE_VOTE_REQUEST = 20;
+  PRE_VOTE_RESPONSE = 21;
+  OTHER_REQUEST = 22;
+  OTHER_RESPONSE = 23;
+  PRIORITY_CHANGE_REQUEST = 24;
+  PRIORITY_CHANGE_RESPONSE = 25;
+  RECONNECT_REQUEST = 26;
+  RECONNECT_RESPONSE = 27;
+  CUSTOM_NOTIFICATION_REQUEST = 28;
+  CUSTOM_NOTIFICATION_RESPONSE = 29;
+}
+
+// Enum for NuRaft's cmd_result_code (from libnuraft/async.hxx)
+enum RaftResultCode {
+  RAFT_OK = 0;
+  RAFT_CANCELLED = -1;
+  RAFT_TIMEOUT = -2;
+  RAFT_NOT_LEADER = -3;
+  RAFT_BAD_REQUEST = -4;
+  RAFT_SERVER_ALREADY_EXISTS = -5;
+  RAFT_CONFIG_CHANGING = -6;
+  RAFT_SERVER_IS_JOINING = -7;
+  RAFT_SERVER_NOT_FOUND = -8;
+  RAFT_CANNOT_REMOVE_LEADER = -9;
+  RAFT_SERVER_IS_LEAVING = -10;
+  RAFT_TERM_MISMATCH = -11;
+  RAFT_RESULT_NOT_EXIST_YET = -10000;
+  RAFT_FAILED = -32768;
+}
+
 message RaftLogEntry {
   enum Type {
     PUT = 0;
@@ -28,13 +80,7 @@ message RaftLogEntry {
   UnregisterWatzupRequest unregister_watzup_request = 9;
 }
 
-// gRPC-based NuRaft transport
-// This service carries NuRaft consensus messages between peers using
-// structured protobuf messages that mirror NuRaft's req_msg/resp_msg.
-
-// Wire representation of a NuRaft log entry. For application logs, we try to
-// keep the payload as a structured RaftLogEntry. If parsing fails or the
-// value type is not application-specific, we fall back to raw bytes.
+// Wire representation of a NuRaft log entry.
 message NuRaftLogEntryWire {
   uint64 term = 1;
   uint32 val_type = 2;        // nuraft::log_val_type
@@ -45,31 +91,175 @@ message NuRaftLogEntryWire {
   }
 }
 
-// Structured request corresponding to nuraft::req_msg
-message RaftMessageRequest {
-  int32 type = 1;             // nuraft::msg_type
+// Common header for all Raft request/response messages
+message RaftMessageHeader {
+  uint64 term = 1;
   int32 src = 2;
   int32 dst = 3;
-  uint64 term = 4;
-  uint64 last_log_term = 5;
-  uint64 last_log_idx = 6;
-  uint64 commit_idx = 7;
-  repeated NuRaftLogEntryWire entries = 8;
 }
 
-// Structured response corresponding to nuraft::resp_msg
+// Specialized request/response messages for different RAFT RPCs
+
+message RaftAppendEntriesRequest {
+  RaftMessageHeader header = 1;
+  uint64 last_log_term = 2;
+  uint64 last_log_idx = 3;
+  uint64 commit_idx = 4;
+  repeated NuRaftLogEntryWire entries = 5;
+}
+
+message RaftAppendEntriesResponse {
+  RaftMessageHeader header = 1;
+  uint64 next_idx = 2;
+  bool accepted = 3;
+  RaftResultCode result_code = 4;
+  int64 next_batch_size_hint_in_bytes = 5;
+}
+
+message RaftRequestVoteRequest {
+  RaftMessageHeader header = 1;
+  uint64 last_log_term = 2;
+  uint64 last_log_idx = 3;
+}
+
+message RaftRequestVoteResponse {
+  RaftMessageHeader header = 1;
+  bool accepted = 2;
+}
+
+message RaftInstallSnapshotRequest {
+  RaftMessageHeader header = 1;
+  uint64 last_log_term = 2;
+  uint64 last_log_idx = 3;
+  uint64 commit_idx = 4;
+  uint64 snapshot_offset = 5;
+  bool snapshot_done = 6;
+  bytes snapshot_data = 7;
+}
+
+message RaftInstallSnapshotResponse {
+  RaftMessageHeader header = 1;
+  uint64 next_idx = 2;
+  bool accepted = 3;
+}
+
+message RaftAddServerRequest {
+  RaftMessageHeader header = 1;
+  // AddServer payload is serialized into a log entry by NuRaft.
+  repeated NuRaftLogEntryWire entries = 2;
+}
+
+message RaftAddServerResponse {
+  RaftMessageHeader header = 1;
+  uint64 next_idx = 2;
+  bool accepted = 3;
+  RaftResultCode result_code = 4;
+}
+
+message RaftRemoveServerRequest {
+  RaftMessageHeader header = 1;
+  repeated NuRaftLogEntryWire entries = 2;
+}
+
+message RaftRemoveServerResponse {
+  RaftMessageHeader header = 1;
+  uint64 next_idx = 2;
+  bool accepted = 3;
+  RaftResultCode result_code = 4;
+}
+
+message RaftSyncLogRequest {
+  RaftMessageHeader header = 1;
+  uint64 last_log_term = 2;
+  uint64 last_log_idx = 3;
+  uint64 commit_idx = 4;
+  repeated NuRaftLogEntryWire entries = 5;
+}
+
+message RaftSyncLogResponse {
+  RaftMessageHeader header = 1;
+  uint64 next_idx = 2;
+  bool accepted = 3;
+  RaftResultCode result_code = 4;
+}
+
+message RaftJoinClusterInternalRequest {
+  RaftMessageHeader header = 1;
+  repeated NuRaftLogEntryWire entries = 2;
+}
+
+message RaftJoinClusterInternalResponse {
+  RaftMessageHeader header = 1;
+  uint64 next_idx = 2;
+  bool accepted = 3;
+  RaftResultCode result_code = 4;
+}
+
+message RaftLeaveClusterInternalRequest {
+  RaftMessageHeader header = 1;
+  repeated NuRaftLogEntryWire entries = 2;
+}
+
+message RaftLeaveClusterInternalResponse {
+  RaftMessageHeader header = 1;
+  uint64 next_idx = 2;
+  bool accepted = 3;
+  RaftResultCode result_code = 4;
+}
+
+message RaftPingRequest {
+  RaftMessageHeader header = 1;
+}
+
+message RaftPingResponse {
+  RaftMessageHeader header = 1;
+}
+
+message RaftPreVoteRequest {
+  RaftMessageHeader header = 1;
+  uint64 last_log_term = 2;
+  uint64 last_log_idx = 3;
+}
+
+message RaftPreVoteResponse {
+  RaftMessageHeader header = 1;
+  bool accepted = 2;
+}
+
+// Generic request for other types or backward compatibility
+message RaftMessageRequest {
+  RaftMessageType type = 1;
+  RaftMessageHeader header = 2;
+  uint64 last_log_term = 3;
+  uint64 last_log_idx = 4;
+  uint64 commit_idx = 5;
+  repeated NuRaftLogEntryWire entries = 6;
+  uint64 snapshot_offset = 7;
+  bool snapshot_done = 8;
+  bytes snapshot_data = 9;
+}
+
 message RaftMessageResponse {
-  int32 type = 1;             // nuraft::msg_type
-  int32 src = 2;
-  int32 dst = 3;
-  uint64 term = 4;
-  uint64 next_idx = 5;
-  bool accepted = 6;
-  int32 result_code = 7;      // nuraft::cmd_result_code
-  int64 next_batch_size_hint_in_bytes = 8;
+  RaftMessageType type = 1;
+  RaftMessageHeader header = 2;
+  uint64 next_idx = 3;
+  bool accepted = 4;
+  RaftResultCode result_code = 5;
+  int64 next_batch_size_hint_in_bytes = 6;
 }
 
 service RaftTransport {
-  // Sends a single NuRaft message to a peer and returns its response.
+  rpc AppendEntries(RaftAppendEntriesRequest) returns (RaftAppendEntriesResponse);
+  rpc RequestVote(RaftRequestVoteRequest) returns (RaftRequestVoteResponse);
+  rpc InstallSnapshot(RaftInstallSnapshotRequest) returns (RaftInstallSnapshotResponse);
+  rpc AddServer(RaftAddServerRequest) returns (RaftAddServerResponse);
+  rpc RemoveServer(RaftRemoveServerRequest) returns (RaftRemoveServerResponse);
+  rpc SyncLog(RaftSyncLogRequest) returns (RaftSyncLogResponse);
+  rpc JoinCluster(RaftJoinClusterInternalRequest) returns (RaftJoinClusterInternalResponse);
+  rpc LeaveCluster(RaftLeaveClusterInternalRequest) returns (RaftLeaveClusterInternalResponse);
+  rpc Ping(RaftPingRequest) returns (RaftPingResponse);
+  rpc PreVote(RaftPreVoteRequest) returns (RaftPreVoteResponse);
+
+  // Generic fallback if needed
   rpc SendMessage(RaftMessageRequest) returns (RaftMessageResponse);
 }

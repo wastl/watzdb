@@ -58,6 +58,9 @@ private:
     std::string log_path_;
     mutable std::mutex logs_lock_;
     std::map<uint64_t, nuraft::ptr<nuraft::log_entry>> logs_;
+    // Tracks the highest compacted index so start_index() and next_slot()
+    // return correct values even when logs_ is empty after compaction.
+    nuraft::ulong start_index_{1};
 };
 
 } // namespace watzdb::raft

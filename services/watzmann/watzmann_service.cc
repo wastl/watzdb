@@ -108,7 +108,6 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzlet(grpc::CallbackSer
     
     std::string req_text, res_text;
     google::protobuf::TextFormat::Printer printer;
-    printer.SetSingleLineMode(true);
     printer.PrintToString(*request, &req_text);
     printer.PrintToString(*response, &res_text);
     RecordMetrics("RegisterWatzlet", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
@@ -238,7 +237,6 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzup(grpc::CallbackServ
 
     std::string req_text, res_text;
     google::protobuf::TextFormat::Printer printer;
-    printer.SetSingleLineMode(true);
     printer.PrintToString(*request, &req_text);
     printer.PrintToString(*response, &res_text);
     RecordMetrics("RegisterWatzup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
@@ -479,7 +477,6 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::Lookup(grpc::CallbackServerContex
 
     std::string req_text, res_text;
     google::protobuf::TextFormat::Printer printer;
-    printer.SetSingleLineMode(true);
     printer.PrintToString(*request, &req_text);
     printer.PrintToString(*response, &res_text);
     RecordMetrics("Lookup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);
@@ -550,7 +547,6 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::LookupBatch(grpc::CallbackServerC
 
     std::string req_text, res_text;
     google::protobuf::TextFormat::Printer printer;
-    printer.SetSingleLineMode(true);
     printer.PrintToString(*request, &req_text);
     printer.PrintToString(*response, &res_text);
     RecordMetrics("LookupBatch", "OK", latency_ms, req_text, res_text);

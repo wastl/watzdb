@@ -107,7 +107,6 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
 
     std::string req_text, res_text;
     google::protobuf::TextFormat::Printer printer;
-    printer.SetSingleLineMode(true);
     printer.PrintToString(*request, &req_text);
     printer.PrintToString(*response, &res_text);
     RecordMetrics("Put", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text);

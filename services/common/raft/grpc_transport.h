@@ -79,6 +79,46 @@ private:
         ::grpc::ServerUnaryReactor* SendMessage(::grpc::CallbackServerContext* context,
                                           const ::watzdb::RaftMessageRequest* request,
                                           ::watzdb::RaftMessageResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* AppendEntries(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftAppendEntriesRequest* request,
+                                          ::watzdb::RaftAppendEntriesResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* RequestVote(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftRequestVoteRequest* request,
+                                          ::watzdb::RaftRequestVoteResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* InstallSnapshot(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftInstallSnapshotRequest* request,
+                                          ::watzdb::RaftInstallSnapshotResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* AddServer(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftAddServerRequest* request,
+                                          ::watzdb::RaftAddServerResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* RemoveServer(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftRemoveServerRequest* request,
+                                          ::watzdb::RaftRemoveServerResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* SyncLog(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftSyncLogRequest* request,
+                                          ::watzdb::RaftSyncLogResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* JoinCluster(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftJoinClusterInternalRequest* request,
+                                          ::watzdb::RaftJoinClusterInternalResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* LeaveCluster(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftLeaveClusterInternalRequest* request,
+                                          ::watzdb::RaftLeaveClusterInternalResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* Ping(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftPingRequest* request,
+                                          ::watzdb::RaftPingResponse* response) override;
+
+        ::grpc::ServerUnaryReactor* PreVote(::grpc::CallbackServerContext* context,
+                                          const ::watzdb::RaftPreVoteRequest* request,
+                                          ::watzdb::RaftPreVoteResponse* response) override;
     private:
         GrpcRpcListener* outer_;
     };

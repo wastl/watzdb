@@ -28,7 +28,7 @@ void TracingInterceptor::Intercept(grpc::experimental::InterceptorBatchMethods* 
         if (send_msg) {
             std::string text;
             google::protobuf::TextFormat::Printer printer;
-            printer.SetSingleLineMode(true);
+            printer.SetTruncateStringFieldLongerThan(1024);
             const auto* msg = static_cast<const google::protobuf::Message*>(send_msg);
             // We can't easily check if it's a Message*, so we just try to print it.
             // This is still risky if it's not a Message*, but at least we do it immediately.
@@ -49,7 +49,7 @@ void TracingInterceptor::Intercept(grpc::experimental::InterceptorBatchMethods* 
         if (recv_msg) {
             std::string text;
             google::protobuf::TextFormat::Printer printer;
-            printer.SetSingleLineMode(true);
+            printer.SetTruncateStringFieldLongerThan(1024);
             const auto* msg = static_cast<const google::protobuf::Message*>(recv_msg);
             if (printer.PrintToString(*msg, &text)) {
                 if (incoming_) {

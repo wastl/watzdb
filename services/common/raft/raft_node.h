@@ -167,6 +167,12 @@ protected:
 
     friend class RaftNodeTest;
     friend class RaftCommonTest;
+
+public:
+    /** @brief Persist snapshot metadata to disk so it survives restarts. */
+    void SaveSnapshotMeta(nuraft::snapshot& s);
+    /** @brief Load persisted snapshot metadata from disk. Returns nullptr if none. */
+    nuraft::ptr<nuraft::snapshot> LoadSnapshotMeta();
 };
 
 } // namespace watzdb::raft

@@ -2,6 +2,7 @@
 #include <mutex>
 #include "absl/log/log.h"
 #include <filesystem>
+#include <iostream>
 
 namespace watzdb::raft {
 
@@ -127,13 +128,13 @@ void LogStore::rewrite_disk() {
 
 nuraft::ulong LogStore::next_slot() const {
     std::lock_guard<std::mutex> lock(logs_lock_);
-    if (logs_.empty()) return 1;
+    if (logs_.empty()) return start_index_;
     return logs_.rbegin()->first + 1;
 }
 
 nuraft::ulong LogStore::start_index() const {
     std::lock_guard<std::mutex> lock(logs_lock_);
-    if (logs_.empty()) return 1;
+    if (logs_.empty()) return start_index_;
     return logs_.begin()->first;
 }
 
@@ -187,22 +188,78 @@ nuraft::ulong LogStore::term_at(nuraft::ulong index) {
 }
 
 nuraft::ptr<nuraft::buffer> LogStore::pack(nuraft::ulong index, nuraft::int32 cnt) {
-    return nullptr;
+    std::lock_guard<std::mutex> lock(logs_lock_);
+    // Serialize `cnt` log entries starting at `index` into a flat buffer.
+    // Format: [num_entries: int32][for each: index(ulong) term(ulong) type(int32) data_size(ulong) data(bytes)]
+    std::vector<std::pair<nuraft::ulong, nuraft::ptr<nuraft::log_entry>>> entries;
+    for (nuraft::int32 i = 0; i < cnt; ++i) {
+        auto it = logs_.find(index + i);
+        if (it == logs_.end()) break;
+        entries.emplace_back(it->first, it->second);
+    }
+
+    // Calculate total size needed.
+    size_t total = sizeof(nuraft::int32);
+    for (auto& [idx, entry] : entries) {
+        total += sizeof(nuraft::ulong)   // index
+               + sizeof(nuraft::ulong)   // term
+               + sizeof(nuraft::int32)   // type
+               + sizeof(nuraft::ulong)   // data_size
+               + entry->get_buf().size();
+    }
+
+    nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(total);
+    buf->pos(0);
+    buf->put(static_cast<nuraft::int32>(entries.size()));
+    for (auto& [idx, entry] : entries) {
+        buf->put(static_cast<nuraft::ulong>(idx));
+        buf->put(static_cast<nuraft::ulong>(entry->get_term()));
+        buf->put(static_cast<nuraft::int32>(entry->get_val_type()));
+        buf->put(static_cast<nuraft::ulong>(entry->get_buf().size()));
+        buf->put_raw(entry->get_buf().data_begin(), entry->get_buf().size());
+    }
+    buf->pos(0);
+    return buf;
 }
 
-void LogStore::apply_pack(nuraft::ulong index, nuraft::buffer& pack) {}
+void LogStore::apply_pack(nuraft::ulong index, nuraft::buffer& pack) {
+    std::lock_guard<std::mutex> lock(logs_lock_);
+    pack.pos(0);
+    nuraft::int32 num = pack.get_int();
+    // Ensure we drop any conflicting tail from 'index' onward before applying packed entries
+    auto it = logs_.lower_bound(index);
+    logs_.erase(it, logs_.end());
+    nuraft::ulong first_idx = 0, last_idx = 0;
+    for (nuraft::int32 i = 0; i < num; ++i) {
+        nuraft::ulong idx       = pack.get_ulong();
+        nuraft::ulong term      = pack.get_ulong();
+        nuraft::int32 type_int  = pack.get_int();
+        nuraft::ulong data_size = pack.get_ulong();
+        nuraft::ptr<nuraft::buffer> data = nuraft::buffer::alloc(static_cast<size_t>(data_size));
+        if (data_size > 0) {
+            const nuraft::byte* raw = pack.get_raw(static_cast<size_t>(data_size));
+            std::memcpy(data->data_begin(), raw, static_cast<size_t>(data_size));
+        }
+        auto val_type = static_cast<nuraft::log_val_type>(type_int);
+        logs_[idx] = nuraft::cs_new<nuraft::log_entry>(term, data, val_type);
+        if (first_idx == 0) first_idx = idx;
+        last_idx = idx;
+    }
+    rewrite_disk();
+}
 
 bool LogStore::compact(nuraft::ulong last_log_index) {
     std::lock_guard<std::mutex> lock(logs_lock_);
-    if (logs_.empty()) return true;
 
     // Erase all entries with index <= last_log_index
     auto it_end = logs_.upper_bound(last_log_index);
-    if (it_end == logs_.begin()) {
-        // Nothing to compact
-        return true;
-    }
     logs_.erase(logs_.begin(), it_end);
+
+    // Update start_index_ so next_slot() and start_index() remain correct
+    // even when logs_ is empty after compaction.
+    if (start_index_ <= last_log_index + 1) {
+        start_index_ = last_log_index + 1;
+    }
 
     // Rewrite disk file if using persistence
     rewrite_disk();

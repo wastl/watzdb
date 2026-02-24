@@ -324,6 +324,7 @@ add_watz_test_target(RaftTests
         tests/raft/raft_persistence_test.cc
         tests/raft/raft_corner_test.cc
         tests/raft/raft_snapshot_test.cc
+        tests/raft/raft_stress_test.cc
 )
 
 # StatusTests
