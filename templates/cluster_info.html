@@ -1,3 +1,24 @@
+<style>
+    .fixed-width-seen { width: 120px; }
+    .fixed-width-status { width: 100px; }
+    .fixed-width-link { width: 80px; }
+    .nowrap { white-space: nowrap; }
+    .addr-col { 
+        max-width: 300px; 
+        overflow: hidden; 
+        text-overflow: ellipsis; 
+        white-space: nowrap; 
+    }
+    .addr-col:hover {
+        overflow: visible;
+        white-space: normal;
+        word-break: break-all;
+        position: relative;
+        background: #fff;
+        z-index: 1;
+    }
+</style>
+
 <div class="card mb-4">
     <header class="card-header"><p class="card-header-title">Shards</p></header>
     <div class="card-content">
@@ -7,29 +28,33 @@
             <table class="table is-fullwidth is-striped">
                 <thead>
                     <tr>
-                        <th>Address</th>
                         <th>UUID</th>
+                        <th>Address</th>
                         <th>Raft Role</th>
                         <th>Data Role</th>
                         <th>Keys</th>
                         <th>Size (B)</th>
-                        <th>Last Seen</th>
-                        <th>Status</th>
-                        <th>Link</th>
+                        <th class="fixed-width-seen">Last Seen</th>
+                        <th class="fixed-width-status">Status</th>
+                        <th class="fixed-width-link">Link</th>
                     </tr>
                 </thead>
                 <tbody>
                     {{#MEMBERS}}
                     <tr>
-                        <td>{{ADDRESS}}</td>
-                        <td><small>{{UUID}}</small></td>
+                        <td class="nowrap"><small>{{UUID}}</small></td>
+                        <td class="addr-col" title="{{ADDRESS}}">{{ADDRESS}}</td>
                         <td>{{RAFT_ROLE}}</td>
                         <td>{{DATA_ROLE}}</td>
                         <td>{{KEYS}}</td>
                         <td>{{SIZE}}</td>
-                        <td>{{LAST_SEEN}}</td>
-                        <td>{{STATUS_TAG}}</td>
-                        <td><a href="{{LINK}}">Status</a></td>
+                        <td class="fixed-width-seen nowrap">{{LAST_SEEN}}</td>
+                        <td class="fixed-width-status">
+                            {{#HEALTHY}}<span class="tag is-success">Healthy</span>{{/HEALTHY}}
+                            {{#LAGGING}}<span class="tag is-warning">Lagging</span>{{/LAGGING}}
+                            {{#MISSING}}<span class="tag is-danger">Missing</span>{{/MISSING}}
+                        </td>
+                        <td class="fixed-width-link"><a href="{{LINK}}">Status</a></td>
                     </tr>
                     {{/MEMBERS}}
                 </tbody>
@@ -46,23 +71,29 @@
             <table class="table is-fullwidth is-striped">
                 <thead>
                     <tr>
-                        <th>ID</th>
                         <th>UUID</th>
+                        <th>ID</th>
                         <th>Address</th>
-                        <th>Last Seen</th>
-                        <th>Status</th>
-                        <th>Link</th>
+                        <th>REST Endpoint</th>
+                        <th class="fixed-width-seen">Last Seen</th>
+                        <th class="fixed-width-status">Status</th>
+                        <th class="fixed-width-link">Link</th>
                     </tr>
                 </thead>
                 <tbody>
                     {{#WATZUPS}}
                     <tr>
+                        <td class="nowrap"><small>{{UUID}}</small></td>
                         <td>{{ID}}</td>
-                        <td><small>{{UUID}}</small></td>
-                        <td>{{ADDRESS}}</td>
-                        <td>{{LAST_SEEN}}</td>
-                        <td>{{STATUS_TAG}}</td>
-                        <td><a href="{{LINK}}">Status</a></td>
+                        <td class="addr-col" title="{{ADDRESS}}">{{ADDRESS}}</td>
+                        <td class="addr-col" title="{{REST_ADDRESS}}"><a href="http://{{REST_ADDRESS}}/" target="_blank">{{REST_ADDRESS}}</a></td>
+                        <td class="fixed-width-seen nowrap">{{LAST_SEEN}}</td>
+                        <td class="fixed-width-status">
+                            {{#HEALTHY}}<span class="tag is-success">Healthy</span>{{/HEALTHY}}
+                            {{#LAGGING}}<span class="tag is-warning">Lagging</span>{{/LAGGING}}
+                            {{#MISSING}}<span class="tag is-danger">Missing</span>{{/MISSING}}
+                        </td>
+                        <td class="fixed-width-link"><a href="{{LINK}}">Status</a></td>
                     </tr>
                     {{/WATZUPS}}
                 </tbody>

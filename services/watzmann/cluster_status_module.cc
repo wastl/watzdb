@@ -43,11 +43,11 @@ std::string ClusterStatusModule::GetHtml() {
             auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
             m_dict->SetValue("LAST_SEEN", std::to_string(diff) + "s ago");
             if (diff < 15) {
-                m_dict->SetValue("STATUS_TAG", "<span class=\"tag is-success\">Healthy</span>");
+                m_dict->ShowSection("HEALTHY");
             } else if (diff < 30) {
-                m_dict->SetValue("STATUS_TAG", "<span class=\"tag is-warning\">Lagging</span>");
+                m_dict->ShowSection("LAGGING");
             } else {
-                m_dict->SetValue("STATUS_TAG", "<span class=\"tag is-danger\">Missing</span>");
+                m_dict->ShowSection("MISSING");
             }
             m_dict->SetValue("LINK", "http://" + info.web_address + "/status");
         }
@@ -59,14 +59,15 @@ std::string ClusterStatusModule::GetHtml() {
         w_dict->SetValue("ID", std::to_string(info.id));
         w_dict->SetValue("UUID", info.uuid);
         w_dict->SetValue("ADDRESS", info.grpc_address);
+        w_dict->SetValue("REST_ADDRESS", info.web_address);
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
         w_dict->SetValue("LAST_SEEN", std::to_string(diff) + "s ago");
         if (diff < 15) {
-            w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-success\">Healthy</span>");
+            w_dict->ShowSection("HEALTHY");
         } else if (diff < 30) {
-            w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-warning\">Lagging</span>");
+            w_dict->ShowSection("LAGGING");
         } else {
-            w_dict->SetValue("STATUS_TAG", "<span class=\"tag is-danger\">Missing</span>");
+            w_dict->ShowSection("MISSING");
         }
         w_dict->SetValue("LINK", "http://" + info.web_address + "/status");
     }

@@ -57,6 +57,11 @@ namespace watzdb {
                                                                node_id.task_index, config_.raft());
             raft_cfg.registry = registry_;
             raft_cfg.auto_forwarding = true;
+            // For Watzmann, we can use a smaller snapshot threshold because registrations are frequent
+            // and each one replaces the previous one for the same task. This keeps the RAFT log small.
+            if (config_.raft().snapshot_threshold() <= 0) {
+                raft_cfg.snapshot_threshold = 100;
+            }
             raft_node_ = std::make_unique<WatzmannRaftNode>(raft_cfg, service_.get());
             service_->SetRaftNode(raft_node_.get());
             auto status = raft_node_->Initialize();
@@ -116,6 +121,11 @@ namespace watzdb {
             int selected_port = 0;
             builder.AddListeningPort(absl::StrFormat("0.0.0.0:%d", config_.rpc().port()),
                                      grpc::InsecureServerCredentials(), &selected_port);
+            builder.SetMaxReceiveMessageSize(1024 * 1024 * 100);
+            builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
+            builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
+            builder.AddChannelArgument(GRPC_ARG_HTTP2_MIN_RECV_PING_INTERVAL_WITHOUT_DATA_MS, 5000);
+            builder.AddChannelArgument(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
             // Register application services
             builder.RegisterService(service_.get());
             // Register RAFT transport on the same server (same port) so that all gRPC is unified
@@ -194,7 +204,6 @@ namespace watzdb {
             return;
 
         LOG(INFO) << "WatzmannServer stopping...";
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
 
         if (grpc_server_) {
             LOG(INFO) << "Shutting down gRPC server...";

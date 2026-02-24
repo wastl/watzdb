@@ -14,6 +14,10 @@ protected:
         config_.mutable_rpc()->set_port(0); // Random port
         config_.mutable_web()->set_port(0); // Random port
         config_.mutable_raft()->set_raft_endpoint("localhost:0");
+        // Speed up Raft for tests
+        config_.mutable_raft()->set_heartbeat_interval_ms(100);
+        config_.mutable_raft()->set_election_timeout_lower_ms(200);
+        config_.mutable_raft()->set_election_timeout_upper_ms(400);
     }
 
     WatzmannConfig config_;
@@ -47,7 +51,7 @@ TEST_F(WatzmannServerTest, RPCServiceTest) {
     
     std::thread t([&server]() { server.Run(); });
     // Wait for server to start and Raft to elect leader (single node)
-    std::this_thread::sleep_for(std::chrono::seconds(2));
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
     
     auto channel = grpc::CreateChannel("localhost:50051", grpc::InsecureChannelCredentials());
     auto stub = Watzmann::NewStub(channel);

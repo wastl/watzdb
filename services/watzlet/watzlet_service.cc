@@ -591,9 +591,17 @@ void WatzletServiceImpl::ReportToWatzmann() {
                 std::string error_msg = status.ok() ? resp.status().message() : status.error_message();
                 // Handle NOT_LEADER as a silent retryable event
                 if ((status.ok() && resp.status().code() == Status::NOT_LEADER) || 
-                    status.error_code() == grpc::StatusCode::FAILED_PRECONDITION) {
+                    status.error_code() == grpc::StatusCode::FAILED_PRECONDITION ||
+                    status.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
                     VLOG(1) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ 
-                            << " registration failed: Watzmann not leader. Will retry.";
+                            << " registration failed: Watzmann not ready or not leader. Will retry.";
+                    
+                    // If UNIMPLEMENTED, maybe we are hitting a node that just started or is old.
+                    // Recreating the stub might help if it was a DNS propagation issue.
+                    if (status.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
+                        CreateWatzmannStub();
+                    }
+
                     if (!resp.leader_hint().empty()) {
                         // Redirect to hinted leader endpoint for faster convergence
                         if (watzmann_target_ == resp.leader_hint()) {

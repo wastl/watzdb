@@ -1,3 +1,8 @@
+/**
+ * @file grpc_transport.h
+ * @brief gRPC-based transport implementation for NuRaft.
+ */
+
 #ifndef WATZDB_SERVICES_COMMON_RAFT_GRPC_TRANSPORT_H
 #define WATZDB_SERVICES_COMMON_RAFT_GRPC_TRANSPORT_H
 
@@ -21,34 +26,56 @@
 
 namespace watzdb::raft {
 
-// Utilities to convert between NuRaft messages and structured protobufs
-void FillProtoFromReq(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftMessageRequest* out);
-std::unique_ptr<nuraft::req_msg> BuildReqFromProto(const ::watzdb::RaftMessageRequest& in);
 
-void FillProtoFromResp(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftMessageResponse* out);
-std::unique_ptr<nuraft::resp_msg> BuildRespFromProto(const ::watzdb::RaftMessageResponse& in);
-
+/**
+ * @brief gRPC implementation of nuraft::rpc_listener.
+ * 
+ * This class hosts a gRPC server that listens for incoming RAFT messages
+ * and dispatches them to the registered NuRaft message handler.
+ */
 class GrpcRpcListener : public nuraft::rpc_listener {
 public:
+    /**
+     * @brief Constructor for GrpcRpcListener.
+     * @param port The port to listen on.
+     */
     explicit GrpcRpcListener(int port);
+
+    /** @brief Destructor for GrpcRpcListener. */
     ~GrpcRpcListener() override;
 
+    /**
+     * @brief Starts listening for incoming RPC calls.
+     * @param handler The NuRaft message handler to dispatch requests to.
+     */
     void listen(nuraft::ptr<nuraft::msg_handler>& handler) override;
+
+    /** @brief Stops the RPC listener and shuts down the gRPC server if owned. */
     void stop() override;
+
+    /** @brief Shuts down the RPC listener. */
     void shutdown() override;
 
     /**
      * @brief Register the RAFT service with an external gRPC ServerBuilder.
      * 
      * If this is called before listen(), GrpcRpcListener will not create
-     * its own gRPC server, but will use the external one instead.
+     * its own gRPC server, but will use the external one instead. This is
+     * used to host RAFT and application services on the same port.
+     * @param builder The external gRPC ServerBuilder.
      */
     void register_with_builder(::grpc::ServerBuilder& builder);
 
+    /** @brief Returns true if an external gRPC server is used. */
+    bool is_external() const { return external_server_.load(); }
+
 private:
+    /** @brief Inner implementation of the gRPC service. */
     class ServiceImpl final : public ::watzdb::RaftTransport::CallbackService, private nuraft::raft_server_handler {
     public:
         explicit ServiceImpl(GrpcRpcListener* outer) : outer_(outer) {}
+
+        /** @brief Implementation of the SendMessage gRPC method. */
         ::grpc::ServerUnaryReactor* SendMessage(::grpc::CallbackServerContext* context,
                                           const ::watzdb::RaftMessageRequest* request,
                                           ::watzdb::RaftMessageResponse* response) override;
@@ -66,16 +93,37 @@ private:
     nuraft::ptr<nuraft::msg_handler> handler_;
 };
 
+/**
+ * @brief gRPC implementation of nuraft::rpc_client.
+ * 
+ * Used by a NuRaft node to send messages to peers over gRPC.
+ */
 class GrpcRpcClient : public nuraft::rpc_client, public std::enable_shared_from_this<GrpcRpcClient> {
 public:
+    /**
+     * @brief Constructor for GrpcRpcClient.
+     * @param endpoint The endpoint (host:port) of the peer.
+     * @param id The ID of the peer.
+     */
     GrpcRpcClient(const std::string& endpoint, uint64_t id);
+
+    /** @brief Destructor for GrpcRpcClient. */
     ~GrpcRpcClient() override = default;
 
+    /**
+     * @brief Sends a NuRaft request message to the peer.
+     * @param req The request message to send.
+     * @param when_done Callback to invoke when the response is received or an error occurs.
+     * @param send_timeout_ms Optional timeout for the RPC call.
+     */
     void send(nuraft::ptr<nuraft::req_msg>& req,
               nuraft::rpc_handler& when_done,
               uint64_t send_timeout_ms = 0) override;
 
+    /** @brief Gets the ID of this client. */
     uint64_t get_id() const override { return id_; }
+
+    /** @brief Returns true if the client is abandoned. */
     bool is_abandoned() const override { return false; }
 
 private:
@@ -84,25 +132,48 @@ private:
     uint64_t id_;
 };
 
+/**
+ * @brief Factory class for creating GrpcRpcClient instances.
+ */
 class GrpcRpcClientFactory : public nuraft::rpc_client_factory {
 public:
     GrpcRpcClientFactory() = default;
     ~GrpcRpcClientFactory() override = default;
 
+    /**
+     * @brief Creates a new GrpcRpcClient for the given endpoint.
+     * @param endpoint The peer endpoint.
+     * @return A pointer to the created nuraft::rpc_client.
+     */
     nuraft::ptr<nuraft::rpc_client> create_client(const std::string& endpoint) override;
 };
 
-// Minimal scheduler using std::thread timers
+/**
+ * @brief Minimal scheduler for NuRaft using a background thread and priority queue.
+ */
 class SimpleDelayedTaskScheduler : public nuraft::delayed_task_scheduler {
 public:
+    /** @brief Constructor for SimpleDelayedTaskScheduler. */
     SimpleDelayedTaskScheduler();
+
+    /** @brief Destructor for SimpleDelayedTaskScheduler. */
     ~SimpleDelayedTaskScheduler() override;
+
+    /**
+     * @brief Schedules a task to be executed after a delay.
+     * @param task The task to schedule.
+     * @param milliseconds The delay in milliseconds.
+     */
     void schedule(nuraft::ptr<nuraft::delayed_task>& task, int32_t milliseconds) override;
 
 private:
+    /** @brief Implementation of task cancellation. */
     void cancel_impl(nuraft::ptr<nuraft::delayed_task>& task) override;
+
+    /** @brief Worker thread function that executes scheduled tasks. */
     void worker();
 
+    /** @brief Represents a scheduled task entry. */
     struct TaskEntry {
         std::chrono::steady_clock::time_point expire_at;
         nuraft::ptr<nuraft::delayed_task> task;

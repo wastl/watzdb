@@ -148,6 +148,7 @@ namespace watzdb::raft {
         params.election_timeout_upper_bound_ = config_.election_timeout_upper_ms;
         params.snapshot_distance_ = config_.snapshot_threshold;
         params.auto_forwarding_ = config_.auto_forwarding;
+        params.return_method_ = nuraft::raft_params::async_handler;
 
         // Ensure reasonable defaults for tests to avoid crashes during node addition.
         // NuRaft can be sensitive to very short timeouts when adding nodes.

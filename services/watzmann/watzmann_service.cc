@@ -11,8 +11,10 @@ WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards)
     : prefix_len_(prefix_len), num_shards_(num_shards) {
     cleanup_thread_ = std::thread([this]() {
         while (!stop_cleanup_.load()) {
-            std::this_thread::sleep_for(std::chrono::minutes(1));
-            if (stop_cleanup_.load()) break;
+            std::unique_lock<std::mutex> lock(cleanup_mutex_);
+            if (cleanup_cv_.wait_for(lock, std::chrono::minutes(1), [this]() { return stop_cleanup_.load(); })) {
+                break;
+            }
             CleanupStaleRegistrations();
         }
     });
@@ -20,6 +22,7 @@ WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards)
 
 WatzmannServiceImpl::~WatzmannServiceImpl() {
     stop_cleanup_.store(true);
+    cleanup_cv_.notify_all();
     if (cleanup_thread_.joinable()) {
         cleanup_thread_.join();
     }
@@ -585,16 +588,50 @@ std::map<std::string, WatzupInfo> WatzmannServiceImpl::GetWatzups() {
 }
 
 grpc::ServerUnaryReactor* WatzmannServiceImpl::JoinCluster(grpc::CallbackServerContext* context, const WatzmannJoinClusterRequest* request, WatzmannJoinClusterResponse* response) {
+    auto* reactor = context->DefaultReactor();
     if (!raft_node_) {
         response->mutable_status()->set_code(Status::INTERNAL_ERROR);
         response->mutable_status()->set_message("RAFT not enabled");
-        auto* reactor = context->DefaultReactor();
         reactor->Finish(grpc::Status::OK);
         return reactor;
     }
 
+    // Check idempotency first before trying to acquire join lock
+    try {
+        auto status = raft_node_->JoinCluster(request->server_id(), request->endpoint());
+        if (status.ok()) {
+            response->mutable_status()->set_code(Status::OK);
+            reactor->Finish(grpc::Status::OK);
+            return reactor;
+        } else if (status.code() != absl::StatusCode::kUnavailable) {
+            // If it's not a transient failure (like "in progress"), return immediately.
+            // NOT_LEADER is handled below.
+            if (status.code() == absl::StatusCode::kFailedPrecondition) {
+                response->mutable_status()->set_code(Status::NOT_LEADER);
+                auto hint = SystemInfo::Get().GetRaftLeader();
+                if (!hint.empty()) response->mutable_status()->set_leader_hint(hint);
+            } else {
+                response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+            }
+            response->mutable_status()->set_message(std::string(status.message()));
+            reactor->Finish(grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()));
+            return reactor;
+        }
+    } catch (...) {}
+
+    // Serialize join requests to avoid parallel add_srv calls.
+    std::unique_lock<std::mutex> lock(join_mutex_, std::try_to_lock);
+    if (!lock.owns_lock() || join_in_progress_.load()) {
+        response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+        response->mutable_status()->set_message("Another JoinCluster request is already in progress");
+        reactor->Finish(grpc::Status(grpc::StatusCode::UNAVAILABLE, response->status().message()));
+        return reactor;
+    }
+
+    join_in_progress_.store(true);
     LOG(INFO) << "Watzmann: Adding server " << request->server_id() << " with endpoint " << request->endpoint();
     auto status = raft_node_->JoinCluster(request->server_id(), request->endpoint());
+    join_in_progress_.store(false);
 
     if (status.ok()) {
         response->mutable_status()->set_code(Status::OK);
@@ -603,29 +640,25 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::JoinCluster(grpc::CallbackServerC
         LOG(ERROR) << "Watzmann: RAFT error " << status.message() << " for JoinCluster";
         if (status.code() == absl::StatusCode::kFailedPrecondition) {
             response->mutable_status()->set_code(Status::NOT_LEADER);
+            auto hint = SystemInfo::Get().GetRaftLeader();
+            if (!hint.empty()) response->mutable_status()->set_leader_hint(hint);
+        } else if (status.code() == absl::StatusCode::kUnavailable) {
+            response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+            response->mutable_status()->set_message("RAFT busy (previous add_srv in progress)");
         } else {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
         }
         response->mutable_status()->set_message(std::string(status.message()));
     }
 
-    auto* reactor = context->DefaultReactor();
     grpc::Status grpc_status = grpc::Status::OK;
     switch (response->status().code()) {
         case Status::OK:
             grpc_status = grpc::Status::OK; break;
-        case Status::NOT_FOUND:
-            grpc_status = grpc::Status(grpc::StatusCode::NOT_FOUND, response->status().message()); break;
-        case Status::WRONG_SHARD:
-            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
         case Status::NOT_LEADER:
             grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
-        case Status::INTERNAL_ERROR:
-            grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, response->status().message()); break;
-        case Status::LEADER_REDIRECT:
-            grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
         default:
-            grpc_status = grpc::Status(grpc::StatusCode::UNKNOWN, response->status().message()); break;
+            grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, response->status().message()); break;
     }
     reactor->Finish(grpc_status);
     return reactor;

@@ -103,6 +103,8 @@ void WatzupProxyImpl::CreateWatzmannStub(int32_t cluster_id) {
     args.SetInt(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
     args.SetInt(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
     args.SetInt(GRPC_ARG_KEEPALIVE_PERMIT_WITHOUT_CALLS, 1);
+    args.SetInt(GRPC_ARG_MAX_RECONNECT_BACKOFF_MS, 10000);
+    args.SetInt(GRPC_ARG_HTTP2_MIN_SENT_PING_INTERVAL_WITHOUT_DATA_MS, 10000);
     std::vector<std::unique_ptr<grpc::experimental::ClientInterceptorFactoryInterface>> interceptors;
     interceptors.push_back(std::make_unique<ClientTracingInterceptorFactory>());
     auto channel = grpc::experimental::CreateCustomChannelWithInterceptors(
@@ -966,6 +968,11 @@ void WatzupProxyImpl::ReportToWatzmann() {
                         s.error_code() == grpc::StatusCode::FAILED_PRECONDITION ||
                         s.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
                         VLOG(1) << "Watzmann instance was not ready or not leader for Watzup registration, will retry.";
+                        
+                        if (s.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
+                            CreateWatzmannStub(local_cluster_id_);
+                        }
+
                         // If server provided a leader hint, redirect our stub to that endpoint immediately.
                         if (!resp.leader_hint().empty()) {
                             std::lock_guard<std::mutex> lk(clusters_[local_cluster_id_]->mutex);

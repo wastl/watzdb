@@ -131,7 +131,12 @@ private:
     std::map<int32_t, std::string> leaders_;
     raft::RaftNode* raft_node_ = nullptr;
     std::thread cleanup_thread_;
+    std::condition_variable cleanup_cv_;
+    std::mutex cleanup_mutex_;
     std::atomic<bool> stop_cleanup_{false};
+
+    std::mutex join_mutex_;
+    std::atomic<bool> join_in_progress_{false};
 };
 
 } // namespace watzdb
