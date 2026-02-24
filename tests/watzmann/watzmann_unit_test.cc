@@ -210,6 +210,82 @@ TEST_F(WatzmannUnitTest, WitnessExclusionFromLookup) {
     }
 }
 
+TEST_F(WatzmannUnitTest, UuidOverwriteAndTimeout) {
+    // 1. Register a watzup with UUID1
+    {
+        RegisterWatzupRequest req;
+        req.set_watzup_id(1);
+        req.set_grpc_address("addr1");
+        req.set_task_uuid("uuid1");
+        RegisterWatzupResponse resp;
+        grpc::CallbackServerContext ctx;
+        service->RegisterWatzup(&ctx, &req, &resp);
+        EXPECT_EQ(resp.status().code(), Status::OK);
+    }
+    
+    auto watzups = service->GetWatzups();
+    EXPECT_EQ(watzups.size(), 1);
+    EXPECT_EQ(watzups["1"].uuid, "uuid1");
+    EXPECT_EQ(watzups["1"].grpc_address, "addr1");
+
+    // 2. Register same watzup ID with UUID2 (simulating task restart)
+    {
+        RegisterWatzupRequest req;
+        req.set_watzup_id(1);
+        req.set_grpc_address("addr2"); // Different address
+        req.set_task_uuid("uuid2");
+        RegisterWatzupResponse resp;
+        grpc::CallbackServerContext ctx;
+        service->RegisterWatzup(&ctx, &req, &resp);
+        EXPECT_EQ(resp.status().code(), Status::OK);
+    }
+    
+    watzups = service->GetWatzups();
+    EXPECT_EQ(watzups.size(), 1); // Should be overwritten
+    EXPECT_EQ(watzups["1"].uuid, "uuid2");
+    EXPECT_EQ(watzups["1"].grpc_address, "addr2");
+
+    // 3. Register a watzlet with UUID3
+    {
+        RegisterWatzletRequest req;
+        req.set_shard_id(1);
+        req.set_watzlet_id(1);
+        req.set_grpc_address("waddr1");
+        req.set_task_uuid("uuid3");
+        RegisterWatzletResponse resp;
+        grpc::CallbackServerContext ctx;
+        service->RegisterWatzlet(&ctx, &req, &resp);
+        EXPECT_EQ(resp.status().code(), Status::OK);
+    }
+
+    auto watzlets = service->GetWatzlets();
+    EXPECT_EQ(watzlets.size(), 1);
+    EXPECT_EQ(watzlets["waddr1"].uuid, "uuid3");
+
+    // 4. Register same watzlet ID with UUID4
+    {
+        RegisterWatzletRequest req;
+        req.set_shard_id(1);
+        req.set_watzlet_id(1);
+        req.set_grpc_address("waddr2");
+        req.set_task_uuid("uuid4");
+        RegisterWatzletResponse resp;
+        grpc::CallbackServerContext ctx;
+        service->RegisterWatzlet(&ctx, &req, &resp);
+        EXPECT_EQ(resp.status().code(), Status::OK);
+    }
+
+    watzlets = service->GetWatzlets();
+    EXPECT_EQ(watzlets.size(), 1);
+    EXPECT_TRUE(watzlets.find("waddr1") == watzlets.end());
+    EXPECT_TRUE(watzlets.find("waddr2") != watzlets.end());
+    EXPECT_EQ(watzlets["waddr2"].uuid, "uuid4");
+
+    // 5. Test timeout (Internal CleanupStaleRegistrations call)
+    service->CleanupStaleRegistrations();
+    EXPECT_EQ(service->GetWatzlets().size(), 1);
+}
+
 TEST_F(WatzmannUnitTest, NotLeaderFails) {
     service = std::make_unique<WatzmannServiceImpl>(3, 5);
     // For unit tests without a RaftNode, it acts as a standalone leader

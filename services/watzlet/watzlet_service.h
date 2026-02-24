@@ -130,6 +130,9 @@ public:
     /** @brief (Re-)creates the Watzmann stub by resolving endpoints. */
     void CreateWatzmannStub();
 
+    /** @brief Unregister from Watzmann during shutdown. */
+    void UnregisterFromWatzmann();
+
     /** @brief Get the shard ID. */
     int32_t GetShardId() const { return shard_id_; }
     /** @brief Get the Watzlet role. */
@@ -173,6 +176,7 @@ private:
     bool last_leader_state_{false};
     std::string watzmann_target_;
     raft::RaftNode* raft_node_ = nullptr;
+    std::string task_uuid_;
 };
 
 } // namespace watzdb

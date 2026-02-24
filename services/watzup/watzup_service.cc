@@ -24,7 +24,7 @@ static void RecordProxyRpc(const std::string& method, const std::string& status,
 }
 
 WatzupProxyImpl::WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& config)
-    : local_cluster_id_(local_cluster_id), config_(config) {
+    : local_cluster_id_(local_cluster_id), config_(config), task_uuid_(GenerateUuid()) {
     
     // Initialize clusters with target endpoints; channels are created lazily
     for (int i = 0; i < config_.clusters_size(); ++i) {
@@ -52,6 +52,7 @@ WatzupProxyImpl::~WatzupProxyImpl() {
     if (reporting_thread_.joinable()) {
         reporting_thread_.join();
     }
+    UnregisterFromWatzmann();
 }
 
 Watzmann::StubInterface* WatzupProxyImpl::GetWatzmannStub(int32_t cluster_id) {
@@ -873,6 +874,42 @@ void WatzupProxyImpl::TriggerReport() {
     report_cv_.notify_all();
 }
 
+void WatzupProxyImpl::UnregisterFromWatzmann() {
+    auto* stub = GetWatzmannStub(local_cluster_id_);
+    if (!stub) return;
+
+    std::string host_for_advertise;
+    auto cl_st = ConfigUtils::GetClusterConfig(config_, local_cluster_id_);
+    if (cl_st.ok() && watzup_id_ >= 0 && watzup_id_ < cl_st->watzup_size()) {
+        const auto& wc = cl_st->watzup(watzup_id_);
+        if (!wc.hostname().empty()) {
+            host_for_advertise = wc.hostname();
+        }
+    }
+    if (host_for_advertise.empty()) {
+        char hn[256];
+        gethostname(hn, sizeof(hn));
+        host_for_advertise = hn;
+    }
+    std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(host_for_advertise, rpc_port_);
+
+    UnregisterWatzupRequest req;
+    req.set_watzup_id(watzup_id_);
+    req.set_grpc_address(grpc_address);
+    req.set_task_uuid(task_uuid_);
+
+    UnregisterWatzupResponse resp;
+    grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+    auto status = stub->UnregisterWatzup(&context, req, &resp);
+    if (status.ok() && resp.status().code() == Status::OK) {
+        LOG(INFO) << "Watzup " << watzup_id_ << " successfully unregistered";
+    } else {
+        LOG(WARNING) << "Watzup " << watzup_id_ << " failed to unregister: "
+                     << (status.ok() ? resp.status().message() : status.error_message());
+    }
+}
+
 void WatzupProxyImpl::ReportToWatzmann() {
     int retry_delay_ms = 100;
     const int max_retry_delay_ms = 5000;
@@ -900,6 +937,7 @@ void WatzupProxyImpl::ReportToWatzmann() {
         req.set_watzup_id(watzup_id_);
         req.set_grpc_address(grpc_address);
         req.set_web_address(web_address);
+        req.set_task_uuid(task_uuid_);
 
         bool success = false;
         auto it = clusters_.find(local_cluster_id_);

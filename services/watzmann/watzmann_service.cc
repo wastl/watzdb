@@ -9,6 +9,47 @@ namespace watzdb {
 
 WatzmannServiceImpl::WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards) 
     : prefix_len_(prefix_len), num_shards_(num_shards) {
+    cleanup_thread_ = std::thread([this]() {
+        while (!stop_cleanup_.load()) {
+            std::this_thread::sleep_for(std::chrono::minutes(1));
+            if (stop_cleanup_.load()) break;
+            CleanupStaleRegistrations();
+        }
+    });
+}
+
+WatzmannServiceImpl::~WatzmannServiceImpl() {
+    stop_cleanup_.store(true);
+    if (cleanup_thread_.joinable()) {
+        cleanup_thread_.join();
+    }
+}
+
+void WatzmannServiceImpl::CleanupStaleRegistrations() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto now = std::chrono::system_clock::now();
+    auto timeout = std::chrono::minutes(10);
+
+    for (auto it = watzlets_.begin(); it != watzlets_.end(); ) {
+        if (now - it->second.last_seen > timeout) {
+            LOG(INFO) << "Watzmann: Removing timed out Watzlet " << it->first << " (UUID: " << it->second.uuid << ")";
+            if (it->second.is_leader) {
+                leaders_.erase(it->second.shard_id);
+            }
+            it = watzlets_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
+    for (auto it = watzups_.begin(); it != watzups_.end(); ) {
+        if (now - it->second.last_seen > timeout) {
+            LOG(INFO) << "Watzmann: Removing timed out Watzup ID " << it->first << " (UUID: " << it->second.uuid << ")";
+            it = watzups_.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 void WatzmannServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text, const std::string& res_text) {
@@ -94,6 +135,60 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzlet(grpc::CallbackSer
     return reactor;
 }
 
+grpc::ServerUnaryReactor* WatzmannServiceImpl::UnregisterWatzlet(grpc::CallbackServerContext* context, const UnregisterWatzletRequest* request, UnregisterWatzletResponse* response) {
+    auto start = std::chrono::steady_clock::now();
+    LOG(INFO) << "Watzmann: UnregisterWatzlet request for shard " << request->shard_id() << " from " << request->grpc_address();
+
+    grpc::Status grpc_status = grpc::Status::OK;
+    try {
+        if (raft_node_ && !raft_node_->isLeaderInQuorum()) {
+            response->mutable_status()->set_code(Status::NOT_LEADER);
+            auto hint = SystemInfo::Get().GetRaftLeader();
+            if (!hint.empty()) response->mutable_status()->set_leader_hint(hint);
+        } else if (raft_node_) {
+            RaftLogEntry entry;
+            entry.set_type(RaftLogEntry::UNREGISTER);
+            entry.mutable_unregister_request()->CopyFrom(*request);
+
+            auto status = raft_node_->SendEntry(entry);
+            if (status.ok()) {
+                response->mutable_status()->set_code(Status::OK);
+            } else {
+                if (status.code() == absl::StatusCode::kFailedPrecondition) {
+                    response->mutable_status()->set_code(Status::NOT_LEADER);
+                    auto hint = SystemInfo::Get().GetRaftLeader();
+                    if (!hint.empty()) response->mutable_status()->set_leader_hint(hint);
+                } else {
+                    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                    response->mutable_status()->set_message(std::string(status.message()));
+                }
+            }
+        } else {
+            ApplyUnregister(*request);
+            response->mutable_status()->set_code(Status::OK);
+        }
+    } catch (const std::exception& e) {
+        LOG(ERROR) << "Watzmann: Exception in UnregisterWatzlet: " << e.what();
+        grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, e.what());
+    }
+
+    auto end = std::chrono::steady_clock::now();
+    double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    RecordMetrics("UnregisterWatzlet", response->status().code() == Status::OK ? "OK" : "Error", latency_ms);
+
+    if (grpc_status.ok()) {
+        switch (response->status().code()) {
+            case Status::OK: grpc_status = grpc::Status::OK; break;
+            case Status::NOT_LEADER: grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+            default: grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, response->status().message()); break;
+        }
+    }
+
+    auto* reactor = context->DefaultReactor();
+    reactor->Finish(grpc_status);
+    return reactor;
+}
+
 grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzup(grpc::CallbackServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) {
     auto start = std::chrono::steady_clock::now();
     LOG(INFO) << "Watzmann: RegisterWatzup request from " << request->grpc_address();
@@ -170,20 +265,94 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzup(grpc::CallbackServ
     return reactor;
 }
 
+grpc::ServerUnaryReactor* WatzmannServiceImpl::UnregisterWatzup(grpc::CallbackServerContext* context, const UnregisterWatzupRequest* request, UnregisterWatzupResponse* response) {
+    auto start = std::chrono::steady_clock::now();
+    LOG(INFO) << "Watzmann: UnregisterWatzup request for ID " << request->watzup_id() << " from " << request->grpc_address();
+
+    grpc::Status grpc_status = grpc::Status::OK;
+    try {
+        if (raft_node_ && !raft_node_->isLeaderInQuorum()) {
+            response->mutable_status()->set_code(Status::NOT_LEADER);
+            auto hint = SystemInfo::Get().GetRaftLeader();
+            if (!hint.empty()) response->mutable_status()->set_leader_hint(hint);
+        } else if (raft_node_) {
+            RaftLogEntry entry;
+            entry.set_type(RaftLogEntry::UNREGISTER_WATZUP);
+            entry.mutable_unregister_watzup_request()->CopyFrom(*request);
+
+            auto status = raft_node_->SendEntry(entry);
+            if (status.ok()) {
+                response->mutable_status()->set_code(Status::OK);
+            } else {
+                if (status.code() == absl::StatusCode::kFailedPrecondition) {
+                    response->mutable_status()->set_code(Status::NOT_LEADER);
+                    auto hint = SystemInfo::Get().GetRaftLeader();
+                    if (!hint.empty()) response->mutable_status()->set_leader_hint(hint);
+                } else {
+                    response->mutable_status()->set_code(Status::INTERNAL_ERROR);
+                    response->mutable_status()->set_message(std::string(status.message()));
+                }
+            }
+        } else {
+            ApplyUnregisterWatzup(*request);
+            response->mutable_status()->set_code(Status::OK);
+        }
+    } catch (const std::exception& e) {
+        LOG(ERROR) << "Watzmann: Exception in UnregisterWatzup: " << e.what();
+        grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, e.what());
+    }
+
+    auto end = std::chrono::steady_clock::now();
+    double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
+    RecordMetrics("UnregisterWatzup", response->status().code() == Status::OK ? "OK" : "Error", latency_ms);
+
+    if (grpc_status.ok()) {
+        switch (response->status().code()) {
+            case Status::OK: grpc_status = grpc::Status::OK; break;
+            case Status::NOT_LEADER: grpc_status = grpc::Status(grpc::StatusCode::FAILED_PRECONDITION, response->status().message()); break;
+            default: grpc_status = grpc::Status(grpc::StatusCode::INTERNAL, response->status().message()); break;
+        }
+    }
+
+    auto* reactor = context->DefaultReactor();
+    reactor->Finish(grpc_status);
+    return reactor;
+}
+
 void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
     LOG(INFO) << "Watzmann: Applying RegisterWatzlet for " << request.grpc_address()
               << " (shard " << request.shard_id() << ", watzlet " << request.watzlet_id()
-              << ", leader=" << request.is_leader() << ", role=" << request.role() << ")";
+              << ", leader=" << request.is_leader() << ", role=" << request.role() 
+              << ", UUID=" << request.task_uuid() << ")";
     std::lock_guard<std::mutex> lock(mutex_);
     
+    // Check if there's already a registration for this specific shard/watzlet_id combination
+    // and if it's from a different address OR different UUID.
+    std::string key_to_remove = "";
+    for (const auto& [addr, info] : watzlets_) {
+        if (info.shard_id == request.shard_id() && info.watzlet_index == request.watzlet_id()) {
+            if (addr != request.grpc_address() || info.uuid != request.task_uuid()) {
+                LOG(INFO) << "Watzmann: Overwriting stale registration for shard " << request.shard_id() 
+                          << " watzlet " << request.watzlet_id() << " (old: " << addr << " UUID=" << info.uuid 
+                          << ", new: " << request.grpc_address() << " UUID=" << request.task_uuid() << ")";
+                key_to_remove = addr;
+            }
+            break;
+        }
+    }
+    if (!key_to_remove.empty()) {
+        watzlets_.erase(key_to_remove);
+    }
+
     WatzletInfo& info = watzlets_[request.grpc_address()];
     info.shard_id = request.shard_id();
-    info.watzlet_id = request.watzlet_id();
+    info.watzlet_index = request.watzlet_id();
     info.grpc_address = request.grpc_address();
     info.web_address = request.web_address();
     info.last_seen = std::chrono::system_clock::now();
     info.is_leader = request.is_leader();
     info.role = request.role();
+    info.uuid = request.task_uuid();
     
     if (info.is_leader) {
         auto it = leaders_.find(info.shard_id);
@@ -207,14 +376,54 @@ void WatzmannServiceImpl::ApplyRegister(const RegisterWatzletRequest& request) {
     }
 }
 
-void WatzmannServiceImpl::ApplyRegisterWatzup(const RegisterWatzupRequest& request) {
-    LOG(INFO) << "Watzmann: Applying RegisterWatzup for " << request.grpc_address() << " (id " << request.watzup_id() << ")";
+void WatzmannServiceImpl::ApplyUnregister(const UnregisterWatzletRequest& request) {
+    LOG(INFO) << "Watzmann: Applying UnregisterWatzlet for " << request.grpc_address()
+              << " (shard " << request.shard_id() << ", watzlet " << request.watzlet_id() 
+              << ", UUID=" << request.task_uuid() << ")";
     std::lock_guard<std::mutex> lock(mutex_);
-    WatzupInfo& info = watzups_[std::to_string(request.watzup_id())];
+    auto it = watzlets_.find(request.grpc_address());
+    if (it != watzlets_.end()) {
+        if (it->second.shard_id == request.shard_id() && it->second.watzlet_index == request.watzlet_id() && it->second.uuid == request.task_uuid()) {
+            if (it->second.is_leader) {
+                leaders_.erase(request.shard_id());
+            }
+            watzlets_.erase(it);
+        }
+    }
+}
+
+void WatzmannServiceImpl::ApplyRegisterWatzup(const RegisterWatzupRequest& request) {
+    LOG(INFO) << "Watzmann: Applying RegisterWatzup for " << request.grpc_address() << " (id " << request.watzup_id() << ", UUID=" << request.task_uuid() << ")";
+    std::lock_guard<std::mutex> lock(mutex_);
+    
+    std::string id_str = std::to_string(request.watzup_id());
+    auto it = watzups_.find(id_str);
+    if (it != watzups_.end()) {
+        if (it->second.grpc_address != request.grpc_address() || it->second.uuid != request.task_uuid()) {
+            LOG(INFO) << "Watzmann: Overwriting stale registration for watzup " << request.watzup_id()
+                      << " (old: " << it->second.grpc_address << " UUID=" << it->second.uuid 
+                      << ", new: " << request.grpc_address() << " UUID=" << request.task_uuid() << ")";
+        }
+    }
+
+    WatzupInfo& info = watzups_[id_str];
     info.id = request.watzup_id();
     info.grpc_address = request.grpc_address();
     info.web_address = request.web_address();
+    info.uuid = request.task_uuid();
     info.last_seen = std::chrono::system_clock::now();
+}
+
+void WatzmannServiceImpl::ApplyUnregisterWatzup(const UnregisterWatzupRequest& request) {
+    LOG(INFO) << "Watzmann: Applying UnregisterWatzup for " << request.grpc_address() << " (id " << request.watzup_id() << ", UUID=" << request.task_uuid() << ")";
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::string id_str = std::to_string(request.watzup_id());
+    auto it = watzups_.find(id_str);
+    if (it != watzups_.end()) {
+        if (it->second.grpc_address == request.grpc_address() && it->second.uuid == request.task_uuid()) {
+            watzups_.erase(it);
+        }
+    }
 }
 
 bool WatzmannServiceImpl::IsLeader() {
@@ -428,19 +637,21 @@ std::string WatzmannServiceImpl::ExportSnapshot() {
     for (const auto& [addr, info] : watzlets_) {
         auto* w = snap.add_watzlets();
         w->set_shard_id(info.shard_id);
-        w->set_watzlet_id(info.watzlet_id);
+        w->set_watzlet_id(info.watzlet_index);
         w->set_grpc_address(info.grpc_address);
         w->set_web_address(info.web_address);
         w->set_num_keys(info.num_keys);
         w->set_data_size(info.data_size);
         w->set_is_leader(info.is_leader);
         w->set_role(info.role);
+        w->set_task_uuid(info.uuid);
     }
     for (const auto& [id_str, info] : watzups_) {
         auto* u = snap.add_watzups();
         u->set_id(info.id);
         u->set_grpc_address(info.grpc_address);
         u->set_web_address(info.web_address);
+        u->set_task_uuid(info.uuid);
     }
     for (const auto& [shard, addr2] : leaders_) {
         auto* l = snap.add_leaders();
@@ -464,13 +675,14 @@ void WatzmannServiceImpl::ImportSnapshot(const std::string& data) {
     for (const auto& w : snap.watzlets()) {
         WatzletInfo info;
         info.shard_id = w.shard_id();
-        info.watzlet_id = w.watzlet_id();
+        info.watzlet_index = w.watzlet_id();
         info.grpc_address = w.grpc_address();
         info.web_address = w.web_address();
         info.num_keys = w.num_keys();
         info.data_size = w.data_size();
         info.is_leader = w.is_leader();
         info.role = w.role();
+        info.uuid = w.task_uuid();
         info.last_seen = std::chrono::system_clock::now();
         new_watzlets[info.grpc_address] = info;
     }
@@ -479,6 +691,7 @@ void WatzmannServiceImpl::ImportSnapshot(const std::string& data) {
         info.id = u.id();
         info.grpc_address = u.grpc_address();
         info.web_address = u.web_address();
+        info.uuid = u.task_uuid();
         info.last_seen = std::chrono::system_clock::now();
         new_watzups[std::to_string(info.id)] = info;
     }

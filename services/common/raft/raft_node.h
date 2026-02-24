@@ -15,6 +15,7 @@
 #include "state_manager.h"
 #include "state_machine.h"
 #include "absl/status/status.h"
+#include <grpcpp/grpcpp.h>
 
 namespace watzdb::raft {
 
@@ -130,6 +131,12 @@ public:
      * @return true if effective leader, false otherwise.
      */
     virtual bool isLeaderInQuorum();
+
+    /**
+     * @brief Register the RAFT transport service with an external gRPC ServerBuilder (shared port).
+     * Must be called before Initialize() completes listen(), i.e., before server build.
+     */
+    void RegisterRaftWithBuilder(::grpc::ServerBuilder& builder);
 
     /**
      * @brief Shut down the RAFT node and stop the server.

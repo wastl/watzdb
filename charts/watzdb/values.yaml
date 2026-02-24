@@ -23,7 +23,6 @@ watzmann:
   replicas: 3
   grpcPort: 50061
   httpPort: 8000
-  raftPort: 6001
   resources: {}
   nodeSelector: {}
   tolerations: []
@@ -41,7 +40,6 @@ watzlet:
   witnessesPerShard: 1
   grpcPort: 50051
   webPort: 8082
-  raftPort: 6000
   heartbeatInterval: 5
   storage:
     enabled: true

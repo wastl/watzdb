@@ -27,15 +27,21 @@ public:
 class MockWatzmannStub : public Watzmann::StubInterface {
 public:
     MOCK_METHOD(::grpc::Status, RegisterWatzlet, (::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest& request, ::watzdb::RegisterWatzletResponse* response), (override));
+    MOCK_METHOD(::grpc::Status, UnregisterWatzlet, (::grpc::ClientContext* context, const ::watzdb::UnregisterWatzletRequest& request, ::watzdb::UnregisterWatzletResponse* response), (override));
     MOCK_METHOD(::grpc::Status, RegisterWatzup, (::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest& request, ::watzdb::RegisterWatzupResponse* response), (override));
+    MOCK_METHOD(::grpc::Status, UnregisterWatzup, (::grpc::ClientContext* context, const ::watzdb::UnregisterWatzupRequest& request, ::watzdb::UnregisterWatzupResponse* response), (override));
     MOCK_METHOD(::grpc::Status, Lookup, (::grpc::ClientContext* context, const ::watzdb::LookupRequest& request, ::watzdb::LookupResponse* response), (override));
     MOCK_METHOD(::grpc::Status, LookupBatch, (::grpc::ClientContext* context, const ::watzdb::LookupBatchRequest& request, ::watzdb::LookupBatchResponse* response), (override));
     MOCK_METHOD(::grpc::Status, JoinCluster, (::grpc::ClientContext* context, const ::watzdb::WatzmannJoinClusterRequest& request, ::watzdb::WatzmannJoinClusterResponse* response), (override));
 
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzletResponse>* AsyncRegisterWatzletRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzletResponse>* PrepareAsyncRegisterWatzletRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
+    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::UnregisterWatzletResponse>* AsyncUnregisterWatzletRaw(::grpc::ClientContext* context, const ::watzdb::UnregisterWatzletRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
+    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::UnregisterWatzletResponse>* PrepareAsyncUnregisterWatzletRaw(::grpc::ClientContext* context, const ::watzdb::UnregisterWatzletRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzupResponse>* AsyncRegisterWatzupRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::RegisterWatzupResponse>* PrepareAsyncRegisterWatzupRaw(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
+    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::UnregisterWatzupResponse>* AsyncUnregisterWatzupRaw(::grpc::ClientContext* context, const ::watzdb::UnregisterWatzupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
+    ::grpc::ClientAsyncResponseReaderInterface<::watzdb::UnregisterWatzupResponse>* PrepareAsyncUnregisterWatzupRaw(::grpc::ClientContext* context, const ::watzdb::UnregisterWatzupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::LookupResponse>* AsyncLookupRaw(::grpc::ClientContext* context, const ::watzdb::LookupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::LookupResponse>* PrepareAsyncLookupRaw(::grpc::ClientContext* context, const ::watzdb::LookupRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
     ::grpc::ClientAsyncResponseReaderInterface<::watzdb::LookupBatchResponse>* AsyncLookupBatchRaw(::grpc::ClientContext* context, const ::watzdb::LookupBatchRequest& request, ::grpc::CompletionQueue* cq) override { return nullptr; }
@@ -47,8 +53,12 @@ public:
     public:
         void RegisterWatzlet(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest* request, ::watzdb::RegisterWatzletResponse* response, std::function<void(::grpc::Status)>) override {}
         void RegisterWatzlet(::grpc::ClientContext* context, const ::watzdb::RegisterWatzletRequest* request, ::watzdb::RegisterWatzletResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
+        void UnregisterWatzlet(::grpc::ClientContext* context, const ::watzdb::UnregisterWatzletRequest* request, ::watzdb::UnregisterWatzletResponse* response, std::function<void(::grpc::Status)>) override {}
+        void UnregisterWatzlet(::grpc::ClientContext* context, const ::watzdb::UnregisterWatzletRequest* request, ::watzdb::UnregisterWatzletResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
         void RegisterWatzup(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest* request, ::watzdb::RegisterWatzupResponse* response, std::function<void(::grpc::Status)>) override {}
         void RegisterWatzup(::grpc::ClientContext* context, const ::watzdb::RegisterWatzupRequest* request, ::watzdb::RegisterWatzupResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
+        void UnregisterWatzup(::grpc::ClientContext* context, const ::watzdb::UnregisterWatzupRequest* request, ::watzdb::UnregisterWatzupResponse* response, std::function<void(::grpc::Status)>) override {}
+        void UnregisterWatzup(::grpc::ClientContext* context, const ::watzdb::UnregisterWatzupRequest* request, ::watzdb::UnregisterWatzupResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
         void Lookup(::grpc::ClientContext* context, const ::watzdb::LookupRequest* request, ::watzdb::LookupResponse* response, std::function<void(::grpc::Status)>) override {}
         void Lookup(::grpc::ClientContext* context, const ::watzdb::LookupRequest* request, ::watzdb::LookupResponse* response, ::grpc::ClientUnaryReactor* reactor) override {}
         void LookupBatch(::grpc::ClientContext* context, const ::watzdb::LookupBatchRequest* request, ::watzdb::LookupBatchResponse* response, std::function<void(::grpc::Status)>) override {}

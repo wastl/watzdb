@@ -15,7 +15,7 @@ data:
         web { port: {{ $.Values.watzmann.httpPort }} }
         hostname: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann-headless.{{ $.Release.Namespace }}.svc.cluster.local"
         raft { 
-          raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann-headless.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzmann.raftPort }}" 
+          raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}.{{ include "watzdb.fullname" $ }}-watzmann-headless.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzmann.grpcPort }}" 
           log_mode: DISK
           log_path: "/data/{{ include "watzdb.fullname" $ }}-watzmann-{{ $i }}/raft.log"
         }
@@ -32,7 +32,7 @@ data:
           role: REPLICA
           hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local"
           raft { 
-            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzlet.raftPort }}" 
+            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzlet.grpcPort }}" 
             log_mode: DISK
             log_path: "/data/{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}/raft.log"
           }
@@ -48,7 +48,7 @@ data:
           role: WITNESS
           hostname: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local"
           raft { 
-            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzlet.raftPort }}" 
+            raft_endpoint: "{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}.{{ include "watzdb.fullname" $ }}-watzlet.{{ $.Release.Namespace }}.svc.cluster.local:{{ $.Values.watzlet.grpcPort }}" 
             log_mode: DISK
             log_path: "/data/{{ include "watzdb.fullname" $ }}-watzlet-{{ $idx }}/raft.log"
           }

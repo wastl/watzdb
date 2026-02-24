@@ -10,7 +10,7 @@ watzmann service:
 
 watzlet headless service:
   DNS: {{ include "watzdb.fullname" . }}-watzlet
-  Ports: grpc={{ .Values.watzlet.grpcPort }}, raft={{ .Values.watzlet.raftPort }}
+  Ports: grpc={{ .Values.watzlet.grpcPort }}
 
 To port-forward the Watzmann UI:
   export POD=$(kubectl get pods -l app.kubernetes.io/component=watzmann,app.kubernetes.io/instance={{ include "watzdb.fullname" . }} -o jsonpath='{.items[0].metadata.name}')

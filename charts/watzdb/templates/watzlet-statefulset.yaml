@@ -43,8 +43,6 @@ spec:
               containerPort: {{ .Values.watzlet.grpcPort }}
             - name: web
               containerPort: {{ .Values.watzlet.webPort }}
-            - name: raft
-              containerPort: {{ .Values.watzlet.raftPort }}
           readinessProbe:
             httpGet:
               path: /metrics

@@ -88,6 +88,9 @@ public:
     void SetWatzmannStub(int32_t cluster_id, std::unique_ptr<Watzmann::StubInterface> stub);
     void SetWatzletStub(int32_t cluster_id, const std::string& address, std::unique_ptr<Watzlet::StubInterface> stub);
 
+    /** @brief Unregister from Watzmann during shutdown. */
+    void UnregisterFromWatzmann();
+
 private:
     struct ClusterStubs {
         struct TimedWatzletStub {
@@ -133,6 +136,7 @@ private:
     std::mutex report_mutex_;
     std::thread reporting_thread_;
     int32_t heartbeat_interval_sec_ = 5;
+    std::string task_uuid_;
 };
 
 } // namespace watzdb

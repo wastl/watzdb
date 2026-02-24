@@ -1,6 +1,7 @@
 #include "grpc_transport.h"
 #include "absl/log/log.h"
 #include "services/common/system_info.h"
+#include "raft.pb.h"
 #include <libnuraft/buffer_serializer.hxx>
 #include <libnuraft/resp_msg.hxx>
 #include <libnuraft/raft_server_handler.hxx>
@@ -37,212 +38,76 @@ uint32_t crc32_8(const void* data, size_t length, uint32_t previous_crc32) {
 }
 }
 
-nuraft::ptr<nuraft::buffer> SerializeReq(const nuraft::ptr<nuraft::req_msg>& req) {
-    uint32_t flags = 0x0;
+void FillProtoFromReq(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftMessageRequest* out) {
+    if (!out) return;
+    out->Clear();
+    out->set_type((int32_t)req->get_type());
+    out->set_src(req->get_src());
+    out->set_dst(req->get_dst());
+    out->set_term(req->get_term());
+    out->set_last_log_term(req->get_last_log_term());
+    out->set_last_log_idx(req->get_last_log_idx());
+    out->set_commit_idx(req->get_commit_idx());
+
     for (auto& entry : req->log_entries()) {
-        if (entry->get_timestamp() != 0) {
-            flags |= INCLUDE_LOG_TIMESTAMP;
-        }
-        if (entry->has_crc32()) {
-            flags |= CRC_ON_PAYLOAD;
-        }
-    }
-
-    size_t LOG_ENTRY_FIXED_SIZE = 8 + 1 + 4; // term + val_type + data_len
-    if (flags & INCLUDE_LOG_TIMESTAMP) LOG_ENTRY_FIXED_SIZE += 8;
-    if (flags & CRC_ON_PAYLOAD) LOG_ENTRY_FIXED_SIZE += 5;
-
-    int32_t log_data_size = 0;
-    std::vector<nuraft::ptr<nuraft::buffer>> entry_bufs;
-    entry_bufs.reserve(req->log_entries().size());
-    for (auto& entry : req->log_entries()) {
-        auto ebuf = nuraft::buffer::alloc(LOG_ENTRY_FIXED_SIZE + entry->get_buf().size());
-        nuraft::buffer_serializer ss(ebuf);
-        ss.put_u64(entry->get_term());
-        ss.put_u8(entry->get_val_type());
-        if (flags & INCLUDE_LOG_TIMESTAMP) {
-            ss.put_u64(entry->get_timestamp());
-        }
-        if (flags & CRC_ON_PAYLOAD) {
-            ss.put_u8(entry->has_crc32() ? 1 : 0);
-            ss.put_u32(entry->get_crc32());
-        }
-        ss.put_i32((int32_t)entry->get_buf().size());
-        ss.put_raw(entry->get_buf().data_begin(), entry->get_buf().size());
-        entry_bufs.push_back(ebuf);
-        log_data_size += (int32_t)ebuf->size();
-    }
-
-    auto out = nuraft::buffer::alloc(RPC_REQ_HEADER_SIZE + log_data_size);
-    nuraft::buffer_serializer bs(out);
-    bs.put_u8(0x0); // request marker
-    bs.put_u8((uint8_t)req->get_type());
-    bs.put_i32(req->get_src());
-    bs.put_i32(req->get_dst());
-    bs.put_u64(req->get_term());
-    bs.put_u64(req->get_last_log_term());
-    bs.put_u64(req->get_last_log_idx());
-    bs.put_u64(req->get_commit_idx());
-    bs.put_i32(log_data_size);
-
-    // header CRC (over header without flags+crc field)
-    uint32_t crc_header = crc32_8(out->data_begin(), RPC_REQ_HEADER_SIZE - CRC_FLAGS_LEN, 0);
-    uint64_t flags_crc = ((uint64_t)flags << 32) | crc_header;
-    bs.put_u64(flags_crc);
-
-    if (log_data_size > 0) {
-        for (auto& ebuf : entry_bufs) {
-            ebuf->pos(0);
-            bs.put_buffer(*ebuf);
+        ::watzdb::NuRaftLogEntryWire* e = out->add_entries();
+        e->set_term(entry->get_term());
+        e->set_val_type((uint32_t)entry->get_val_type());
+        e->set_timestamp(entry->get_timestamp());
+        watzdb::RaftLogEntry app;
+        const void* data = entry->get_buf().data_begin();
+        size_t len = entry->get_buf().size();
+        if (len > 0 && app.ParseFromArray(data, (int)len)) {
+            *e->mutable_app_log() = app;
+        } else {
+            e->set_raw(std::string((const char*)data, len));
         }
     }
-    out->pos(0);
-    return out;
 }
 
-std::unique_ptr<nuraft::req_msg> DeserializeReq(const void* data, size_t size) {
-    auto buf = nuraft::buffer::alloc(size);
-    ::memcpy(buf->data_begin(), data, size);
-    buf->pos(0);
+std::unique_ptr<nuraft::req_msg> BuildReqFromProto(const ::watzdb::RaftMessageRequest& in) {
+    auto req = std::make_unique<nuraft::req_msg>(
+        in.term(), (nuraft::msg_type)in.type(), in.src(), in.dst(),
+        in.last_log_term(), in.last_log_idx(), in.commit_idx());
 
-    nuraft::buffer_serializer bs(buf);
-    uint8_t marker = bs.get_u8();
-    if (marker != 0x0) return nullptr;
-    auto t = (nuraft::msg_type)bs.get_u8();
-    int32_t src = bs.get_i32();
-    int32_t dst = bs.get_i32();
-    uint64_t term = bs.get_u64();
-    uint64_t last_term = bs.get_u64();
-    uint64_t last_idx = bs.get_u64();
-    uint64_t commit_idx = bs.get_u64();
-    int32_t log_data_size = bs.get_i32();
-    uint64_t flags_crc = bs.get_u64();
-    uint32_t flags = (uint32_t)(flags_crc >> 32);
-
-    auto req = std::make_unique<nuraft::req_msg>(term, t, src, dst, last_term, last_idx, commit_idx);
-
-    if (log_data_size > 0) {
-        size_t end_pos = bs.pos() + (size_t)log_data_size;
-        while (bs.pos() < end_pos) {
-            uint64_t le_term = bs.get_u64();
-            uint8_t val_type = bs.get_u8();
-            uint64_t le_timestamp = 0;
-            if (flags & INCLUDE_LOG_TIMESTAMP) {
-                le_timestamp = bs.get_u64();
-            }
-            if (flags & CRC_ON_PAYLOAD) {
-                bs.get_u8(); // has_crc
-                bs.get_u32(); // crc32
-            }
-            int32_t data_len = bs.get_i32();
-            auto data_buf = nuraft::buffer::alloc(data_len);
-            bs.get_buffer(data_buf);
-            data_buf->pos(0);
-            auto le = nuraft::cs_new<nuraft::log_entry>(le_term, data_buf, (nuraft::log_val_type)val_type, le_timestamp);
-            req->log_entries().push_back(le);
+    for (const auto& e : in.entries()) {
+        std::string bytes;
+        if (e.has_app_log()) {
+            e.app_log().SerializeToString(&bytes);
+        } else if (e.has_raw()) {
+            bytes = e.raw();
         }
+        nuraft::ptr<nuraft::buffer> data_buf = nuraft::buffer::alloc(bytes.size());
+        if (!bytes.empty()) {
+            ::memcpy(data_buf->data_begin(), bytes.data(), bytes.size());
+        }
+        data_buf->pos(0);
+        auto le = nuraft::cs_new<nuraft::log_entry>(
+            e.term(), data_buf, (nuraft::log_val_type)e.val_type(), e.timestamp());
+        req->log_entries().push_back(le);
     }
     return req;
 }
 
-nuraft::ptr<nuraft::buffer> SerializeResp(const nuraft::ptr<nuraft::resp_msg>& resp) {
-    uint32_t flags = 0x0;
-    if (resp->get_next_batch_size_hint_in_bytes()) flags |= INCLUDE_HINT;
-
-    // Determine if we need to include result code (for client/srv changes)
-    bool include_result_code = (resp->get_type() == nuraft::msg_type::client_request ||
-                                resp->get_type() == nuraft::msg_type::add_server_request ||
-                                resp->get_type() == nuraft::msg_type::remove_server_request);
-    if (include_result_code) flags |= INCLUDE_RESULT_CODE;
-
-    // Support for META is not fully implemented in terms of where the string comes from,
-    // but we should check if flags indicate it. NuRaft responses usually don't have meta
-    // unless specifically configured.
-
-    size_t resp_hint_size = (flags & INCLUDE_HINT) ? (2*2 + 8) : 0;
-    size_t result_code_size = (flags & INCLUDE_RESULT_CODE) ? 4 : 0;
-
-    int32_t resp_ctx_size = 0;
-    auto ctx = resp->get_ctx();
-    if (ctx) resp_ctx_size = (int32_t)ctx->size();
-
-    int32_t carried_data_size = (int32_t)(resp_hint_size + result_code_size + resp_ctx_size);
-
-    auto out = nuraft::buffer::alloc(RPC_RESP_HEADER_SIZE + carried_data_size);
-    nuraft::buffer_serializer bs(out);
-    bs.put_u8(0x1); // response marker
-    bs.put_u8((uint8_t)resp->get_type());
-    bs.put_i32(resp->get_src());
-    bs.put_i32(resp->get_dst());
-    bs.put_u64(resp->get_term());
-    bs.put_u64(resp->get_next_idx());
-    bs.put_u8(resp->get_accepted() ? 1 : 0);
-    bs.put_i32(carried_data_size);
-
-    uint32_t crc_header = crc32_8(out->data_begin(), RPC_RESP_HEADER_SIZE - CRC_FLAGS_LEN, 0);
-    uint64_t flags_crc = ((uint64_t)flags << 32) | crc_header;
-    bs.put_u64(flags_crc);
-
-    if (flags & INCLUDE_HINT) {
-        bs.put_u16(0); // version
-        bs.put_u16(8); // length
-        bs.put_i64(resp->get_next_batch_size_hint_in_bytes());
-    }
-
-    if (resp_ctx_size > 0) {
-        ctx->pos(0);
-        bs.put_buffer(*ctx);
-    }
-
-    if (flags & INCLUDE_RESULT_CODE) {
-        bs.put_i32((int32_t)resp->get_result_code());
-    }
-
-    out->pos(0);
-    return out;
+void FillProtoFromResp(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftMessageResponse* out) {
+    if (!out) return;
+    out->Clear();
+    out->set_type((int32_t)resp->get_type());
+    out->set_src(resp->get_src());
+    out->set_dst(resp->get_dst());
+    out->set_term(resp->get_term());
+    out->set_next_idx(resp->get_next_idx());
+    out->set_accepted(resp->get_accepted());
+    out->set_result_code((int32_t)resp->get_result_code());
+    out->set_next_batch_size_hint_in_bytes(resp->get_next_batch_size_hint_in_bytes());
 }
 
-std::unique_ptr<nuraft::resp_msg> DeserializeResp(const void* data, size_t size) {
-    auto buf = nuraft::buffer::alloc(size);
-    ::memcpy(buf->data_begin(), data, size);
-    buf->pos(0);
-    nuraft::buffer_serializer bs(buf);
-    uint8_t marker = bs.get_u8();
-    if (marker != 0x1) return nullptr;
-    auto t = (nuraft::msg_type)bs.get_u8();
-    int32_t src = bs.get_i32();
-    int32_t dst = bs.get_i32();
-    uint64_t term = bs.get_u64();
-    uint64_t next_idx = bs.get_u64();
-    uint8_t accepted = bs.get_u8();
-    int32_t carried_data_size = bs.get_i32();
-    uint64_t flags_crc = bs.get_u64();
-    uint32_t flags = (uint32_t)(flags_crc >> 32);
-
-    auto resp = std::make_unique<nuraft::resp_msg>(term, t, src, dst, next_idx, accepted != 0);
-
-    if (flags & INCLUDE_HINT) {
-        bs.get_u16(); // version
-        bs.get_u16(); // length
-        resp->set_next_batch_size_hint_in_bytes(bs.get_i64());
-    }
-
-    // carried_data_size = hint_size + result_code_size + ctx_size
-    size_t result_code_size = (flags & INCLUDE_RESULT_CODE) ? 4 : 0;
-    size_t hint_size = (flags & INCLUDE_HINT) ? (4 + 8) : 0;
-    int32_t ctx_size = carried_data_size - (int32_t)(hint_size + result_code_size);
-
-    if (ctx_size > 0) {
-        auto ctx_buf = nuraft::buffer::alloc(ctx_size);
-        bs.get_buffer(ctx_buf);
-        ctx_buf->pos(0);
-        resp->set_ctx(ctx_buf);
-    }
-
-    if (flags & INCLUDE_RESULT_CODE) {
-        resp->set_result_code((nuraft::cmd_result_code)bs.get_i32());
-    }
-
+std::unique_ptr<nuraft::resp_msg> BuildRespFromProto(const ::watzdb::RaftMessageResponse& in) {
+    auto resp = std::make_unique<nuraft::resp_msg>(
+        in.term(), (nuraft::msg_type)in.type(), in.src(), in.dst(),
+        in.next_idx(), in.accepted());
+    resp->set_result_code((nuraft::cmd_result_code)in.result_code());
+    resp->set_next_batch_size_hint_in_bytes(in.next_batch_size_hint_in_bytes());
     return resp;
 }
 
@@ -259,6 +124,12 @@ void GrpcRpcListener::listen(nuraft::ptr<nuraft::msg_handler>& handler) {
     handler_ = handler;
     if (running_) return;
 
+    if (external_server_) {
+        running_ = true;
+        LOG(INFO) << "gRPC RAFT listener ready (externally managed)";
+        return;
+    }
+
     std::string address = std::string("0.0.0.0:") + std::to_string(port_);
     builder_.AddListeningPort(address, ::grpc::InsecureServerCredentials());
     builder_.RegisterService(&service_);
@@ -273,6 +144,10 @@ void GrpcRpcListener::listen(nuraft::ptr<nuraft::msg_handler>& handler) {
 
 void GrpcRpcListener::stop() {
     std::lock_guard<std::mutex> lk(mu_);
+    if (external_server_) {
+        running_ = false;
+        return;
+    }
     if (server_) {
         server_->Shutdown(std::chrono::system_clock::now());
         server_.reset();
@@ -284,6 +159,12 @@ void GrpcRpcListener::shutdown() {
     stop();
 }
 
+void GrpcRpcListener::register_with_builder(::grpc::ServerBuilder& builder) {
+    std::lock_guard<std::mutex> lk(mu_);
+    builder.RegisterService(&service_);
+    external_server_ = true;
+}
+
 ::grpc::ServerUnaryReactor* GrpcRpcListener::ServiceImpl::SendMessage(::grpc::CallbackServerContext* context,
                                                                           const ::watzdb::RaftMessageRequest* request,
                                                                           ::watzdb::RaftMessageResponse* response) {
@@ -293,20 +174,18 @@ void GrpcRpcListener::shutdown() {
         // Return a FAILED response to let peer handle it gracefully
         nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(0, nuraft::msg_type::append_entries_response, -1, -1, 0L, false);
         resp->set_result_code(nuraft::cmd_result_code::FAILED);
-        auto buf = SerializeResp(resp);
-        response->set_payload(buf->data_begin(), buf->size());
+        FillProtoFromResp(resp, response);
         reactor->Finish(::grpc::Status::OK);
         return reactor;
     }
 
-    auto req = DeserializeReq(request->payload().data(), request->payload().size());
+    auto req = BuildReqFromProto(*request);
     if (!req) {
-        LOG(ERROR) << "gRPC RAFT: Failed to deserialize request";
+        LOG(ERROR) << "gRPC RAFT: Failed to build request from proto";
         // Respond with FAILED so that sender can retry/backoff instead of transport error
         nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(0, nuraft::msg_type::append_entries_response, -1, -1, 0L, false);
         resp->set_result_code(nuraft::cmd_result_code::BAD_REQUEST);
-        auto buf = SerializeResp(resp);
-        response->set_payload(buf->data_begin(), buf->size());
+        FillProtoFromResp(resp, response);
         reactor->Finish(::grpc::Status::OK);
         return reactor;
     }
@@ -318,8 +197,7 @@ void GrpcRpcListener::shutdown() {
         // Return FAILED so peer treats it as RAFT-level failure
         nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(req_ptr->get_term(), req_ptr->get_type(), req_ptr->get_dst(), req_ptr->get_src(), 0L, false);
         resp->set_result_code(nuraft::cmd_result_code::FAILED);
-        auto buf = SerializeResp(resp);
-        response->set_payload(buf->data_begin(), buf->size());
+        FillProtoFromResp(resp, response);
         reactor->Finish(::grpc::Status::OK);
         return reactor;
     }
@@ -329,14 +207,12 @@ void GrpcRpcListener::shutdown() {
         // Create a generic FAILED response preserving src/dst to avoid null-response path in NuRaft
         nuraft::ptr<nuraft::resp_msg> resp = nuraft::cs_new<nuraft::resp_msg>(req_ptr->get_term(), req_ptr->get_type(), req_ptr->get_dst(), req_ptr->get_src(), 0L, false);
         resp->set_result_code(nuraft::cmd_result_code::FAILED);
-        auto buf = SerializeResp(resp);
-        response->set_payload(buf->data_begin(), buf->size());
+        FillProtoFromResp(resp, response);
         reactor->Finish(::grpc::Status::OK);
         return reactor;
     }
 
-    auto buf = SerializeResp(resp_res);
-    response->set_payload(buf->data_begin(), buf->size());
+    FillProtoFromResp(resp_res, response);
     reactor->Finish(::grpc::Status::OK);
     return reactor;
 }
@@ -356,9 +232,8 @@ GrpcRpcClient::GrpcRpcClient(const std::string& endpoint, uint64_t id)
 void GrpcRpcClient::send(nuraft::ptr<nuraft::req_msg>& req,
                          nuraft::rpc_handler& when_done,
                          uint64_t send_timeout_ms) {
-    auto buf = SerializeReq(req);
     auto* request = new ::watzdb::RaftMessageRequest();
-    request->set_payload(buf->data_begin(), buf->size());
+    FillProtoFromReq(req, request);
 
     auto* reply = new ::watzdb::RaftMessageResponse();
     auto* context = new ::grpc::ClientContext();
@@ -384,7 +259,7 @@ void GrpcRpcClient::send(nuraft::ptr<nuraft::req_msg>& req,
             return;
         }
 
-        auto resp = DeserializeResp(reply_ptr->payload().data(), reply_ptr->payload().size());
+        auto resp = BuildRespFromProto(*reply_ptr);
         if (!resp) {
             // Treat as FAILED response to avoid null callback path
             auto r = nuraft::cs_new<nuraft::resp_msg>(local_req->get_term(), local_req->get_type(), local_req->get_dst(), local_req->get_src(), 0L, false);

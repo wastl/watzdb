@@ -19,13 +19,14 @@ namespace watzdb {
 
 struct WatzletInfo {
     int32_t shard_id; // shard id
-    int32_t watzlet_id; // index within shard
+    int32_t watzlet_index; // index within shard
     std::string grpc_address;
     std::string web_address;
     int64_t num_keys;
     int64_t data_size;
     bool is_leader;
     std::string role; // "REPLICA" or "WITNESS"
+    std::string uuid;
     std::chrono::system_clock::time_point last_seen;
 };
 
@@ -33,6 +34,7 @@ struct WatzupInfo {
     int32_t id;
     std::string grpc_address;
     std::string web_address;
+    std::string uuid;
     std::chrono::system_clock::time_point last_seen;
 };
 
@@ -53,6 +55,11 @@ public:
     WatzmannServiceImpl(int32_t prefix_len, int32_t num_shards);
 
     /**
+     * @brief Destructor for WatzmannServiceImpl.
+     */
+    ~WatzmannServiceImpl() override;
+
+    /**
      * @brief Set the RAFT node associated with this service.
      * @param raft_node Pointer to the RAFT node.
      */
@@ -60,8 +67,12 @@ public:
 
     /** @brief Implementation of Watzmann::RegisterWatzlet RPC. */
     grpc::ServerUnaryReactor* RegisterWatzlet(grpc::CallbackServerContext* context, const RegisterWatzletRequest* request, RegisterWatzletResponse* response) override;
+    /** @brief Implementation of Watzmann::UnregisterWatzlet RPC. */
+    grpc::ServerUnaryReactor* UnregisterWatzlet(grpc::CallbackServerContext* context, const UnregisterWatzletRequest* request, UnregisterWatzletResponse* response) override;
     /** @brief Implementation of Watzmann::RegisterWatzup RPC. */
     grpc::ServerUnaryReactor* RegisterWatzup(grpc::CallbackServerContext* context, const RegisterWatzupRequest* request, RegisterWatzupResponse* response) override;
+    /** @brief Implementation of Watzmann::UnregisterWatzup RPC. */
+    grpc::ServerUnaryReactor* UnregisterWatzup(grpc::CallbackServerContext* context, const UnregisterWatzupRequest* request, UnregisterWatzupResponse* response) override;
     /** @brief Implementation of Watzmann::Lookup RPC. */
     grpc::ServerUnaryReactor* Lookup(grpc::CallbackServerContext* context, const LookupRequest* request, LookupResponse* response) override;
     /** @brief Implementation of Watzmann::LookupBatch RPC. */
@@ -74,6 +85,9 @@ public:
     /** @brief Get the current map of registered Watzups. */
     std::map<std::string, WatzupInfo> GetWatzups();
 
+    /** @brief Periodically clean up stale registrations. */
+    void CleanupStaleRegistrations();
+
     /**
      * @brief Apply a Watzlet registration (callback from RAFT).
      * @param request The registration request to apply.
@@ -81,10 +95,22 @@ public:
     void ApplyRegister(const RegisterWatzletRequest& request);
 
     /**
+     * @brief Apply a Watzlet unregistration (callback from RAFT).
+     * @param request The unregistration request to apply.
+     */
+    void ApplyUnregister(const UnregisterWatzletRequest& request);
+
+    /**
      * @brief Apply a Watzup registration (callback from RAFT).
      * @param request The registration request to apply.
      */
     void ApplyRegisterWatzup(const RegisterWatzupRequest& request);
+
+    /**
+     * @brief Apply a Watzup unregistration (callback from RAFT).
+     * @param request The unregistration request to apply.
+     */
+    void ApplyUnregisterWatzup(const UnregisterWatzupRequest& request);
 
     /** @brief Check if this node is currently the leader of the Watzmann cluster. */
     bool IsLeader();
@@ -104,6 +130,8 @@ private:
     std::map<std::string, WatzupInfo> watzups_;
     std::map<int32_t, std::string> leaders_;
     raft::RaftNode* raft_node_ = nullptr;
+    std::thread cleanup_thread_;
+    std::atomic<bool> stop_cleanup_{false};
 };
 
 } // namespace watzdb

@@ -42,8 +42,6 @@ spec:
               containerPort: {{ .Values.watzmann.grpcPort }}
             - name: http
               containerPort: {{ .Values.watzmann.httpPort }}
-            - name: raft
-              containerPort: {{ .Values.watzmann.raftPort }}
           readinessProbe:
             httpGet:
               path: /metrics

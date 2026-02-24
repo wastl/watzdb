@@ -24,6 +24,8 @@ message RegisterWatzletRequest {
   string web_address = 7;
   /** Role of this Watzlet node (Replica/Witness). */
   string role = 8;
+  /** Unique ID for this task instance (UUID). */
+  string task_uuid = 9;
 }
 
 /**
@@ -36,6 +38,8 @@ message RegisterWatzupRequest {
   string grpc_address = 2;
   /** Web status interface address (host:port). */
   string web_address = 3;
+  /** Unique ID for this task instance (UUID). */
+  string task_uuid = 4;
 }
 
 /**
@@ -108,12 +112,14 @@ message WatzletSnapshot {
   int64 data_size = 6;
   bool is_leader = 7;
   string role = 8;
+  string task_uuid = 9;
 }
 
 message WatzupSnapshot {
   int32 id = 1;
   string grpc_address = 2;
   string web_address = 3;
+  string task_uuid = 4;
 }
 
 message ShardLeader {
@@ -128,13 +134,59 @@ message WatzmannSnapshot {
 }
 
 /**
+ * Request to unregister a Watzlet node.
+ */
+message UnregisterWatzletRequest {
+  /** Shard ID of the Watzlet. */
+  int32 shard_id = 1;
+  /** Watzlet ID within the shard. */
+  int32 watzlet_id = 2;
+  /** gRPC server address (host:port). */
+  string grpc_address = 3;
+  /** Unique ID for this task instance (UUID). */
+  string task_uuid = 4;
+}
+
+/**
+ * Response to an unregistration request.
+ */
+message UnregisterWatzletResponse {
+  /** Status of the operation. */
+  Status status = 1;
+}
+
+/**
+ * Request to unregister a Watzup proxy node.
+ */
+message UnregisterWatzupRequest {
+  /** Unique ID for the Watzup proxy. */
+  int32 watzup_id = 1;
+  /** gRPC server address (host:port). */
+  string grpc_address = 2;
+  /** Unique ID for this task instance (UUID). */
+  string task_uuid = 3;
+}
+
+/**
+ * Response to an unregistration request.
+ */
+message UnregisterWatzupResponse {
+  /** Status of the operation. */
+  Status status = 1;
+}
+
+/**
  * Control plane service for managing WatzDB clusters.
  */
 service Watzmann {
   /** Register a Watzlet node. */
   rpc RegisterWatzlet(RegisterWatzletRequest) returns (RegisterWatzletResponse);
+  /** Unregister a Watzlet node. */
+  rpc UnregisterWatzlet(UnregisterWatzletRequest) returns (UnregisterWatzletResponse);
   /** Register a Watzup proxy node. */
   rpc RegisterWatzup(RegisterWatzupRequest) returns (RegisterWatzupResponse);
+  /** Unregister a Watzup proxy node. */
+  rpc UnregisterWatzup(UnregisterWatzupRequest) returns (UnregisterWatzupResponse);
   /** Lookup the leader for a key. */
   rpc Lookup(LookupRequest) returns (LookupResponse);
   /** Lookup leaders for multiple keys. */

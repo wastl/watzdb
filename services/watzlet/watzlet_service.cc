@@ -12,7 +12,7 @@
 namespace watzdb {
 
 WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, const std::vector<std::string>& watzmann_endpoints, int32_t cluster_id, WatzletConfig::Role role, int32_t watzlet_index)
-    : db_(std::move(db)), shard_id_(shard_id), watzlet_index_(watzlet_index), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), role_(role), watzmann_endpoints_(watzmann_endpoints) {
+    : db_(std::move(db)), shard_id_(shard_id), watzlet_index_(watzlet_index), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), role_(role), watzmann_endpoints_(watzmann_endpoints), task_uuid_(GenerateUuid()) {
     if (!watzmann_endpoints_.empty()) {
         CreateWatzmannStub();
         reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
@@ -20,7 +20,7 @@ WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t 
 }
 
 WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, int32_t cluster_id, WatzletConfig::Role role, int32_t watzlet_index)
-    : db_(std::move(db)), shard_id_(shard_id), watzlet_index_(watzlet_index), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), watzmann_stub_(std::move(watzmann_stub)), role_(role) {
+    : db_(std::move(db)), shard_id_(shard_id), watzlet_index_(watzlet_index), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), watzmann_stub_(std::move(watzmann_stub)), role_(role), task_uuid_(GenerateUuid()) {
     if (watzmann_stub_) {
         reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
     }
@@ -30,6 +30,7 @@ WatzletServiceImpl::~WatzletServiceImpl() {
     stop_reporting_.store(true);
     report_cv_.notify_all();
     if (reporting_thread_.joinable()) reporting_thread_.join();
+    UnregisterFromWatzmann();
 }
 
 void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text, const std::string& res_text) {
@@ -495,6 +496,37 @@ void WatzletServiceImpl::SetRaftNode(raft::RaftNode* raft_node) {
     }
 }
 
+void WatzletServiceImpl::UnregisterFromWatzmann() {
+    if (!watzmann_stub_) return;
+
+    UnregisterWatzletRequest req;
+    req.set_shard_id(shard_id_);
+    req.set_watzlet_id(watzlet_index_);
+
+    std::string current_hostname;
+    if (!hostname_.empty()) {
+        current_hostname = hostname_;
+    } else {
+        char hn[256];
+        gethostname(hn, sizeof(hn));
+        current_hostname = hn;
+    }
+    std::string grpc_address = ConfigUtils::GetPublicGrpcAddress(current_hostname, rpc_port_);
+    req.set_grpc_address(grpc_address);
+    req.set_task_uuid(task_uuid_);
+
+    UnregisterWatzletResponse resp;
+    grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+    auto status = watzmann_stub_->UnregisterWatzlet(&context, req, &resp);
+    if (status.ok() && resp.status().code() == Status::OK) {
+        LOG(INFO) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ << " successfully unregistered";
+    } else {
+        LOG(WARNING) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ << " failed to unregister: "
+                     << (status.ok() ? resp.status().message() : status.error_message());
+    }
+}
+
 void WatzletServiceImpl::PopulateTrace(RequestTrace* trace) {
     if (!trace) return;
     trace->set_cluster_id(cluster_id_);
@@ -538,6 +570,7 @@ void WatzletServiceImpl::ReportToWatzmann() {
 
             req.set_grpc_address(grpc_address);
             req.set_web_address(web_address);
+            req.set_task_uuid(task_uuid_);
 
             bool current_leader = IsLeader();
             req.set_is_leader(current_leader);

@@ -33,6 +33,7 @@ std::string ClusterStatusModule::GetHtml() {
         for (const auto& info : members) {
             ctemplate::TemplateDictionary* m_dict = s_dict->AddSectionDictionary("MEMBERS");
             m_dict->SetValue("ADDRESS", info.grpc_address);
+            m_dict->SetValue("UUID", info.uuid);
             m_dict->SetValue("RAFT_ROLE", info.is_leader ? "<span class=\"tag is-link\">Leader</span>" : "<span class=\"tag\">Follower</span>");
             std::string data_role = (info.role == "WITNESS") ? "<span class=\"tag is-warning\">Witness</span>" : "<span class=\"tag is-info\">Replica</span>";
             m_dict->SetValue("DATA_ROLE", data_role);
@@ -56,6 +57,7 @@ std::string ClusterStatusModule::GetHtml() {
     for (const auto& [id_str, info] : watzups) {
         ctemplate::TemplateDictionary* w_dict = dict.AddSectionDictionary("WATZUPS");
         w_dict->SetValue("ID", std::to_string(info.id));
+        w_dict->SetValue("UUID", info.uuid);
         w_dict->SetValue("ADDRESS", info.grpc_address);
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
         w_dict->SetValue("LAST_SEEN", std::to_string(diff) + "s ago");
@@ -100,8 +102,8 @@ std::string ClusterStatusModule::GetJson() {
             if (!first_member) ss << ",";
             first_member = false;
             auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
-            ss << absl::StrFormat(R"({"address":"%s", "is_leader":%s, "role":"%s", "num_keys":%lld, "data_size":%lld, "last_seen_seconds_ago":%lld})",
-                info.grpc_address, info.is_leader ? "true" : "false", info.role.c_str(), (long long)info.num_keys, (long long)info.data_size, (long long)diff);
+            ss << absl::StrFormat(R"({"address":"%s", "uuid":"%s", "is_leader":%s, "role":"%s", "num_keys":%lld, "data_size":%lld, "last_seen_seconds_ago":%lld})",
+                info.grpc_address, info.uuid, info.is_leader ? "true" : "false", info.role.c_str(), (long long)info.num_keys, (long long)info.data_size, (long long)diff);
         }
         ss << "]}";
     }
@@ -111,8 +113,8 @@ std::string ClusterStatusModule::GetJson() {
         if (!first) ss << ",";
         first = false;
         auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - info.last_seen).count();
-        ss << absl::StrFormat(R"({"id":%d, "address":"%s", "last_seen_seconds_ago":%lld})",
-            info.id, info.grpc_address, (long long)diff);
+        ss << absl::StrFormat(R"({"id":%d, "uuid":"%s", "address":"%s", "last_seen_seconds_ago":%lld})",
+            info.id, info.uuid, info.grpc_address, (long long)diff);
     }
     ss << "]}";
     return ss.str();

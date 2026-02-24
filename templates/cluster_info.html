@@ -8,6 +8,7 @@
                 <thead>
                     <tr>
                         <th>Address</th>
+                        <th>UUID</th>
                         <th>Raft Role</th>
                         <th>Data Role</th>
                         <th>Keys</th>
@@ -21,6 +22,7 @@
                     {{#MEMBERS}}
                     <tr>
                         <td>{{ADDRESS}}</td>
+                        <td><small>{{UUID}}</small></td>
                         <td>{{RAFT_ROLE}}</td>
                         <td>{{DATA_ROLE}}</td>
                         <td>{{KEYS}}</td>
@@ -45,6 +47,7 @@
                 <thead>
                     <tr>
                         <th>ID</th>
+                        <th>UUID</th>
                         <th>Address</th>
                         <th>Last Seen</th>
                         <th>Status</th>
@@ -55,6 +58,7 @@
                     {{#WATZUPS}}
                     <tr>
                         <td>{{ID}}</td>
+                        <td><small>{{UUID}}</small></td>
                         <td>{{ADDRESS}}</td>
                         <td>{{LAST_SEEN}}</td>
                         <td>{{STATUS_TAG}}</td>

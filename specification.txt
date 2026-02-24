@@ -376,3 +376,8 @@ the endpoint for the watzmann service to access.
 While we're at it, let's also improve WatzupService in a way that it keeps alive the gRPC connections to watzmann tasks
 and watzlet tasks and reuses them for subsequent requests. Only create a new connection if the previous one has been
 idle for a while or is dead.
+-----
+gRPC transport for NuRaft: it seems we can use a structured and typed proto message to represent a request
+(nuraft::req_msg) and a response nuraft::resp_msg instead of using raw bytes (nuraft::buffer). Let's do that instead of
+using a proprietary format. Please define proto messages for the request and response in watzdb/proto/raft.proto and
+change the gRPC transport code accordingly.

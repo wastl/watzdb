@@ -116,7 +116,12 @@ namespace watzdb {
             int selected_port = 0;
             builder.AddListeningPort(absl::StrFormat("0.0.0.0:%d", config_.rpc().port()),
                                      grpc::InsecureServerCredentials(), &selected_port);
+            // Register application services
             builder.RegisterService(service_.get());
+            // Register RAFT transport on the same server (same port) so that all gRPC is unified
+            if (raft_node_) {
+                raft_node_->RegisterRaftWithBuilder(builder);
+            }
             grpc_server_ = builder.BuildAndStart();
 
             if (grpc_server_ && selected_port != 0) break;

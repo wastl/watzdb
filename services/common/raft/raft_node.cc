@@ -438,6 +438,15 @@ namespace watzdb::raft {
         return false;
     }
 
+    void RaftNode::RegisterRaftWithBuilder(::grpc::ServerBuilder& builder) {
+        if (listener_) {
+            auto gl = std::dynamic_pointer_cast<GrpcRpcListener>(listener_);
+            if (gl) {
+                gl->register_with_builder(builder);
+            }
+        }
+    }
+
     absl::Status RaftNode::Shutdown() {
         // Stop accepting new connections and active sessions first, then release listener resources
         if (listener_) {

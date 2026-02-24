@@ -11,9 +11,6 @@ spec:
     - name: grpc
       port: {{ .Values.watzmann.grpcPort }}
       targetPort: grpc
-    - name: raft
-      port: {{ .Values.watzmann.raftPort }}
-      targetPort: raft
   selector:
     app.kubernetes.io/component: watzmann
     app.kubernetes.io/instance: {{ include "watzdb.fullname" . }}

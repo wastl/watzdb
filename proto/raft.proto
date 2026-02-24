@@ -4,6 +4,7 @@ package watzdb;
 
 import "watzlet.proto";
 import "watzmann.proto";
+import "common.proto";
 
 message RaftLogEntry {
   enum Type {
@@ -13,6 +14,8 @@ message RaftLogEntry {
     WRITE_BATCH = 3;
     REGISTER = 4;
     REGISTER_WATZUP = 5;
+    UNREGISTER = 6;
+    UNREGISTER_WATZUP = 7;
   }
   Type type = 1;
   PutRequest put = 2;
@@ -21,21 +24,49 @@ message RaftLogEntry {
   WriteBatchRequest write_batch = 5;
   RegisterWatzletRequest register_request = 6;
   RegisterWatzupRequest register_watzup_request = 7;
+  UnregisterWatzletRequest unregister_request = 8;
+  UnregisterWatzupRequest unregister_watzup_request = 9;
 }
 
 // gRPC-based NuRaft transport
-// This service carries NuRaft consensus messages between peers.
-// The payloads are binary-compatible with NuRaft's ASIO wire format
-// (see NuRaft `asio_service.cxx`). We encapsulate the raw frames in
-// a single unary RPC to leverage gRPC channels for connectivity.
-message RaftMessageRequest {
-  // Binary-encoded NuRaft request message (see NuRaft wire format docs).
-  bytes payload = 1;
+// This service carries NuRaft consensus messages between peers using
+// structured protobuf messages that mirror NuRaft's req_msg/resp_msg.
+
+// Wire representation of a NuRaft log entry. For application logs, we try to
+// keep the payload as a structured RaftLogEntry. If parsing fails or the
+// value type is not application-specific, we fall back to raw bytes.
+message NuRaftLogEntryWire {
+  uint64 term = 1;
+  uint32 val_type = 2;        // nuraft::log_val_type
+  uint64 timestamp = 3;       // optional; 0 if not set
+  oneof payload {
+    RaftLogEntry app_log = 10; // preferred for application logs
+    bytes raw = 11;            // fallback binary payload
+  }
 }
 
+// Structured request corresponding to nuraft::req_msg
+message RaftMessageRequest {
+  int32 type = 1;             // nuraft::msg_type
+  int32 src = 2;
+  int32 dst = 3;
+  uint64 term = 4;
+  uint64 last_log_term = 5;
+  uint64 last_log_idx = 6;
+  uint64 commit_idx = 7;
+  repeated NuRaftLogEntryWire entries = 8;
+}
+
+// Structured response corresponding to nuraft::resp_msg
 message RaftMessageResponse {
-  // Binary-encoded NuRaft response message.
-  bytes payload = 1;
+  int32 type = 1;             // nuraft::msg_type
+  int32 src = 2;
+  int32 dst = 3;
+  uint64 term = 4;
+  uint64 next_idx = 5;
+  bool accepted = 6;
+  int32 result_code = 7;      // nuraft::cmd_result_code
+  int64 next_batch_size_hint_in_bytes = 8;
 }
 
 service RaftTransport {

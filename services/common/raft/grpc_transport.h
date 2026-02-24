@@ -21,12 +21,12 @@
 
 namespace watzdb::raft {
 
-// Utilities to (de)serialize NuRaft messages to raw bytes
-nuraft::ptr<nuraft::buffer> SerializeReq(const nuraft::ptr<nuraft::req_msg>& req);
-std::unique_ptr<nuraft::req_msg> DeserializeReq(const void* data, size_t size);
+// Utilities to convert between NuRaft messages and structured protobufs
+void FillProtoFromReq(const nuraft::ptr<nuraft::req_msg>& req, ::watzdb::RaftMessageRequest* out);
+std::unique_ptr<nuraft::req_msg> BuildReqFromProto(const ::watzdb::RaftMessageRequest& in);
 
-nuraft::ptr<nuraft::buffer> SerializeResp(const nuraft::ptr<nuraft::resp_msg>& resp);
-std::unique_ptr<nuraft::resp_msg> DeserializeResp(const void* data, size_t size);
+void FillProtoFromResp(const nuraft::ptr<nuraft::resp_msg>& resp, ::watzdb::RaftMessageResponse* out);
+std::unique_ptr<nuraft::resp_msg> BuildRespFromProto(const ::watzdb::RaftMessageResponse& in);
 
 class GrpcRpcListener : public nuraft::rpc_listener {
 public:
@@ -36,6 +36,14 @@ public:
     void listen(nuraft::ptr<nuraft::msg_handler>& handler) override;
     void stop() override;
     void shutdown() override;
+
+    /**
+     * @brief Register the RAFT service with an external gRPC ServerBuilder.
+     * 
+     * If this is called before listen(), GrpcRpcListener will not create
+     * its own gRPC server, but will use the external one instead.
+     */
+    void register_with_builder(::grpc::ServerBuilder& builder);
 
 private:
     class ServiceImpl final : public ::watzdb::RaftTransport::CallbackService, private nuraft::raft_server_handler {
@@ -52,6 +60,7 @@ private:
     std::unique_ptr<::grpc::Server> server_;
     ServiceImpl service_;
     std::atomic<bool> running_{false};
+    std::atomic<bool> external_server_{false};
     int port_;
     std::mutex mu_;
     nuraft::ptr<nuraft::msg_handler> handler_;
