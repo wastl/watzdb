@@ -13,20 +13,20 @@ class TestRaftNode : public RaftNode {
 public:
     TestRaftNode(const RaftConfig& config) : RaftNode(config) {}
 
-    absl::Status ApplyEntry(const RaftLogEntry& entry) override {
+    absl::Status ApplyEntry(const RaftAppLogEntry& entry) override {
         std::lock_guard<std::mutex> lock(mu_);
         applied_entries_.push_back(entry);
         return absl::OkStatus();
     }
 
-    std::vector<RaftLogEntry> GetAppliedEntries() {
+    std::vector<RaftAppLogEntry> GetAppliedEntries() {
         std::lock_guard<std::mutex> lock(mu_);
         return applied_entries_;
     }
 
 private:
     std::mutex mu_;
-    std::vector<RaftLogEntry> applied_entries_;
+    std::vector<RaftAppLogEntry> applied_entries_;
 };
 
 class RaftPersistenceTest : public ::testing::Test {
@@ -67,8 +67,8 @@ TEST_F(RaftPersistenceTest, DiskPersistenceAndRecovery) {
         }
         ASSERT_TRUE(leader);
 
-        RaftLogEntry entry;
-        entry.set_type(RaftLogEntry::PUT);
+        RaftAppLogEntry entry;
+        entry.set_type(RaftAppLogEntry::PUT);
         entry.mutable_put()->set_key("persistent_key");
         entry.mutable_put()->mutable_value()->set_content("persistent_value");
 
@@ -108,8 +108,8 @@ TEST_F(RaftPersistenceTest, DiskPersistenceAndRecovery) {
         }
         ASSERT_TRUE(leader);
         
-        RaftLogEntry entry2;
-        entry2.set_type(RaftLogEntry::PUT);
+        RaftAppLogEntry entry2;
+        entry2.set_type(RaftAppLogEntry::PUT);
         entry2.mutable_put()->set_key("key2");
         entry2.mutable_put()->mutable_value()->set_content("value2");
 

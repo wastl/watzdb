@@ -71,9 +71,9 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzlet(grpc::CallbackSer
             auto hint = SystemInfo::Get().GetRaftLeader();
             if (!hint.empty()) response->set_leader_hint(hint);
         } else if (raft_node_) {
-            RaftLogEntry entry;
-            entry.set_type(RaftLogEntry::REGISTER);
-            entry.mutable_register_request()->CopyFrom(*request);
+            RaftAppLogEntry entry;
+            entry.set_type(RaftAppLogEntry::REGISTER_WATZLET);
+            entry.mutable_register_watzlet_request()->CopyFrom(*request);
 
             auto status = raft_node_->SendEntry(entry);
             if (status.ok()) {
@@ -148,9 +148,9 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::UnregisterWatzlet(grpc::CallbackS
             auto hint = SystemInfo::Get().GetRaftLeader();
             if (!hint.empty()) response->mutable_status()->set_leader_hint(hint);
         } else if (raft_node_) {
-            RaftLogEntry entry;
-            entry.set_type(RaftLogEntry::UNREGISTER);
-            entry.mutable_unregister_request()->CopyFrom(*request);
+            RaftAppLogEntry entry;
+            entry.set_type(RaftAppLogEntry::UNREGISTER_WATZLET);
+            entry.mutable_unregister_watzlet_request()->CopyFrom(*request);
 
             auto status = raft_node_->SendEntry(entry);
             if (status.ok()) {
@@ -203,8 +203,8 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzup(grpc::CallbackServ
             auto hint = SystemInfo::Get().GetRaftLeader();
             if (!hint.empty()) response->set_leader_hint(hint);
         } else if (raft_node_) {
-            RaftLogEntry entry;
-            entry.set_type(RaftLogEntry::REGISTER_WATZUP);
+            RaftAppLogEntry entry;
+            entry.set_type(RaftAppLogEntry::REGISTER_WATZUP);
             entry.mutable_register_watzup_request()->CopyFrom(*request);
 
             auto status = raft_node_->SendEntry(entry);
@@ -277,8 +277,8 @@ grpc::ServerUnaryReactor* WatzmannServiceImpl::UnregisterWatzup(grpc::CallbackSe
             auto hint = SystemInfo::Get().GetRaftLeader();
             if (!hint.empty()) response->mutable_status()->set_leader_hint(hint);
         } else if (raft_node_) {
-            RaftLogEntry entry;
-            entry.set_type(RaftLogEntry::UNREGISTER_WATZUP);
+            RaftAppLogEntry entry;
+            entry.set_type(RaftAppLogEntry::UNREGISTER_WATZUP);
             entry.mutable_unregister_watzup_request()->CopyFrom(*request);
 
             auto status = raft_node_->SendEntry(entry);

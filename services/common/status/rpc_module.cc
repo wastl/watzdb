@@ -3,6 +3,7 @@
 #include <ctemplate/template.h>
 #include "templates/rpc_info.h"
 #include "absl/log/log.h"
+#include <google/protobuf/text_format.h>
 
 namespace watzdb {
 
@@ -33,8 +34,16 @@ std::string RpcStatusModule::GetHtml() {
         i_dict->SetValue("STATUS", r.status);
         i_dict->SetFormattedValue("LATENCY", "%.2f", r.latency_ms);
         i_dict->SetValue("TIME", r.start_time);
-        i_dict->SetValue("REQUEST", r.request_text);
-        i_dict->SetValue("RESPONSE", r.response_text);
+        
+        std::string req_text = r.request_text;
+        std::string res_text = r.response_text;
+        google::protobuf::TextFormat::Printer printer;
+        printer.SetTruncateStringFieldLongerThan(1024);
+        if (r.request_msg) printer.PrintToString(*r.request_msg, &req_text);
+        if (r.response_msg) printer.PrintToString(*r.response_msg, &res_text);
+
+        i_dict->SetValue("REQUEST", req_text);
+        i_dict->SetValue("RESPONSE", res_text);
     }
 
     for (const auto& r : outgoing) {
@@ -44,8 +53,16 @@ std::string RpcStatusModule::GetHtml() {
         o_dict->SetValue("STATUS", r.status);
         o_dict->SetFormattedValue("LATENCY", "%.2f", r.latency_ms);
         o_dict->SetValue("TIME", r.start_time);
-        o_dict->SetValue("REQUEST", r.request_text);
-        o_dict->SetValue("RESPONSE", r.response_text);
+
+        std::string req_text = r.request_text;
+        std::string res_text = r.response_text;
+        google::protobuf::TextFormat::Printer printer;
+        printer.SetTruncateStringFieldLongerThan(1024);
+        if (r.request_msg) printer.PrintToString(*r.request_msg, &req_text);
+        if (r.response_msg) printer.PrintToString(*r.response_msg, &res_text);
+
+        o_dict->SetValue("REQUEST", req_text);
+        o_dict->SetValue("RESPONSE", res_text);
     }
     
     std::string output;

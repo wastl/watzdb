@@ -30,16 +30,16 @@ public:
         return absl::OkStatus();
     }
 
-    absl::Status ApplyEntry(const RaftLogEntry& entry) override {
+    absl::Status ApplyEntry(const RaftAppLogEntry& entry) override {
         if (!service_) return absl::FailedPreconditionError("Service not set");
 
-        if (entry.type() == RaftLogEntry::REGISTER) {
-            service_->ApplyRegister(entry.register_request());
-        } else if (entry.type() == RaftLogEntry::UNREGISTER) {
-            service_->ApplyUnregister(entry.unregister_request());
-        } else if (entry.type() == RaftLogEntry::REGISTER_WATZUP) {
+        if (entry.type() == RaftAppLogEntry::REGISTER_WATZLET) {
+            service_->ApplyRegister(entry.register_watzlet_request());
+        } else if (entry.type() == RaftAppLogEntry::UNREGISTER_WATZLET) {
+            service_->ApplyUnregister(entry.unregister_watzlet_request());
+        } else if (entry.type() == RaftAppLogEntry::REGISTER_WATZUP) {
             service_->ApplyRegisterWatzup(entry.register_watzup_request());
-        } else if (entry.type() == RaftLogEntry::UNREGISTER_WATZUP) {
+        } else if (entry.type() == RaftAppLogEntry::UNREGISTER_WATZUP) {
             service_->ApplyUnregisterWatzup(entry.unregister_watzup_request());
         } else {
             return absl::InvalidArgumentError("Unknown commit type");

@@ -41,7 +41,7 @@ class StressTestNode : public RaftNode {
 public:
     explicit StressTestNode(const RaftConfig& config) : RaftNode(config) {}
 
-    absl::Status ApplyEntry(const RaftLogEntry& entry) override {
+    absl::Status ApplyEntry(const RaftAppLogEntry& entry) override {
         std::lock_guard<std::mutex> lock(mu_);
         applied_keys_.push_back(entry.put().key());
         applied_count_++;
@@ -90,8 +90,6 @@ private:
 class RaftStressTest : public ::testing::Test {
 protected:
     void SetUp() override {
-        static std::once_flag init_log;
-        std::call_once(init_log, []() { absl::InitializeLog(); });
         std::filesystem::remove_all(DataDir());
         std::filesystem::create_directories(DataDir());
     }
@@ -237,8 +235,8 @@ protected:
     // Send a PUT entry with key `k` to `node`, retrying on transient errors.
     bool SendPut(StressTestNode* node, const std::string& key,
                  const std::string& value = "v", int retries = 20) {
-        RaftLogEntry entry;
-        entry.set_type(RaftLogEntry::PUT);
+        RaftAppLogEntry entry;
+        entry.set_type(RaftAppLogEntry::PUT);
         entry.mutable_put()->set_key(key);
         entry.mutable_put()->mutable_value()->set_content(value);
         for (int i = 0; i < retries; ++i) {

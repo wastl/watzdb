@@ -15,8 +15,8 @@ void RpcTrace::Record(const std::string& service,
                       const std::string& method,
                       const std::string& status,
                       double latency_ms,
-                      const std::string& request_text,
-                      const std::string& response_text,
+                      const google::protobuf::Message* request,
+                      const google::protobuf::Message* response,
                       bool incoming) {
     RpcRequestInfo info;
     info.service = service;
@@ -29,8 +29,15 @@ void RpcTrace::Record(const std::string& service,
     char buf[100];
     std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", std::localtime(&now_c));
     info.start_time = buf;
-    info.request_text = request_text;
-    info.response_text = response_text;
+    
+    if (request) {
+        info.request_msg.reset(request->New());
+        info.request_msg->CopyFrom(*request);
+    }
+    if (response) {
+        info.response_msg.reset(response->New());
+        info.response_msg->CopyFrom(*response);
+    }
 
     {
         std::lock_guard<std::mutex> lock(mutex_);

@@ -14,7 +14,7 @@ class SnapshotTestNode : public RaftNode {
 public:
     SnapshotTestNode(const RaftConfig& config) : RaftNode(config) {}
 
-    absl::Status ApplyEntry(const RaftLogEntry& entry) override {
+    absl::Status ApplyEntry(const RaftAppLogEntry& entry) override {
         std::lock_guard<std::mutex> lock(mu_);
         applied_count_++;
         return absl::OkStatus();
@@ -54,8 +54,8 @@ TEST(RaftSnapshotTest, TriggerSnapshot) {
     // Send more entries than threshold
     int num_entries = 25;
     for (int i = 0; i < num_entries; ++i) {
-        RaftLogEntry entry;
-        entry.set_type(RaftLogEntry::PUT);
+        RaftAppLogEntry entry;
+        entry.set_type(RaftAppLogEntry::PUT);
         entry.mutable_put()->set_key("key_" + std::to_string(i));
         entry.mutable_put()->mutable_value()->set_content("value_" + std::to_string(i));
         ASSERT_TRUE(node->SendEntry(entry).ok());
@@ -77,8 +77,8 @@ TEST(RaftSnapshotTest, TriggerSnapshot) {
     std::this_thread::sleep_for(std::chrono::seconds(2));
     
     // If it hasn't crashed, try sending one more entry
-    RaftLogEntry entry;
-    entry.set_type(RaftLogEntry::PUT);
+    RaftAppLogEntry entry;
+    entry.set_type(RaftAppLogEntry::PUT);
     entry.mutable_put()->set_key("key_after_snapshot");
     entry.mutable_put()->mutable_value()->set_content("value_after_snapshot");
     ASSERT_TRUE(node->SendEntry(entry).ok());

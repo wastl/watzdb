@@ -65,8 +65,8 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
     if (!IsCorrectShard(request->key())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
     } else if (raft_node_) {
-        RaftLogEntry entry;
-        entry.set_type(RaftLogEntry::PUT);
+        RaftAppLogEntry entry;
+        entry.set_type(RaftAppLogEntry::PUT);
         *entry.mutable_put() = *request;
 
         auto status = raft_node_->SendEntry(entry);
@@ -163,8 +163,8 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
     if (!IsCorrectShard(request->key())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
     } else if (raft_node_) {
-        RaftLogEntry entry;
-        entry.set_type(RaftLogEntry::DELETE);
+        RaftAppLogEntry entry;
+        entry.set_type(RaftAppLogEntry::DELETE);
         *entry.mutable_delete_() = *request;
 
         auto status = raft_node_->SendEntry(entry);
@@ -217,8 +217,8 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
 
 grpc::ServerUnaryReactor* WatzletServiceImpl::DeleteRange(grpc::CallbackServerContext* context, const DeleteRangeRequest* request, DeleteRangeResponse* response) {
     if (raft_node_) {
-        RaftLogEntry entry;
-        entry.set_type(RaftLogEntry::DELETE_RANGE);
+        RaftAppLogEntry entry;
+        entry.set_type(RaftAppLogEntry::DELETE_RANGE);
         *entry.mutable_delete_range() = *request;
 
         auto status = raft_node_->SendEntry(entry);
@@ -372,8 +372,8 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzletServiceImpl::WriteBatch(grpc:
     private:
         void Process() {
             if (service_->raft_node_) {
-                RaftLogEntry entry;
-                entry.set_type(RaftLogEntry::WRITE_BATCH);
+                RaftAppLogEntry entry;
+                entry.set_type(RaftAppLogEntry::WRITE_BATCH);
                 for (const auto& put : puts_) *entry.mutable_write_batch()->add_puts() = put;
                 for (const auto& del : deletes_) entry.mutable_write_batch()->add_deletes(del);
                 

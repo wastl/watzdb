@@ -38,7 +38,8 @@ namespace watzdb::raft {
     }
 
     nuraft::ptr<nuraft::snapshot> StateMachine::last_snapshot() {
-        return nullptr;
+        std::lock_guard<std::mutex> lk(snapshot_lock_);
+        return last_snapshot_;
     }
 
     nuraft::ulong StateMachine::last_commit_index() {

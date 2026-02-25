@@ -20,7 +20,7 @@
 #include <filesystem>
 
 namespace watzdb {
-    absl::Status WatzletRaftNode::ApplyEntry(const RaftLogEntry& entry) {
+    absl::Status WatzletRaftNode::ApplyEntry(const RaftAppLogEntry& entry) {
         // Witness nodes should not apply data mutations to RocksDB, but still keep RAFT logs.
         if (config_.is_witness) return absl::OkStatus();
         if (!db_) return absl::FailedPreconditionError("DB not set");
@@ -28,13 +28,13 @@ namespace watzdb {
         rocksdb::WriteOptions wo;
         rocksdb::Status s;
         switch (entry.type()) {
-        case RaftLogEntry::PUT: {
+        case RaftAppLogEntry::PUT: {
             std::string serialized_value;
             entry.put().value().SerializeToString(&serialized_value);
             s = db_->Put(wo, entry.put().key(), serialized_value);
             break;
         }
-        case RaftLogEntry::WRITE_BATCH: {
+        case RaftAppLogEntry::WRITE_BATCH: {
             rocksdb::WriteBatch batch;
             for (const auto& put : entry.write_batch().puts()) {
                 std::string serialized_value;
@@ -47,10 +47,10 @@ namespace watzdb {
             s = db_->Write(wo, &batch);
             break;
         }
-        case RaftLogEntry_Type_DELETE:
+        case RaftAppLogEntry::DELETE:
             s = db_->Delete(wo, entry.delete_().key());
             break;
-        case RaftLogEntry::DELETE_RANGE:
+        case RaftAppLogEntry::DELETE_RANGE:
             s = db_->DeleteRange(wo, db_->DefaultColumnFamily(), entry.delete_range().start_key(), entry.delete_range().end_key());
             break;
         default:

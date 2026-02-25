@@ -11,12 +11,12 @@ class MockRaftNode : public RaftNode {
 public:
     MockRaftNode(const RaftConfig& config) : RaftNode(config) {}
     
-    absl::Status ApplyEntry(const RaftLogEntry& entry) override {
+    absl::Status ApplyEntry(const RaftAppLogEntry& entry) override {
         applied_entries.push_back(entry);
         return absl::OkStatus();
     }
     
-    std::vector<RaftLogEntry> applied_entries;
+    std::vector<RaftAppLogEntry> applied_entries;
 };
 
 TEST(RaftNodeTest, Initialization) {
@@ -136,8 +136,8 @@ TEST(RaftNodeTest, SendEntryNotLeader) {
     MockRaftNode node(config);
     ASSERT_TRUE(node.Initialize().ok());
     
-    RaftLogEntry entry;
-    entry.set_type(RaftLogEntry::PUT);
+    RaftAppLogEntry entry;
+    entry.set_type(RaftAppLogEntry::PUT);
     entry.mutable_put()->set_key("key");
     entry.mutable_put()->mutable_value()->set_content("value");
     

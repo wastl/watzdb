@@ -20,7 +20,7 @@ public:
     WatzletRaftNode(const raft::RaftConfig& config, rocksdb::DB* db)
         : raft::RaftNode(config), db_(db) {}
 
-    absl::Status ApplyEntry(const RaftLogEntry& entry) override;
+    absl::Status ApplyEntry(const RaftAppLogEntry& entry) override;
 
 private:
     rocksdb::DB* db_;

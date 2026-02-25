@@ -17,7 +17,7 @@ namespace watzdb::raft {
             : StateMachine(reg, name), node_(node) {}
 
         nuraft::ptr<nuraft::buffer> commit(const nuraft::ulong log_idx, nuraft::buffer& data) override {
-            RaftLogEntry entry;
+            RaftAppLogEntry entry;
             if (data.size() == 0)
                 return nullptr;
             // Parse application entry payload. Prefer exact size, but tolerate a legacy
@@ -70,18 +70,22 @@ namespace watzdb::raft {
         }
 
         bool apply_snapshot(nuraft::snapshot& s) override {
+            // Update local last snapshot meta
+            {
+                std::lock_guard<std::mutex> lk(snapshot_mu_);
+                auto buf = s.serialize();
+                last_snapshot_ = nuraft::snapshot::deserialize(*buf);
+                last_committed_idx_ = s.get_last_log_idx();
+            }
+
             // Apply received snapshot to application state.
             std::string bytes;
             {
                 std::lock_guard<std::mutex> lk(snapshot_mu_);
                 bytes.assign(reinterpret_cast<const char*>(snapshot_bytes_.data()), snapshot_bytes_.size());
-                // Update local last snapshot meta
-                auto buf = s.serialize();
-                last_snapshot_ = nuraft::snapshot::deserialize(*buf);
             }
             auto st = node_->ApplySnapshot(bytes, s.get_last_log_idx(), s.get_last_log_term());
             if (st.ok()) {
-                last_committed_idx_ = s.get_last_log_idx();
                 return true;
             }
             LOG(ERROR) << "ApplySnapshot failed: " << st.message();
@@ -314,7 +318,7 @@ namespace watzdb::raft {
         return absl::OkStatus();
     }
 
-    absl::Status RaftNode::SendEntry(const RaftLogEntry& entry) {
+    absl::Status RaftNode::SendEntry(const RaftAppLogEntry& entry) {
         if (!raft_instance_)
             return absl::FailedPreconditionError("RaftNode not initialized");
 

@@ -3,6 +3,9 @@
 
 #include <string>
 #include <vector>
+#include <memory>
+
+namespace google { namespace protobuf { class Message; } }
 
 namespace watzdb {
 
@@ -24,6 +27,8 @@ struct RpcRequestInfo {
     std::string start_time;
     std::string request_text;
     std::string response_text;
+    std::shared_ptr<google::protobuf::Message> request_msg;
+    std::shared_ptr<google::protobuf::Message> response_msg;
 };
 
 } // namespace watzdb

@@ -48,7 +48,7 @@ public:
      * @param entry The log entry to send.
      * @return absl::Status OK if the entry was accepted, error otherwise.
      */
-    absl::Status SendEntry(const RaftLogEntry& entry);
+    absl::Status SendEntry(const RaftAppLogEntry& entry);
 
     /**
      * @brief Apply a committed log entry to the state machine.
@@ -58,7 +58,7 @@ public:
      * @param entry The committed log entry.
      * @return absl::Status OK if application succeeded, error otherwise.
      */
-    virtual absl::Status ApplyEntry(const RaftLogEntry& entry) = 0;
+    virtual absl::Status ApplyEntry(const RaftAppLogEntry& entry) = 0;
 
     // Snapshot hooks for application state. Default: empty snapshot, no-op apply.
     // Derived classes should override to persist/restore their state.
