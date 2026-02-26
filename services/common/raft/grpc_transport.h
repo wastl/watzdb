@@ -75,6 +75,30 @@ private:
     public:
         explicit ServiceImpl(GrpcRpcListener* outer) : outer_(outer) {}
 
+        template <typename ProtoReq, typename ProtoResp>
+        ::grpc::ServerUnaryReactor* process_rpc(::grpc::CallbackServerContext* context,
+                                                const ProtoReq* request,
+                                                ProtoResp* response,
+                                                auto build_req_func,
+                                                auto fill_resp_func) {
+            auto* reactor = context->DefaultReactor();
+            if (!outer_->handler_) {
+                reactor->Finish(::grpc::Status(::grpc::StatusCode::UNAVAILABLE, "No handler"));
+                return reactor;
+            }
+            auto req = build_req_func(*request);
+            if (!req) {
+                reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
+                return reactor;
+            }
+            auto resp_res = nuraft::raft_server_handler::process_req(dynamic_cast<nuraft::raft_server*>(outer_->handler_.get()), *req);
+            if (resp_res) {
+                fill_resp_func(resp_res, response);
+            }
+            reactor->Finish(::grpc::Status::OK);
+            return reactor;
+        }
+
         /** @brief Implementation of the SendMessage gRPC method. */
         ::grpc::ServerUnaryReactor* SendMessage(::grpc::CallbackServerContext* context,
                                           const ::watzdb::RaftMessageRequest* request,
