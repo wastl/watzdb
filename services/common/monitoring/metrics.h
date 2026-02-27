@@ -39,22 +39,16 @@ public:
      * @param method Name of the method.
      * @param status Status of the call (e.g., "OK", "Error").
      * @param latency_ms Latency of the call in milliseconds.
-     * @param request_text Optional text representation of the request.
-     * @param response_text Optional text representation of the response.
      * @param incoming Whether the RPC is incoming or outgoing.
      */
-    void RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms, 
-                   const std::string& request_text = "", const std::string& response_text = "", bool incoming = true);
+    void RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms,
+                   bool incoming = true);
 
     /** @brief Update process-level metrics (CPU, memory, threads). */
     void UpdateProcessMetrics();
 
     /** @brief Get the collected RPC statistics. */
     std::vector<RpcStats> GetRpcStats() const;
-    /** @brief Get the recent incoming RPC requests for debug UI. */
-    std::vector<RpcRequestInfo> GetIncomingRequests() const;
-    /** @brief Get the recent outgoing RPC requests for debug UI. */
-    std::vector<RpcRequestInfo> GetOutgoingRequests() const;
 
 private:
     Metrics();
@@ -81,8 +75,6 @@ private:
 
     mutable std::mutex mutex_;
     std::map<std::pair<std::string, std::string>, MethodStats> stats_;
-    std::deque<RpcRequestInfo> incoming_requests_;
-    std::deque<RpcRequestInfo> outgoing_requests_;
 };
 
 } // namespace watzdb

@@ -34,7 +34,7 @@ WatzletServiceImpl::~WatzletServiceImpl() {
 }
 
 void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text, const std::string& res_text) {
-    Metrics::Get().RecordRpc("Watzlet", method, status, latency_ms, req_text, res_text);
+    Metrics::Get().RecordRpc("Watzlet", method, status, latency_ms);
 }
 
 bool WatzletServiceImpl::IsCorrectShard(const std::string& key) {
@@ -446,7 +446,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::JoinCluster(grpc::CallbackServerCo
 
 void WatzletServiceImpl::TriggerReport() {
     {
-        std::lock_guard<std::mutex> lock(report_mutex_);
+        std::lock_guard lock(report_mutex_);
         report_immediately_.store(true);
     }
     report_cv_.notify_all();
@@ -546,7 +546,6 @@ void WatzletServiceImpl::PopulateTrace(RequestTrace* trace) {
 
 void WatzletServiceImpl::ReportToWatzmann() {
     int retry_delay_ms = 100;
-    const int max_retry_delay_ms = 5000;
 
     while (!stop_reporting_.load()) {
         bool success = false;
@@ -637,7 +636,7 @@ void WatzletServiceImpl::ReportToWatzmann() {
         }
 
         {
-            std::unique_lock<std::mutex> lock(report_mutex_);
+            std::unique_lock lock(report_mutex_);
             auto wait_duration = success ? std::chrono::seconds(heartbeat_interval_sec_) : std::chrono::milliseconds(retry_delay_ms);
             report_cv_.wait_for(lock, wait_duration, [this]() {
                 return stop_reporting_.load() || report_immediately_.load();
@@ -648,6 +647,7 @@ void WatzletServiceImpl::ReportToWatzmann() {
         if (stop_reporting_.load()) break;
 
         if (!success) {
+            constexpr int max_retry_delay_ms = 5000;
             retry_delay_ms = std::min(max_retry_delay_ms, retry_delay_ms * 2);
         }
     }

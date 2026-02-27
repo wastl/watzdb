@@ -15,7 +15,7 @@ Metrics& Metrics::Get() {
 Metrics::Metrics() {}
 
 void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
-    std::lock_guard<std::mutex> lock(registry_mutex_);
+    std::lock_guard lock(registry_mutex_);
     registry_ = registry;
     
     rpc_count_family_ = &prometheus::BuildCounter()
@@ -67,7 +67,7 @@ void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
 }
 
 void Metrics::RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms,
-                         const std::string& request_text, const std::string& response_text, bool incoming) {
+                        bool incoming) {
     if (status == "OK") {
         VLOG(1) << "RPC " << service << "." << method << " succeeded in " << latency_ms << "ms";
     } else {
@@ -75,14 +75,14 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
     }
 
     {
-        std::lock_guard<std::mutex> lock(registry_mutex_);
+        std::lock_guard lock(registry_mutex_);
         if (rpc_count_family_) {
             try {
-                rpc_count_family_->Add({{"service", service}, {"method", method}}).Increment();
+                rpc_count_family_->Add({{"service", service}, {"method", method}, {"direction", incoming?"incoming":"outgoing"}}).Increment();
                 if (status != "OK") {
-                    rpc_error_family_->Add({{"service", service}, {"method", method}}).Increment();
+                    rpc_error_family_->Add({{"service", service}, {"method", method}, {"direction", incoming?"incoming":"outgoing"}}).Increment();
                 }
-                rpc_latency_family_->Add({{"service", service}, {"method", method}}, 
+                rpc_latency_family_->Add({{"service", service}, {"method", method}, {"direction", incoming?"incoming":"outgoing"}},
                                           prometheus::Histogram::BucketBoundaries{0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0})
                                           .Observe(latency_ms);
             } catch (const std::exception& e) {
@@ -93,42 +93,16 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
         }
     }
 
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard lock(mutex_);
     auto& ms = stats_[{service, method}];
     ms.calls++;
     if (status != "OK") ms.errors++;
     ms.total_latency_ms += latency_ms;
-
-    RpcRequestInfo info;
-    info.service = service;
-    info.method = method;
-    info.latency_ms = latency_ms;
-    info.status = status;
-    
-    auto now = std::chrono::system_clock::now();
-    std::time_t now_c = std::chrono::system_clock::to_time_t(now);
-    char buf[100];
-    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", std::localtime(&now_c));
-    info.start_time = buf;
-    info.request_text = request_text;
-    info.response_text = response_text;
-
-    if (incoming) {
-        incoming_requests_.push_front(info);
-        if (incoming_requests_.size() > 5) {
-            incoming_requests_.pop_back();
-        }
-    } else {
-        outgoing_requests_.push_front(info);
-        if (outgoing_requests_.size() > 5) {
-            outgoing_requests_.pop_back();
-        }
-    }
 }
 
 void Metrics::UpdateProcessMetrics() {
     auto info = SystemInfo::Get().GetProcessInfo();
-    std::lock_guard<std::mutex> lock(registry_mutex_);
+    std::lock_guard lock(registry_mutex_);
     if (mem_rss_family_) {
         mem_rss_family_->Add({}).Set(info.mem_rss);
         mem_vss_->Add({}).Set(info.mem_vss);
@@ -150,22 +124,12 @@ void Metrics::UpdateProcessMetrics() {
 }
 
 std::vector<RpcStats> Metrics::GetRpcStats() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard lock(mutex_);
     std::vector<RpcStats> result;
     for (const auto& [key, ms] : stats_) {
         result.push_back({key.first, key.second, ms.calls, ms.errors, ms.total_latency_ms / ms.calls});
     }
     return result;
-}
-
-std::vector<RpcRequestInfo> Metrics::GetIncomingRequests() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return std::vector<RpcRequestInfo>(incoming_requests_.begin(), incoming_requests_.end());
-}
-
-std::vector<RpcRequestInfo> Metrics::GetOutgoingRequests() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return std::vector<RpcRequestInfo>(outgoing_requests_.begin(), outgoing_requests_.end());
 }
 
 } // namespace watzdb

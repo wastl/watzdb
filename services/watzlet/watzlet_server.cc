@@ -139,6 +139,7 @@ absl::Status WatzletServer::Initialize() {
     if (registry_) {
         http_server_->RegisterModule(std::make_shared<PrometheusHttpModule>(registry_));
     }
+
     auto status_pages = std::make_shared<StatusHttpModule>("Watzlet Status");
     status_pages->AddModule(std::make_shared<SystemStatusModule>(config_));
     status_pages->AddModule(std::make_shared<WatzletStatusModule>(service_.get()));

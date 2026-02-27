@@ -12,7 +12,7 @@ namespace watzdb::raft {
     class StateMachineProxy : public StateMachine {
     public:
         using StateMachine::StateMachine;
-    public:
+
         StateMachineProxy(RaftNode* node, std::shared_ptr<prometheus::Registry> reg, const std::string& name)
             : StateMachine(reg, name), node_(node) {}
 
@@ -43,14 +43,14 @@ namespace watzdb::raft {
 
         // Snapshot plumbing: keep snapshot bytes in memory for send/receive.
         void RestoreSnapshotMeta(nuraft::ptr<nuraft::snapshot> snap) {
-            std::lock_guard<std::mutex> lk(snapshot_mu_);
+            std::lock_guard lk(snapshot_mu_);
             last_snapshot_ = snap;
             last_committed_idx_ = snap->get_last_log_idx();
         }
 
         void save_snapshot_data(nuraft::snapshot& /*s*/, const nuraft::ulong offset, nuraft::buffer& data) override {
             // Receiving snapshot chunks from leader when syncing
-            std::lock_guard<std::mutex> lk(snapshot_mu_);
+            std::lock_guard lk(snapshot_mu_);
             if (offset == 0) snapshot_bytes_.clear();
             const size_t n = data.size();
             snapshot_bytes_.insert(snapshot_bytes_.end(), data.data_begin(), data.data_begin() + n);
@@ -58,7 +58,7 @@ namespace watzdb::raft {
 
         int read_snapshot_data(nuraft::snapshot& s, const nuraft::ulong offset, nuraft::buffer& data) override {
             // Sending our snapshot bytes to a follower.
-            std::lock_guard<std::mutex> lk(snapshot_mu_);
+            std::lock_guard lk(snapshot_mu_);
             if (offset >= snapshot_bytes_.size()) return 0;
             size_t remain = snapshot_bytes_.size() - static_cast<size_t>(offset);
             size_t to_copy = std::min(static_cast<size_t>(data.size()), remain);
@@ -72,7 +72,7 @@ namespace watzdb::raft {
         bool apply_snapshot(nuraft::snapshot& s) override {
             // Update local last snapshot meta
             {
-                std::lock_guard<std::mutex> lk(snapshot_mu_);
+                std::lock_guard lk(snapshot_mu_);
                 auto buf = s.serialize();
                 last_snapshot_ = nuraft::snapshot::deserialize(*buf);
                 last_committed_idx_ = s.get_last_log_idx();
@@ -81,7 +81,7 @@ namespace watzdb::raft {
             // Apply received snapshot to application state.
             std::string bytes;
             {
-                std::lock_guard<std::mutex> lk(snapshot_mu_);
+                std::lock_guard lk(snapshot_mu_);
                 bytes.assign(reinterpret_cast<const char*>(snapshot_bytes_.data()), snapshot_bytes_.size());
             }
             auto st = node_->ApplySnapshot(bytes, s.get_last_log_idx(), s.get_last_log_term());
@@ -93,7 +93,6 @@ namespace watzdb::raft {
         }
 
         nuraft::ptr<nuraft::snapshot> last_snapshot() override {
-            std::lock_guard<std::mutex> lk(snapshot_mu_);
             return last_snapshot_;
         }
 
@@ -101,7 +100,7 @@ namespace watzdb::raft {
             // Capture current app state bytes and memorize snapshot meta.
             std::string bytes = node_->SerializeSnapshot();
             {
-                std::lock_guard<std::mutex> lk(snapshot_mu_);
+                std::lock_guard lk(snapshot_mu_);
                 snapshot_bytes_.assign(bytes.begin(), bytes.end());
                 // Use raw_binary snapshot type so NuRaft calls read_snapshot_data /
                 // save_snapshot_data (our implementation) instead of the logical
@@ -153,17 +152,22 @@ namespace watzdb::raft {
 
     nuraft::ptr<nuraft::snapshot> RaftNode::LoadSnapshotMeta() {
         if (config_.log_path.empty()) return nullptr;
+
         std::string meta_path = config_.log_path + ".snapshot";
         if (!std::filesystem::exists(meta_path)) return nullptr;
+
         std::ifstream ifs(meta_path, std::ios::binary);
         if (!ifs) return nullptr;
+
         ifs.seekg(0, std::ios::end);
         size_t size = ifs.tellg();
         ifs.seekg(0, std::ios::beg);
         if (size == 0) return nullptr;
+
         nuraft::ptr<nuraft::buffer> buf = nuraft::buffer::alloc(size);
         ifs.read(reinterpret_cast<char*>(buf->data_begin()), size);
         if (!ifs) return nullptr;
+
         auto snap = nuraft::snapshot::deserialize(*buf);
         if (snap) {
             LOG(INFO) << "RAFT (" << srv_id_ << "): Restored snapshot meta (last_log_idx="
@@ -252,14 +256,14 @@ namespace watzdb::raft {
             if (port == 0) {
                 LOG(ERROR) << "RAFT (" << srv_id_ << "): invalid endpoint '" << endpoint_ << "' (no port parsed); listener will not start";
             } else {
-                listener_ = nuraft::ptr<nuraft::rpc_listener>(new GrpcRpcListener(port));
+                listener_ = std::make_shared<GrpcRpcListener>(port);
                 if (!listener_) {
                     LOG(ERROR) << "RAFT (" << srv_id_ << "): failed to create gRPC RPC listener on port " << port << ", endpoint '" << endpoint_ << "'";
                 }
             }
         }
-        client_factory_ = nuraft::ptr<nuraft::rpc_client_factory>(new GrpcRpcClientFactory());
-        scheduler_ = nuraft::ptr<nuraft::delayed_task_scheduler>(new SimpleDelayedTaskScheduler());
+        client_factory_ = std::make_shared<GrpcRpcClientFactory>();
+        scheduler_ = std::make_shared<SimpleDelayedTaskScheduler>();
         smgr_ptr_ = std::dynamic_pointer_cast<nuraft::state_mgr>(smgr_);
 
         nuraft::context* ctx = new nuraft::context(

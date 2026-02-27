@@ -17,7 +17,10 @@ std::string RpcStatusModule::GetHtml() {
     auto stats = trace.GetRpcStats();
     auto incoming = trace.GetIncomingRequests();
     auto outgoing = trace.GetOutgoingRequests();
-    
+
+    google::protobuf::TextFormat::Printer printer;
+    printer.SetTruncateStringFieldLongerThan(1024);
+
     for (const auto& s : stats) {
         ctemplate::TemplateDictionary* s_dict = dict.AddSectionDictionary("STATS");
         s_dict->SetValue("SERVICE", s.service);
@@ -35,10 +38,8 @@ std::string RpcStatusModule::GetHtml() {
         i_dict->SetFormattedValue("LATENCY", "%.2f", r.latency_ms);
         i_dict->SetValue("TIME", r.start_time);
         
-        std::string req_text = r.request_text;
-        std::string res_text = r.response_text;
-        google::protobuf::TextFormat::Printer printer;
-        printer.SetTruncateStringFieldLongerThan(1024);
+        std::string req_text;
+        std::string res_text;
         if (r.request_msg) printer.PrintToString(*r.request_msg, &req_text);
         if (r.response_msg) printer.PrintToString(*r.response_msg, &res_text);
 
@@ -54,10 +55,8 @@ std::string RpcStatusModule::GetHtml() {
         o_dict->SetFormattedValue("LATENCY", "%.2f", r.latency_ms);
         o_dict->SetValue("TIME", r.start_time);
 
-        std::string req_text = r.request_text;
-        std::string res_text = r.response_text;
-        google::protobuf::TextFormat::Printer printer;
-        printer.SetTruncateStringFieldLongerThan(1024);
+        std::string req_text;
+        std::string res_text;
         if (r.request_msg) printer.PrintToString(*r.request_msg, &req_text);
         if (r.response_msg) printer.PrintToString(*r.response_msg, &res_text);
 

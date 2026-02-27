@@ -53,12 +53,11 @@ nuraft::ptr<nuraft::log_store> StateManager::load_log_store() {
 }
 
 nuraft::ptr<nuraft::cluster_config> StateManager::load_config() {
-    std::lock_guard<std::mutex> lock(config_lock_);
     return my_config_;
 }
 
 void StateManager::save_config(const nuraft::cluster_config& config) {
-    std::lock_guard<std::mutex> lock(config_lock_);
+    std::lock_guard lock(config_lock_);
     nuraft::ptr<nuraft::buffer> buf = config.serialize();
     my_config_ = nuraft::cluster_config::deserialize(*buf);
     
@@ -73,7 +72,7 @@ void StateManager::save_config(const nuraft::cluster_config& config) {
 }
 
 void StateManager::save_state(const nuraft::srv_state& state) {
-    std::lock_guard<std::mutex> lock(config_lock_);
+    std::lock_guard lock(config_lock_);
     nuraft::ptr<nuraft::buffer> buf = state.serialize();
     my_state_ = nuraft::srv_state::deserialize(*buf);
     
@@ -88,7 +87,6 @@ void StateManager::save_state(const nuraft::srv_state& state) {
 }
 
 nuraft::ptr<nuraft::srv_state> StateManager::read_state() {
-    std::lock_guard<std::mutex> lock(config_lock_);
     return my_state_;
 }
 

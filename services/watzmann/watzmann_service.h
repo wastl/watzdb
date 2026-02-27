@@ -121,7 +121,7 @@ public:
     void ImportSnapshot(const std::string& data);
 
 private:
-    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text = "", const std::string& res_text = "");
+    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms);
 
     int32_t prefix_len_;
     int32_t num_shards_;

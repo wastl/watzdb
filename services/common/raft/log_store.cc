@@ -149,7 +149,7 @@ nuraft::ptr<nuraft::log_entry> LogStore::last_entry() const {
 }
 
 nuraft::ulong LogStore::append(nuraft::ptr<nuraft::log_entry>& entry) {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     nuraft::ulong idx = start_index_;
     if (!logs_.empty()) idx = logs_.rbegin()->first + 1;
     logs_[idx] = entry;
@@ -158,7 +158,7 @@ nuraft::ulong LogStore::append(nuraft::ptr<nuraft::log_entry>& entry) {
 }
 
 void LogStore::write_at(nuraft::ulong index, nuraft::ptr<nuraft::log_entry>& entry) {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     auto it = logs_.lower_bound(index);
     logs_.erase(it, logs_.end());
     logs_[index] = entry;
@@ -166,7 +166,7 @@ void LogStore::write_at(nuraft::ulong index, nuraft::ptr<nuraft::log_entry>& ent
 }
 
 nuraft::ptr<std::vector<nuraft::ptr<nuraft::log_entry>>> LogStore::log_entries(nuraft::ulong start, nuraft::ulong end) {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     auto res = nuraft::cs_new<std::vector<nuraft::ptr<nuraft::log_entry>>>();
     for (nuraft::ulong i = start; i < end; ++i) {
         auto it = logs_.find(i);
@@ -176,21 +176,21 @@ nuraft::ptr<std::vector<nuraft::ptr<nuraft::log_entry>>> LogStore::log_entries(n
 }
 
 nuraft::ptr<nuraft::log_entry> LogStore::entry_at(nuraft::ulong index) {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     auto it = logs_.find(index);
     if (it != logs_.end()) return it->second;
     return nullptr;
 }
 
 nuraft::ulong LogStore::term_at(nuraft::ulong index) {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     auto it = logs_.find(index);
     if (it != logs_.end()) return it->second->get_term();
     return 0;
 }
 
 nuraft::ptr<nuraft::buffer> LogStore::pack(nuraft::ulong index, nuraft::int32 cnt) {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     // Serialize `cnt` log entries starting at `index` into a flat buffer.
     // Format: [num_entries: int32][for each: index(ulong) term(ulong) type(int32) data_size(ulong) data(bytes)]
     std::vector<std::pair<nuraft::ulong, nuraft::ptr<nuraft::log_entry>>> entries;
@@ -225,7 +225,7 @@ nuraft::ptr<nuraft::buffer> LogStore::pack(nuraft::ulong index, nuraft::int32 cn
 }
 
 void LogStore::apply_pack(nuraft::ulong index, nuraft::buffer& pack) {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     pack.pos(0);
     nuraft::int32 num = pack.get_int();
     // Ensure we drop any conflicting tail from 'index' onward before applying packed entries
@@ -248,7 +248,7 @@ void LogStore::apply_pack(nuraft::ulong index, nuraft::buffer& pack) {
 }
 
 bool LogStore::compact(nuraft::ulong last_log_index) {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
 
     // Erase all entries with index <= last_log_index
     auto it_end = logs_.upper_bound(last_log_index);

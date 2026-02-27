@@ -40,7 +40,7 @@ void RpcTrace::Record(const std::string& service,
     }
 
     {
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::lock_guard lock(mutex_);
         auto& ms = stats_[{service, method}];
         ms.calls++;
         if (status != "OK") ms.errors++;
@@ -57,7 +57,7 @@ void RpcTrace::Record(const std::string& service,
 }
 
 std::vector<RpcStats> RpcTrace::GetRpcStats() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard lock(mutex_);
     std::vector<RpcStats> out;
     out.reserve(stats_.size());
     for (const auto& [key, ms] : stats_) {
@@ -68,13 +68,13 @@ std::vector<RpcStats> RpcTrace::GetRpcStats() const {
 }
 
 std::vector<RpcRequestInfo> RpcTrace::GetIncomingRequests() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return std::vector<RpcRequestInfo>(incoming_requests_.begin(), incoming_requests_.end());
+    std::lock_guard lock(mutex_);
+    return {incoming_requests_.begin(), incoming_requests_.end()};
 }
 
 std::vector<RpcRequestInfo> RpcTrace::GetOutgoingRequests() const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return std::vector<RpcRequestInfo>(outgoing_requests_.begin(), outgoing_requests_.end());
+    std::lock_guard lock(mutex_);
+    return {outgoing_requests_.begin(), outgoing_requests_.end()};
 }
 
 } // namespace watzdb

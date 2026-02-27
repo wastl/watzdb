@@ -120,7 +120,9 @@ private:
 
     LookupResponse LookupKey(const std::string& key, int32_t cluster_id);
     void PopulateTrace(RequestTrace* trace);
-    
+
+    std::string HostForAdvertise();
+
     void ReportToWatzmann();
 
     int32_t local_cluster_id_;

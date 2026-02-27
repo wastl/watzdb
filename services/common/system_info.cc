@@ -27,7 +27,7 @@ SystemInfo& SystemInfo::Get() {
 SystemInfo::SystemInfo() : start_time_(std::chrono::system_clock::now()) {}
 
 void SystemInfo::Initialize(int argc, char** argv) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard lock(mutex_);
     for (int i = 0; i < argc; ++i) {
         args_.push_back(argv[i]);
     }
@@ -59,7 +59,7 @@ std::string SystemInfo::GetBinaryPath() const {
 }
 
 std::string SystemInfo::GetCommandLine() const {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard lock(mutex_);
     std::stringstream ss;
     for (size_t i = 0; i < args_.size(); ++i) {
         ss << args_[i] << (i == args_.size() - 1 ? "" : " ");
@@ -105,15 +105,17 @@ ProcessInfo SystemInfo::GetProcessInfo() const {
 }
 
 void SystemInfo::AddListeningPort(const std::string& label, int port) {
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard lock(mutex_);
     listening_ports_[port] = label;
 }
 
 std::vector<NetworkInterface> SystemInfo::GetListeningPorts() const {
     std::vector<NetworkInterface> interfaces;
-    std::lock_guard<std::mutex> lock(mutex_);
+    std::lock_guard lock(mutex_);
+
     // We can't easily find all local IPs without more complex logic, 
     // but we can list the ports we know we are listening on.
+    interfaces.reserve(listening_ports_.size());
     for (const auto& [port, label] : listening_ports_) {
         interfaces.push_back({label, "0.0.0.0", port});
     }
@@ -280,7 +282,7 @@ void SystemInfo::SetThreadName(const std::string& name) {
 void SystemInfo::Shutdown() {
     LOG(INFO) << "SystemInfo::Shutdown() called";
     if (shutdown_cb_) {
-        std::atomic<bool> done{false};
+        std::atomic done{false};
         std::thread t([this, &done]() {
             shutdown_cb_();
             done.store(true);
@@ -302,10 +304,8 @@ void SystemInfo::Shutdown() {
             LOG(WARNING) << "Shutdown timed out, forcing exit";
             t.detach();
         }
-        _exit(0);
-    } else {
-        _exit(0);
     }
+    _exit(0);
 }
 
 } // namespace watzdb

@@ -73,14 +73,7 @@ void TracingInterceptor::Intercept(grpc::experimental::InterceptorBatchMethods* 
         std::string status_str = status.ok() ? "OK" : std::to_string(status.error_code());
         
         RpcTrace::Get().Record(service_name_, method_name_, status_str, latency_ms, request_ptr_, response_ptr_, incoming_);
-        
-        // Also record to Metrics (still using string for now, but we can optimize later if needed)
-        std::string req_text, res_text;
-        google::protobuf::TextFormat::Printer printer;
-        printer.SetTruncateStringFieldLongerThan(1024);
-        if (request_ptr_) printer.PrintToString(*request_ptr_, &req_text);
-        if (response_ptr_) printer.PrintToString(*response_ptr_, &res_text);
-        Metrics::Get().RecordRpc(service_name_, method_name_, status_str, latency_ms, req_text, res_text, incoming_);
+        Metrics::Get().RecordRpc(service_name_, method_name_, status_str, latency_ms, incoming_);
     }
     
     methods->Proceed();
