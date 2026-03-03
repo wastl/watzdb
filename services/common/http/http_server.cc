@@ -1,5 +1,6 @@
 #include "services/common/http/http_server.h"
 #include <httplib.h>
+#include <filesystem>
 #include "services/common/system_info.h"
 #include "absl/log/log.h"
 #include "services/common/http/http_module.h"
@@ -57,6 +58,16 @@ void HttpServer::Stop() {
     if (http_svr_) http_svr_->stop();
     if (http_thread_.joinable()) {
         http_thread_.join();
+    }
+}
+
+void HttpServer::SetLogDirectory(const std::string& log_dir) {
+    if (log_dir.empty()) return;
+    
+    std::string access_log = (std::filesystem::path(log_dir) / "access.log").string();
+    log_sink_ = std::make_unique<HttpLogSink>(access_log);
+    if (http_svr_) {
+        HttpLogSink::Register(http_svr_.get(), log_sink_.get());
     }
 }
 

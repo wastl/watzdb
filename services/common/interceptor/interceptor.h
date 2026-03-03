@@ -12,7 +12,7 @@ namespace watzdb {
 
 class TracingInterceptor : public grpc::experimental::Interceptor {
 public:
-    explicit TracingInterceptor(const std::string& service, const std::string& method, bool incoming);
+    explicit TracingInterceptor(std::string  service, std::string  method, bool incoming);
 
     void Intercept(grpc::experimental::InterceptorBatchMethods* methods) override;
 

@@ -133,6 +133,7 @@ target_link_libraries(watzdb_raft PUBLIC
 
 add_library(watzdb_http STATIC
         services/common/http/http_server.cc
+        services/common/http/http_log_sink.cc
         services/common/monitoring/prometheus_http_module.cc
 )
 target_include_directories(watzdb_http PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -141,6 +142,8 @@ target_link_libraries(watzdb_http PUBLIC
         prometheus-cpp::pull
         httplib::httplib
         ctemplate
+        absl::log
+        absl::strings
 )
 add_dependencies(watzdb_http generate_templates watzdb_proto_gen)
 

@@ -172,6 +172,13 @@ void WatzupServer::Stop() {
     running_ = false;
     if (grpc_server_) grpc_server_->Shutdown();
     if (http_server_) http_server_->Stop();
+    LOG(INFO) << "WatzupServer stopped.";
+}
+
+void WatzupServer::SetLogDirectory(const std::string& log_dir) {
+    if (http_server_) {
+        http_server_->SetLogDirectory(log_dir);
+    }
 }
 
 } // namespace watzdb

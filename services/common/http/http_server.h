@@ -7,6 +7,7 @@
 #include <atomic>
 #include <thread>
 #include "services/common/http/http_module.h"
+#include "services/common/http/http_log_sink.h"
 #include "config.pb.h"
 
 namespace httplib {
@@ -48,6 +49,9 @@ public:
     /** @brief Get the underlying httplib::Server for custom route registration. */
     httplib::Server* GetRawServer() { return http_svr_.get(); }
 
+    /** @brief Set the directory for HTTP logs (access.log). */
+    void SetLogDirectory(const std::string& log_dir);
+
 private:
     void SetupRoutes();
 
@@ -55,6 +59,7 @@ private:
     WebConfig config_;
     
     std::unique_ptr<httplib::Server> http_svr_;
+    std::unique_ptr<HttpLogSink> log_sink_;
     std::thread http_thread_;
     std::atomic<bool> running_{false};
     

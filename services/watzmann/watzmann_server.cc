@@ -221,4 +221,10 @@ namespace watzdb {
         }
         LOG(INFO) << "WatzmannServer stopped.";
     }
+
+    void WatzmannServer::SetLogDirectory(const std::string& log_dir) {
+        if (http_server_) {
+            http_server_->SetLogDirectory(log_dir);
+        }
+    }
 } // namespace watzdb

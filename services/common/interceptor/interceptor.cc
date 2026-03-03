@@ -4,13 +4,15 @@
 #include <grpcpp/impl/codegen/interceptor_common.h>
 #include <google/protobuf/message.h>
 #include <google/protobuf/text_format.h>
+
+#include <utility>
 #include "absl/log/log.h"
 #include "absl/strings/str_split.h"
 
 namespace watzdb {
 
-TracingInterceptor::TracingInterceptor(const std::string& service, const std::string& method, bool incoming)
-    : incoming_(incoming), service_name_(service), method_name_(method) {
+TracingInterceptor::TracingInterceptor(std::string service, std::string method, bool incoming)
+    : incoming_(incoming), service_name_(std::move(service)), method_name_(std::move(method)) {
     start_time_ = std::chrono::steady_clock::now();
 }
 
@@ -24,8 +26,7 @@ void TracingInterceptor::Intercept(grpc::experimental::InterceptorBatchMethods* 
     //   - Request is sent    -> use GetSendMessage on PRE_SEND_MESSAGE
     //   - Response is received -> use GetRecvMessage on PRE/POST_RECV_MESSAGE
     if (methods->QueryInterceptionHookPoint(grpc::experimental::InterceptionHookPoints::PRE_SEND_MESSAGE)) {
-        const void* send_msg = methods->GetSendMessage();
-        if (send_msg) {
+        if (const void* send_msg = methods->GetSendMessage()) {
             // In gRPC C++ Callback API, the message passed to Intercept is usually 
             // a pointer to the actual Protobuf message object.
             response_ptr_ = static_cast<const google::protobuf::Message*>(send_msg);
@@ -38,8 +39,7 @@ void TracingInterceptor::Intercept(grpc::experimental::InterceptorBatchMethods* 
 
     if (methods->QueryInterceptionHookPoint(grpc::experimental::InterceptionHookPoints::PRE_RECV_MESSAGE) ||
         methods->QueryInterceptionHookPoint(grpc::experimental::InterceptionHookPoints::POST_RECV_MESSAGE)) {
-        void* recv_msg = methods->GetRecvMessage();
-        if (recv_msg) {
+        if (const void* recv_msg = methods->GetRecvMessage()) {
             auto* msg = static_cast<const google::protobuf::Message*>(recv_msg);
             if (incoming_) {
                 request_ptr_ = msg;

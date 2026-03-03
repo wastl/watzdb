@@ -300,4 +300,10 @@ void WatzletServer::Stop() {
     LOG(INFO) << "WatzletServer stopped.";
 }
 
+void WatzletServer::SetLogDirectory(const std::string& log_dir) {
+    if (http_server_) {
+        http_server_->SetLogDirectory(log_dir);
+    }
+}
+
 } // namespace watzdb

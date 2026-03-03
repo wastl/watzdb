@@ -56,6 +56,9 @@ public:
     /** @brief Stop the server and all its components. */
     void Stop();
 
+    /** @brief Set the directory for logs (access.log). */
+    void SetLogDirectory(const std::string& log_dir);
+
 private:
     WatzletConfig config_;
     GlobalConfig global_config_;

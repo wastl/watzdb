@@ -121,6 +121,9 @@ int main(int argc, char** argv) {
     pthread_sigmask(SIG_BLOCK, &set, nullptr);
 
     watzdb::WatzmannServer server(watzmann_config, global_config);
+    if (!absl::GetFlag(FLAGS_log_dir).empty()) {
+        server.SetLogDirectory(absl::GetFlag(FLAGS_log_dir));
+    }
     auto status = server.Initialize();
     if (!status.ok()) {
         LOG(ERROR) << "Failed to initialize WatzmannServer: " << status.message();
