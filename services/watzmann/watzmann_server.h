@@ -10,6 +10,7 @@
 #include "config.pb.h"
 #include "watzmann_service.h"
 #include "services/common/http/http_server.h"
+#include "services/common/log/file_log_sink.h"
 #include "services/common/raft/raft_node.h"
 
 namespace watzdb {
@@ -97,6 +98,7 @@ private:
     std::unique_ptr<grpc::Server> grpc_server_;
     
     std::unique_ptr<HttpServer> http_server_;
+    std::unique_ptr<FileLogSink> rpc_log_sink_;
     
     std::atomic<bool> running_{false};
 };

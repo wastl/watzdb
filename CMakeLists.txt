@@ -69,6 +69,7 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR})
 # Shared common logic
 add_library(watzdb_common STATIC
         services/common/system_info.cc
+        services/common/log/file_log_sink.cc
 )
 target_include_directories(watzdb_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_common PUBLIC
@@ -92,6 +93,7 @@ target_link_libraries(watzdb_monitoring PUBLIC
 
 add_library(watzdb_interceptor STATIC
         services/common/interceptor/interceptor.cc
+        services/common/interceptor/rpc_log_interceptor.cc
 )
 target_include_directories(watzdb_interceptor PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_interceptor PUBLIC

@@ -18,6 +18,8 @@
 #include "services/common/raft/raft_node.h"
 #include "services/common/config/config_utils.h"
 #include "services/common/interceptor/interceptor.h"
+#include "services/common/interceptor/rpc_log_interceptor.h"
+#include <filesystem>
 #include "services/common/monitoring/prometheus_http_module.h"
 
 namespace watzdb {
@@ -116,6 +118,9 @@ namespace watzdb {
             {
                 std::vector<std::unique_ptr<grpc::experimental::ServerInterceptorFactoryInterface>> creators;
                 creators.push_back(std::make_unique<TracingInterceptorFactory>());
+                if (rpc_log_sink_) {
+                    creators.push_back(std::make_unique<RpcLogInterceptorFactory>(rpc_log_sink_.get()));
+                }
                 builder.experimental().SetInterceptorCreators(std::move(creators));
             }
             int selected_port = 0;
@@ -225,6 +230,10 @@ namespace watzdb {
     void WatzmannServer::SetLogDirectory(const std::string& log_dir) {
         if (http_server_) {
             http_server_->SetLogDirectory(log_dir);
+        }
+        if (!log_dir.empty()) {
+            std::string rpc_log = (std::filesystem::path(log_dir) / "rpc.log").string();
+            rpc_log_sink_ = std::make_unique<FileLogSink>(rpc_log);
         }
     }
 } // namespace watzdb

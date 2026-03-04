@@ -6,25 +6,7 @@
 
 namespace watzdb {
 
-HttpLogSink::HttpLogSink(const std::string& log_path) : log_path_(log_path) {
-    std::filesystem::path p(log_path);
-    if (p.has_parent_path()) {
-        std::filesystem::create_directories(p.parent_path());
-    }
-    stream_.open(log_path, std::ios::app);
-}
-
-HttpLogSink::~HttpLogSink() {
-    if (stream_.is_open()) {
-        stream_.close();
-    }
-}
-
-void HttpLogSink::Send(const absl::LogEntry& entry) {
-    if (stream_.is_open()) {
-        stream_ << entry.text_message_with_prefix() << std::endl;
-    }
-}
+HttpLogSink::HttpLogSink(const std::string& log_path) : FileLogSink(log_path) {}
 
 void HttpLogSink::Register(httplib::Server* server, HttpLogSink* sink) {
     if (!server || !sink) return;

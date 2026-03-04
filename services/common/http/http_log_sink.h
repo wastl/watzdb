@@ -1,6 +1,7 @@
 #ifndef WATZDB_SERVICES_COMMON_HTTP_HTTP_LOG_SINK_H
 #define WATZDB_SERVICES_COMMON_HTTP_HTTP_LOG_SINK_H
 
+#include "services/common/log/file_log_sink.h"
 #include <string>
 #include <fstream>
 #include <memory>
@@ -16,15 +17,12 @@ namespace httplib {
 namespace watzdb {
 
 /**
- * @brief An absl::LogSink that writes to a specific file.
- * Used for HTTP access and error logs.
+ * @brief An absl::LogSink that writes to a specific file for HTTP access.
  */
-class HttpLogSink : public absl::LogSink {
+class HttpLogSink : public FileLogSink {
 public:
     explicit HttpLogSink(const std::string& log_path);
-    ~HttpLogSink() override;
-
-    void Send(const absl::LogEntry& entry) override;
+    ~HttpLogSink() override = default;
 
     /**
      * @brief Helper to register a logger function with httplib::Server
@@ -33,8 +31,6 @@ public:
     static void Register(httplib::Server* server, HttpLogSink* sink);
 
 private:
-    std::string log_path_;
-    std::ofstream stream_;
 };
 
 } // namespace watzdb
