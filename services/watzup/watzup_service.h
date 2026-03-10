@@ -95,8 +95,8 @@ public:
     /** @brief Unregister from Watzmann during shutdown. */
     void UnregisterFromWatzmann();
 
-    /** @brief Set the cache size in bytes. */
-    void SetCacheSize(size_t size_bytes);
+    /** @brief Set the cache size in megabytes. */
+    void SetCacheSizeMB(int64_t size_mb);
 
     /** @brief Set the Prometheus registry for metrics. */
     void SetRegistry(std::shared_ptr<prometheus::Registry> registry);

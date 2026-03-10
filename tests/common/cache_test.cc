@@ -27,7 +27,11 @@ protected:
             std::move(db_), 0, 0, 1, nullptr, 0, WatzletConfig_Role_REPLICA, 0);
         watzlet_->SetLeaderForTests(true);
         // Small cache for testing eviction
-        watzlet_->SetRowCacheSize(500); // Very small: ~5 entries of 100 bytes
+        CacheConfig cfg;
+        cfg.set_enabled(true);
+        cfg.set_max_size_mb(1); // 1MB
+        watzlet_->SetCacheConfig(cfg);
+        watzlet_->SetRowCacheSizeMB(1); 
     }
 
     void TearDown() override {
@@ -132,12 +136,13 @@ TEST_F(CacheTest, RowCacheInvalidationTest) {
     }
 }
 
-TEST_F(CacheTest, ARC_EvictionTest) {
-    // Fill cache beyond its 500 byte limit
-    // Each entry is roughly key(4) + value(100) = 104 bytes + overhead
-    for (int i = 0; i < 10; ++i) {
+TEST_F(CacheTest, EvictionTestMB) {
+    // Fill cache beyond its 1MB limit
+    // Each entry is roughly key(4) + value(10000) = 10004 bytes + overhead
+    // 1MB is ~104 entries of 10KB. Let's do 200 to be sure.
+    for (int i = 0; i < 200; ++i) {
         std::string key = "key" + std::to_string(i);
-        std::string val(100, 'x');
+        std::string val(10000, 'x');
         
         {
             PutRequest preq;
@@ -157,11 +162,10 @@ TEST_F(CacheTest, ARC_EvictionTest) {
         }
     }
     
-    // Some keys must have been evicted by now as 10 * 104 > 500
     // We can't easily check internal cache state without exposing it, 
     // but we can verify that everything still works correctly.
-    watzlet_->SetRowCacheSize(1000000); // Set it back to something reasonable
-    for (int i = 0; i < 10; ++i) {
+    watzlet_->SetRowCacheSizeMB(10); // Set it back to something larger
+    for (int i = 0; i < 200; ++i) {
         std::string key = "key" + std::to_string(i);
         GetRequest greq;
         greq.set_key(key);
@@ -169,18 +173,19 @@ TEST_F(CacheTest, ARC_EvictionTest) {
         grpc::CallbackServerContext gctx;
         watzlet_->Get(&gctx, &greq, &gresp);
         ASSERT_EQ(gresp.status().code(), Status::OK);
-        ASSERT_EQ(gresp.value().content().size(), 100);
+        ASSERT_EQ(gresp.value().content().size(), 10000);
     }
 }
 
 TEST_F(CacheTest, ConfigTest) {
     CacheConfig config;
     config.set_enabled(true);
-    config.set_max_size_bytes(2048);
+    config.set_max_size_mb(2);
     config.set_stats_log_interval_min(5);
+    config.set_insertion_cardinality(1024);
 
     watzlet_->SetCacheConfig(config);
-    watzlet_->SetRowCacheSize(config.max_size_bytes());
+    watzlet_->SetRowCacheSizeMB(config.max_size_mb());
     
     // We can't easily check if stats are logged, but we can verify metrics registration doesn't crash
     auto registry = std::make_shared<prometheus::Registry>();

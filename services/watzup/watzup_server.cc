@@ -93,9 +93,18 @@ absl::Status WatzupServer::Initialize() {
     
     if (config_.has_cache()) {
         service_->SetCacheConfig(config_.cache());
-        if (config_.cache().enabled()) {
-            service_->SetCacheSize(config_.cache().max_size_bytes());
+        // Use true as default if not explicitly set to false
+        bool enabled = !config_.cache().has_enabled() || config_.cache().enabled();
+        if (enabled) {
+            service_->SetCacheSizeMB(config_.cache().max_size_mb());
         }
+    } else {
+        // Default: enabled with 64MB if no cache config provided
+        CacheConfig default_cache;
+        default_cache.set_enabled(true);
+        default_cache.set_max_size_mb(64);
+        service_->SetCacheConfig(default_cache);
+        service_->SetCacheSizeMB(64);
     }
     if (registry_) {
         service_->SetRegistry(registry_);

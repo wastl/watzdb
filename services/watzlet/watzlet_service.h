@@ -145,8 +145,8 @@ public:
     /** @brief Get the path to the RocksDB database. */
     std::string GetDbPath() const;
 
-    /** @brief Set the row cache size in bytes. */
-    void SetRowCacheSize(size_t size_bytes);
+    /** @brief Set the row cache size in megabytes. */
+    void SetRowCacheSizeMB(int64_t size_mb);
 
     /** @brief Set cache configuration. */
     void SetCacheConfig(const CacheConfig& config) { cache_config_ = config; }

@@ -248,11 +248,16 @@ void WatzupProxyImpl::PopulateTrace(RequestTrace* trace) {
     trace->set_watzup_address(grpc_address);
 }
 
-void WatzupProxyImpl::SetCacheSize(size_t size_bytes) {
+void WatzupProxyImpl::SetCacheSizeMB(int64_t size_mb) {
+    size_t size_bytes = static_cast<size_t>(size_mb) * 1024 * 1024;
     if (proxy_cache_) {
         proxy_cache_->update_constraint(size_bytes);
     } else {
         proxy_cache_ = std::make_unique<ProxyCache>(size_bytes);
+    }
+    
+    if (proxy_cache_ && cache_config_.insertion_cardinality() > 0) {
+        proxy_cache_->insertion_policy().set_cardinality(cache_config_.insertion_cardinality());
     }
 }
 
@@ -283,7 +288,7 @@ void WatzupProxyImpl::GetSync(const GetRequest* request, GetResponse* response) 
     LOG(INFO) << "Watzup: GetSync called for key: " << request->key();
     
     // Check cache
-    if (proxy_cache_) {
+    if (cache_config_.enabled() && proxy_cache_) {
         auto cached = proxy_cache_->find(request->key());
         if (cached) {
             LOG(INFO) << "Watzup: GetSync cache hit for key: " << request->key();
@@ -323,7 +328,7 @@ void WatzupProxyImpl::GetSync(const GetRequest* request, GetResponse* response) 
                     LOG(INFO) << "Watzup: GetSync for " << request->key() << " succeeded from " << addr;
                     
                     // Populate cache
-                    if (proxy_cache_) {
+                    if (cache_config_.enabled() && proxy_cache_) {
                         proxy_cache_->insert(request->key(), *response);
                     }
                     return;
@@ -437,7 +442,7 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* cont
     LOG(INFO) << "Watzup: Get called for key: " << request->key();
     
     // Check cache
-    if (proxy_cache_) {
+    if (cache_config_.enabled() && proxy_cache_) {
         auto cached = proxy_cache_->find(request->key());
         if (cached) {
             LOG(INFO) << "Watzup: Get cache hit for key: " << request->key();

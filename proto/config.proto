@@ -131,12 +131,18 @@ message ShardConfig {
  * Watzup acts as a proxy, routing requests to the appropriate Watzlet.
  */
 message CacheConfig {
-  /** Enable caching. Defaults to false. */
-  bool enabled = 1;
-  /** Maximum cache size in bytes. */
-  int64 max_size_bytes = 2;
+  /** Enable caching. Defaults to true. */
+  optional bool enabled = 1;
+  /** Maximum cache size in megabytes. */
+  int64 max_size_mb = 2;
   /** Interval in minutes for logging cache statistics. 0 means disabled. */
   int32 stats_log_interval_min = 3;
+  /**
+   * The insertion cardinality for the TinyLFU policy.
+   * This is a power-of-two value that controls the size of the frequency sketch.
+   * Larger values improve accuracy but use more memory.
+   */
+  int32 insertion_cardinality = 4;
 }
 
 message WatzupConfig {

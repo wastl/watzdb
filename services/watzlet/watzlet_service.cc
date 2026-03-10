@@ -148,7 +148,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
         }
     } else {
         // Check row cache
-        if (row_cache_) {
+        if (cache_config_.enabled() && row_cache_) {
             auto cached = row_cache_->find(request->key());
             if (cached) {
                 LOG(INFO) << "Watzlet: Row cache hit for key: " << request->key();
@@ -167,7 +167,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
             if (response->mutable_value()->ParseFromString(serialized_value)) {
                 response->mutable_status()->set_code(Status::OK);
                 // Populate row cache
-                if (row_cache_) {
+                if (cache_config_.enabled() && row_cache_) {
                     row_cache_->insert(request->key(), *response->mutable_value());
                 }
             } else {
@@ -586,11 +586,16 @@ void WatzletServiceImpl::PopulateTrace(RequestTrace* trace) {
     trace->set_watzlet_address(grpc_address);
 }
 
-void WatzletServiceImpl::SetRowCacheSize(size_t size_bytes) {
+void WatzletServiceImpl::SetRowCacheSizeMB(int64_t size_mb) {
+    size_t size_bytes = static_cast<size_t>(size_mb) * 1024 * 1024;
     if (row_cache_) {
         row_cache_->update_constraint(size_bytes);
     } else {
         row_cache_ = std::make_unique<RowCache>(size_bytes);
+    }
+    
+    if (row_cache_ && cache_config_.insertion_cardinality() > 0) {
+        row_cache_->insertion_policy().set_cardinality(cache_config_.insertion_cardinality());
     }
 }
 
