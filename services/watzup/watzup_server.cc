@@ -106,6 +106,14 @@ absl::Status WatzupServer::Initialize() {
         service_->SetCacheConfig(default_cache);
         service_->SetCacheSizeMB(64);
     }
+
+    // Set max concurrency from config or default
+    if (config_.rpc().max_concurrency() > 0) {
+        service_->SetMaxConcurrency(config_.rpc().max_concurrency());
+    } else {
+        service_->SetMaxConcurrency(100); // Default for Watzup
+    }
+
     if (registry_) {
         service_->SetRegistry(registry_);
     }

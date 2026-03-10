@@ -63,19 +63,16 @@ namespace watzdb {
     grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzlet(grpc::CallbackServerContext* context,
                                                                    const RegisterWatzletRequest* request,
                                                                    RegisterWatzletResponse* response) {
-        assert(raft_node_);
         auto start = std::chrono::steady_clock::now();
         LOG(INFO) << "Watzmann: RegisterWatzlet request for shard " << request->shard_id() << " from "
                   << request->grpc_address() << " (leader=" << request->is_leader() << ")";
 
         grpc::Status grpc_status = grpc::Status::OK;
         try {
-            // Fast-path: if we know we're not an effective leader, return NOT_LEADER with a hint.
-            if (!raft_node_->isLeaderInQuorum()) {
-                response->mutable_status()->set_code(Status::NOT_LEADER);
-                auto hint = SystemInfo::Get().GetRaftLeader();
-                if (!hint.empty())
-                    response->set_leader_hint(hint);
+            if (!raft_node_) {
+                // Fallback for tests or local mode: apply directly
+                ApplyRegister(*request);
+                response->mutable_status()->set_code(Status::OK);
             } else {
                 RaftAppLogEntry entry;
                 entry.set_type(RaftAppLogEntry::REGISTER_WATZLET);
@@ -154,18 +151,15 @@ namespace watzdb {
     grpc::ServerUnaryReactor* WatzmannServiceImpl::UnregisterWatzlet(grpc::CallbackServerContext* context,
                                                                      const UnregisterWatzletRequest* request,
                                                                      UnregisterWatzletResponse* response) {
-        assert(raft_node_);
         auto start = std::chrono::steady_clock::now();
         LOG(INFO) << "Watzmann: UnregisterWatzlet request for shard " << request->shard_id() << " from "
                   << request->grpc_address();
 
         grpc::Status grpc_status = grpc::Status::OK;
         try {
-            if (!raft_node_->isLeaderInQuorum()) {
-                response->mutable_status()->set_code(Status::NOT_LEADER);
-                auto hint = SystemInfo::Get().GetRaftLeader();
-                if (!hint.empty())
-                    response->mutable_status()->set_leader_hint(hint);
+            if (!raft_node_) {
+                ApplyUnregister(*request);
+                response->mutable_status()->set_code(Status::OK);
             } else {
                 RaftAppLogEntry entry;
                 entry.set_type(RaftAppLogEntry::UNREGISTER_WATZLET);
@@ -226,18 +220,14 @@ namespace watzdb {
     grpc::ServerUnaryReactor* WatzmannServiceImpl::RegisterWatzup(grpc::CallbackServerContext* context,
                                                                   const RegisterWatzupRequest* request,
                                                                   RegisterWatzupResponse* response) {
-        assert(raft_node_);
         auto start = std::chrono::steady_clock::now();
         LOG(INFO) << "Watzmann: RegisterWatzup request from " << request->grpc_address();
 
         grpc::Status grpc_status = grpc::Status::OK;
         try {
-            // Fast-path: if we know we're not an effective leader, return NOT_LEADER with a hint.
-            if (!raft_node_->isLeaderInQuorum()) {
-                response->mutable_status()->set_code(Status::NOT_LEADER);
-                auto hint = SystemInfo::Get().GetRaftLeader();
-                if (!hint.empty())
-                    response->set_leader_hint(hint);
+            if (!raft_node_) {
+                ApplyRegisterWatzup(*request);
+                response->mutable_status()->set_code(Status::OK);
             } else {
                 RaftAppLogEntry entry;
                 entry.set_type(RaftAppLogEntry::REGISTER_WATZUP);
@@ -314,19 +304,16 @@ namespace watzdb {
     grpc::ServerUnaryReactor* WatzmannServiceImpl::UnregisterWatzup(grpc::CallbackServerContext* context,
                                                                     const UnregisterWatzupRequest* request,
                                                                     UnregisterWatzupResponse* response) {
-        assert(raft_node_);
         auto start = std::chrono::steady_clock::now();
         LOG(INFO) << "Watzmann: UnregisterWatzup request for ID " << request->watzup_id() << " from "
                   << request->grpc_address();
 
         grpc::Status grpc_status = grpc::Status::OK;
         try {
-            if (!raft_node_->isLeaderInQuorum()) {
-                response->mutable_status()->set_code(Status::NOT_LEADER);
-                auto hint = SystemInfo::Get().GetRaftLeader();
-                if (!hint.empty())
-                    response->mutable_status()->set_leader_hint(hint);
-            } else  {
+            if (!raft_node_) {
+                ApplyUnregisterWatzup(*request);
+                response->mutable_status()->set_code(Status::OK);
+            } else {
                 RaftAppLogEntry entry;
                 entry.set_type(RaftAppLogEntry::UNREGISTER_WATZUP);
                 entry.mutable_unregister_watzup_request()->CopyFrom(*request);

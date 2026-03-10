@@ -60,6 +60,24 @@ bool WatzletServiceImpl::IsLeader() {
 }
 
 grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* context, const PutRequest* request, PutResponse* response) {
+    auto* reactor_put = context->DefaultReactor();
+    if (concurrency_limiter_) {
+        if (!concurrency_limiter_->TryAcquire()) {
+            Metrics::Get().RecordLoadShedding("Watzlet", "Put");
+            response->mutable_status()->set_code(Status::RESOURCE_EXHAUSTED);
+            response->mutable_status()->set_message("Watzlet overloaded (max concurrency reached)");
+            reactor_put->Finish(grpc::Status(grpc::StatusCode::RESOURCE_EXHAUSTED, "Watzlet overloaded"));
+            return reactor_put;
+        }
+    }
+
+    struct Cleanup {
+        ConcurrencyLimiter* limiter;
+        ~Cleanup() { if (limiter) limiter->Release(); }
+    };
+    auto cleanup = std::make_shared<Cleanup>();
+    cleanup->limiter = concurrency_limiter_.get();
+
     auto start = std::chrono::steady_clock::now();
     
     // We can't easily call PutInternal as it uses ServerContext.
@@ -86,7 +104,12 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
                     lreq.set_key(request->key());
                     LookupResponse lresp;
                     grpc::ClientContext lctx;
-                    lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+                    // Propagate deadline if present, otherwise default to 2s
+                    if (context->deadline() != std::chrono::system_clock::time_point::max()) {
+                        lctx.set_deadline(context->deadline());
+                    } else {
+                        lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+                    }
                     auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
                     if (lst.ok() && lresp.status().code() == Status::OK) {
                         response->mutable_status()->set_leader_address(lresp.leader_address());
@@ -124,12 +147,29 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
     
     PopulateTrace(response->mutable_trace());
 
-    auto* reactor = context->DefaultReactor();
-    reactor->Finish(grpc_status);
-    return reactor;
+    reactor_put->Finish(grpc_status);
+    return reactor_put;
 }
 
 grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* context, const GetRequest* request, GetResponse* response) {
+    auto* reactor_get = context->DefaultReactor();
+    if (concurrency_limiter_) {
+        if (!concurrency_limiter_->TryAcquire()) {
+            Metrics::Get().RecordLoadShedding("Watzlet", "Get");
+            response->mutable_status()->set_code(Status::RESOURCE_EXHAUSTED);
+            response->mutable_status()->set_message("Watzlet overloaded (max concurrency reached)");
+            reactor_get->Finish(grpc::Status(grpc::StatusCode::RESOURCE_EXHAUSTED, "Watzlet overloaded"));
+            return reactor_get;
+        }
+    }
+
+    struct Cleanup {
+        ConcurrencyLimiter* limiter;
+        ~Cleanup() { if (limiter) limiter->Release(); }
+    };
+    auto cleanup = std::make_shared<Cleanup>();
+    cleanup->limiter = concurrency_limiter_.get();
+
     if (!IsCorrectShard(request->key())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
     } else if (role_ == WatzletConfig::WITNESS) {
@@ -140,7 +180,12 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
             lreq.set_key(request->key());
             LookupResponse lresp;
             grpc::ClientContext lctx;
-            lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            // Propagate deadline if present, otherwise default to 2s
+            if (context->deadline() != std::chrono::system_clock::time_point::max()) {
+                lctx.set_deadline(context->deadline());
+            } else {
+                lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            }
             auto lst = watzmann_stub_->Lookup(&lctx, lreq, &lresp);
             if (lst.ok() && lresp.status().code() == Status::OK) {
                 response->mutable_status()->set_leader_address(lresp.leader_address());
@@ -155,9 +200,8 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
                 response->mutable_status()->set_code(Status::OK);
                 *response->mutable_value() = *cached;
                 PopulateTrace(response->mutable_trace());
-                auto* reactor = context->DefaultReactor();
-                reactor->Finish(grpc::Status::OK);
-                return reactor;
+                reactor_get->Finish(grpc::Status::OK);
+                return reactor_get;
             }
         }
 
@@ -183,12 +227,29 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
     
     PopulateTrace(response->mutable_trace());
 
-    auto* reactor = context->DefaultReactor();
-    reactor->Finish(grpc::Status::OK);
-    return reactor;
+    reactor_get->Finish(grpc::Status::OK);
+    return reactor_get;
 }
 
 grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext* context, const DeleteRequest* request, DeleteResponse* response) {
+    auto* reactor_del = context->DefaultReactor();
+    if (concurrency_limiter_) {
+        if (!concurrency_limiter_->TryAcquire()) {
+            Metrics::Get().RecordLoadShedding("Watzlet", "Delete");
+            response->mutable_status()->set_code(Status::RESOURCE_EXHAUSTED);
+            response->mutable_status()->set_message("Watzlet overloaded (max concurrency reached)");
+            reactor_del->Finish(grpc::Status(grpc::StatusCode::RESOURCE_EXHAUSTED, "Watzlet overloaded"));
+            return reactor_del;
+        }
+    }
+
+    struct Cleanup {
+        ConcurrencyLimiter* limiter;
+        ~Cleanup() { if (limiter) limiter->Release(); }
+    };
+    auto cleanup = std::make_shared<Cleanup>();
+    cleanup->limiter = concurrency_limiter_.get();
+
     if (!IsCorrectShard(request->key())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
     } else if (raft_node_) {
@@ -245,12 +306,29 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
     
     PopulateTrace(response->mutable_trace());
 
-    auto* reactor = context->DefaultReactor();
-    reactor->Finish(grpc::Status::OK);
-    return reactor;
+    reactor_del->Finish(grpc::Status::OK);
+    return reactor_del;
 }
 
 grpc::ServerUnaryReactor* WatzletServiceImpl::DeleteRange(grpc::CallbackServerContext* context, const DeleteRangeRequest* request, DeleteRangeResponse* response) {
+    auto* reactor_delr = context->DefaultReactor();
+    if (concurrency_limiter_) {
+        if (!concurrency_limiter_->TryAcquire()) {
+            Metrics::Get().RecordLoadShedding("Watzlet", "DeleteRange");
+            response->mutable_status()->set_code(Status::RESOURCE_EXHAUSTED);
+            response->mutable_status()->set_message("Watzlet overloaded (max concurrency reached)");
+            reactor_delr->Finish(grpc::Status(grpc::StatusCode::RESOURCE_EXHAUSTED, "Watzlet overloaded"));
+            return reactor_delr;
+        }
+    }
+
+    struct Cleanup {
+        ConcurrencyLimiter* limiter;
+        ~Cleanup() { if (limiter) limiter->Release(); }
+    };
+    auto cleanup = std::make_shared<Cleanup>();
+    cleanup->limiter = concurrency_limiter_.get();
+
     if (raft_node_) {
         RaftAppLogEntry entry;
         entry.set_type(RaftAppLogEntry::DELETE_RANGE);
@@ -299,9 +377,8 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::DeleteRange(grpc::CallbackServerCo
     
     PopulateTrace(response->mutable_trace());
 
-    auto* reactor = context->DefaultReactor();
-    reactor->Finish(grpc::Status::OK);
-    return reactor;
+    reactor_delr->Finish(grpc::Status::OK);
+    return reactor_delr;
 }
 
 grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackServerContext* context, const ScanRequest* request) {

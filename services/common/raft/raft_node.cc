@@ -239,11 +239,14 @@ namespace watzdb::raft {
 
         // Ensure reasonable defaults for tests to avoid crashes during node addition.
         // NuRaft can be sensitive to very short timeouts when adding nodes.
-        if (params.election_timeout_lower_bound_ < 100) {
+        if (params.election_timeout_lower_bound_ < 100 && params.election_timeout_lower_bound_ > 0) {
              params.election_timeout_lower_bound_ = 100;
         }
-        if (params.election_timeout_upper_bound_ < 200) {
+        if (params.election_timeout_upper_bound_ < 200 && params.election_timeout_upper_bound_ > 0) {
              params.election_timeout_upper_bound_ = 200;
+        }
+        if (params.heart_beat_interval_ == 0 || (params.heart_beat_interval_ > params.election_timeout_lower_bound_ / 2 && params.election_timeout_lower_bound_ > 0)) {
+            params.heart_beat_interval_ = params.election_timeout_lower_bound_ / 2;
         }
 
         nuraft::ptr<leveldb_raft::AbslNuRaftLogger> logger = nuraft::cs_new<leveldb_raft::AbslNuRaftLogger>(4);
@@ -354,15 +357,13 @@ namespace watzdb::raft {
         if (!raft_instance_)
             return absl::FailedPreconditionError("RaftNode not initialized");
 
-        // Idempotency guard: if the server ID or endpoint is already in the
-        // current configuration, consider this a success and return early.
+        // First check if the server is already in our configuration.
         try {
             auto cur_cfg = raft_instance_->get_config();
             if (cur_cfg) {
                 for (auto& s : cur_cfg->get_servers()) {
-                    if ((int32_t)s->get_id() == server_id || s->get_endpoint() == endpoint) {
-                        LOG(INFO) << "JoinCluster: server already present (id=" << (int)s->get_id()
-                                  << ", ep=" << s->get_endpoint() << ") — treating as success";
+                    if ((int32_t)s->get_id() == server_id) {
+                        LOG(INFO) << "JoinCluster: server " << server_id << " already present — treating as success";
                         return absl::OkStatus();
                     }
                 }

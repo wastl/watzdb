@@ -16,6 +16,8 @@
 #include <prometheus/registry.h>
 #include <prometheus/gauge.h>
 
+#include "services/common/concurrency_limiter.h"
+
 namespace watzdb {
 
 class WatzupProxyImpl final : public WatzupProxy::CallbackService {
@@ -107,6 +109,11 @@ public:
     /** @brief Check if connected to control plane. */
     bool IsConnected() const;
 
+    /** @brief Set max concurrency for load shedding. */
+    void SetMaxConcurrency(int32_t max) {
+        concurrency_limiter_ = std::make_unique<ConcurrencyLimiter>(max);
+    }
+
 private:
     struct ClusterStubs {
         struct TimedWatzletStub {
@@ -174,6 +181,8 @@ private:
     prometheus::Gauge* cache_items_gauge_ = nullptr;
     CacheConfig cache_config_;
     std::chrono::steady_clock::time_point last_cache_stats_log_;
+
+    std::unique_ptr<ConcurrencyLimiter> concurrency_limiter_;
 };
 
 } // namespace watzdb

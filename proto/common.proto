@@ -10,6 +10,7 @@ message Status {
     NOT_LEADER = 3;
     INTERNAL_ERROR = 4;
     LEADER_REDIRECT = 5;
+    RESOURCE_EXHAUSTED = 6;
   }
   Code code = 1;
   string message = 2;

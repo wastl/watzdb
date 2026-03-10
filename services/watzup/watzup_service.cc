@@ -448,20 +448,25 @@ void WatzupProxyImpl::DeleteSync(const DeleteRequest* request, DeleteResponse* r
 }
 
 grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* context, const GetRequest* request, GetResponse* response) {
-    LOG(INFO) << "Watzup: Get called for key: " << request->key();
-    
-    // Check cache
-    if (cache_config_.enabled() && proxy_cache_) {
-        auto cached = proxy_cache_->find(request->key());
-        if (cached) {
-            LOG(INFO) << "Watzup: Get cache hit for key: " << request->key();
-            response->CopyFrom(*cached);
-            PopulateTrace(response->mutable_trace());
-            auto* reactor = context->DefaultReactor();
-            reactor->Finish(grpc::Status::OK);
-            return reactor;
+    auto* reactor_get = context->DefaultReactor();
+    if (concurrency_limiter_) {
+        if (!concurrency_limiter_->TryAcquire()) {
+            Metrics::Get().RecordLoadShedding("WatzupProxy", "Get");
+            response->mutable_status()->set_code(Status::RESOURCE_EXHAUSTED);
+            response->mutable_status()->set_message("Proxy overloaded (max concurrency reached)");
+            reactor_get->Finish(grpc::Status(grpc::StatusCode::RESOURCE_EXHAUSTED, "Proxy overloaded"));
+            return reactor_get;
         }
     }
+    
+    struct Cleanup {
+        ConcurrencyLimiter* limiter;
+        ~Cleanup() { if (limiter) limiter->Release(); }
+    };
+    auto cleanup = std::make_shared<Cleanup>();
+    cleanup->limiter = concurrency_limiter_.get();
+
+    LOG(INFO) << "Watzup: Get called for key: " << request->key();
 
     auto start = std::chrono::steady_clock::now();
     
@@ -480,7 +485,12 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* cont
         for (const auto& addr : addresses) {
             auto stub = GetWatzletStub(addr, *clusters_[local_cluster_id_]);
             grpc::ClientContext cctx;
-            cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            // Propagate deadline if present, otherwise default to 2s
+            if (context->deadline() != std::chrono::system_clock::time_point::max()) {
+                cctx.set_deadline(context->deadline());
+            } else {
+                cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+            }
             GetRequest wreq;
             wreq.set_key(request->key());
             GetResponse wresp;
@@ -501,9 +511,8 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* cont
                 LOG(INFO) << "Watzup: Get finished for key: " << request->key() << " with status: OK";
                 
                 RecordProxyRpc("Get", "OK", latency_ms, request, response);
-                auto* reactor = context->DefaultReactor();
-                reactor->Finish(grpc::Status::OK);
-                return reactor;
+                reactor_get->Finish(grpc::Status::OK);
+                return reactor_get;
             }
         }
     }
@@ -511,18 +520,33 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* cont
     response->mutable_status()->set_code(Status::NOT_FOUND);
     response->mutable_status()->set_message("Key not found in cluster");
     PopulateTrace(response->mutable_trace());
-    
     auto end = std::chrono::steady_clock::now();
-    double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    LOG(INFO) << "Watzup: Get finished for key: " << request->key() << " with status: OK (NOT_FOUND)";
-    RecordProxyRpc("Get", "Error", latency_ms, request, response);
+    double latency_ms_err = std::chrono::duration<double, std::milli>(end - start).count();
+    RecordProxyRpc("Get", "Error", latency_ms_err, request, response);
     
-    auto* reactor = context->DefaultReactor();
-    reactor->Finish(grpc::Status::OK);
-    return reactor;
+    reactor_get->Finish(grpc::Status::OK);
+    return reactor_get;
 }
 
 grpc::ServerUnaryReactor* WatzupProxyImpl::Put(grpc::CallbackServerContext* context, const PutRequest* request, PutResponse* response) {
+    auto* reactor_put = context->DefaultReactor();
+    if (concurrency_limiter_) {
+        if (!concurrency_limiter_->TryAcquire()) {
+            Metrics::Get().RecordLoadShedding("WatzupProxy", "Put");
+            response->mutable_status()->set_code(Status::RESOURCE_EXHAUSTED);
+            response->mutable_status()->set_message("Proxy overloaded (max concurrency reached)");
+            reactor_put->Finish(grpc::Status(grpc::StatusCode::RESOURCE_EXHAUSTED, "Proxy overloaded"));
+            return reactor_put;
+        }
+    }
+
+    struct Cleanup {
+        ConcurrencyLimiter* limiter;
+        ~Cleanup() { if (limiter) limiter->Release(); }
+    };
+    auto cleanup = std::make_shared<Cleanup>();
+    cleanup->limiter = concurrency_limiter_.get();
+
     LOG(INFO) << "Watzup: Put called for key: " << request->key();
     auto start = std::chrono::steady_clock::now();
     
@@ -532,7 +556,12 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Put(grpc::CallbackServerContext* cont
     if (lookup.status().code() == Status::OK && !lookup.leader_address().empty()) {
         auto stub = GetWatzletStub(lookup.leader_address(), *clusters_[local_cluster_id_]);
         grpc::ClientContext cctx;
-        cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
+        // Propagate deadline if present, otherwise default to 5s
+        if (context->deadline() != std::chrono::system_clock::time_point::max()) {
+            cctx.set_deadline(context->deadline());
+        } else {
+            cctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(5));
+        }
         PutRequest wreq;
         wreq.set_key(request->key());
         *wreq.mutable_value() = request->value();
@@ -552,24 +581,20 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Put(grpc::CallbackServerContext* cont
             double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
             LOG(INFO) << "Watzup: Put finished for key: " << request->key() << " with status: OK";
             RecordProxyRpc("Put", "OK", latency_ms, request, response);
-            auto* reactor = context->DefaultReactor();
-            reactor->Finish(grpc::Status::OK);
-            return reactor;
+            reactor_put->Finish(grpc::Status::OK);
+            return reactor_put;
         }
     }
 
     response->mutable_status()->set_code(Status::INTERNAL_ERROR);
     response->mutable_status()->set_message("Failed to perform Put in cluster");
     PopulateTrace(response->mutable_trace());
-    
     auto end = std::chrono::steady_clock::now();
-    double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    LOG(INFO) << "Watzup: Put finished for key: " << request->key() << " with status: INTERNAL";
-    RecordProxyRpc("Put", "Error", latency_ms, request, response);
+    double latency_ms_err = std::chrono::duration<double, std::milli>(end - start).count();
+    RecordProxyRpc("Put", "Error", latency_ms_err, request, response);
     
-    auto* reactor = context->DefaultReactor();
-    reactor->Finish(grpc::Status::OK);
-    return reactor;
+    reactor_put->Finish(grpc::Status::OK);
+    return reactor_put;
 }
 
 grpc::ServerUnaryReactor* WatzupProxyImpl::Delete(grpc::CallbackServerContext* context, const DeleteRequest* request, DeleteResponse* response) {

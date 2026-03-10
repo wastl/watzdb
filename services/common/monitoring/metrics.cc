@@ -59,6 +59,11 @@ void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
         .Help("Approximate disk usage in bytes for the primary data path (DB if present)")
         .Register(*registry_);
 
+    load_shed_family_ = &prometheus::BuildCounter()
+        .Name("rpc_load_shed_total")
+        .Help("Total number of requests rejected due to load shedding")
+        .Register(*registry_);
+
     auto& found_family = prometheus::BuildGauge()
         .Name("found")
         .Help("Set to one if the task is found")
@@ -98,6 +103,14 @@ void Metrics::RecordRpc(const std::string& service, const std::string& method, c
     ms.calls++;
     if (status != "OK") ms.errors++;
     ms.total_latency_ms += latency_ms;
+}
+
+void Metrics::RecordLoadShedding(const std::string& service, const std::string& method) {
+    VLOG(1) << "Load shedding: rejected request to " << service << "." << method;
+    std::lock_guard lock(registry_mutex_);
+    if (load_shed_family_) {
+        load_shed_family_->Add({{"service", service}, {"method", method}}).Increment();
+    }
 }
 
 void Metrics::UpdateProcessMetrics() {

@@ -47,6 +47,13 @@ public:
     /** @brief Update process-level metrics (CPU, memory, threads). */
     void UpdateProcessMetrics();
 
+    /**
+     * @brief Record a load shedding event.
+     * @param service Name of the service.
+     * @param method Name of the method.
+     */
+    void RecordLoadShedding(const std::string& service, const std::string& method);
+
     /** @brief Get the collected RPC statistics. */
     std::vector<RpcStats> GetRpcStats() const;
 
@@ -66,6 +73,7 @@ private:
     prometheus::Family<prometheus::Gauge>* num_threads_family_{nullptr};
     prometheus::Family<prometheus::Gauge>* cpu_seconds_total_family_{nullptr};
     prometheus::Family<prometheus::Gauge>* disk_used_bytes_family_{nullptr};
+    prometheus::Family<prometheus::Counter>* load_shed_family_{nullptr};
 
     struct MethodStats {
         long calls = 0;

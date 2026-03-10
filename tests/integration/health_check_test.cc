@@ -16,18 +16,29 @@ protected:
     void SetUp() override {
         // Prepare minimal configs
         auto* cluster = global_config_.add_clusters();
+        global_config_.set_prefix_len(3);
+
+        auto* wm = cluster->add_watzmann();
+        wm->mutable_rpc()->set_port(50171);
+        wm->mutable_web()->set_port(50172);
+        wm->mutable_raft()->set_raft_endpoint("127.0.0.1:50173");
+
+        auto* shard = cluster->add_shards();
+        auto* wl = shard->add_watzlet();
+        wl->mutable_rpc()->set_port(50151);
+        wl->mutable_web()->set_port(50152);
+        wl->mutable_raft()->set_raft_endpoint("127.0.0.1:50153");
+        wl->set_db_path("/tmp/health_watzlet");
+
+        auto* wz = cluster->add_watzup();
+        wz->mutable_rpc()->set_port(50161);
+        wz->mutable_web()->set_port(50162);
         
-        watzlet_config_.mutable_rpc()->set_port(50151);
-        watzlet_config_.mutable_web()->set_port(50152);
-        watzlet_config_.mutable_raft()->set_raft_endpoint("127.0.0.1:50153");
-        watzlet_config_.set_db_path("/tmp/health_watzlet");
+        watzlet_config_ = *wl;
+        watzup_config_ = *wz;
+        watzmann_config_ = *wm;
 
-        watzup_config_.mutable_rpc()->set_port(50161);
-        watzup_config_.mutable_web()->set_port(50162);
-
-        watzmann_config_.mutable_rpc()->set_port(50171);
-        watzmann_config_.mutable_web()->set_port(50172);
-        watzmann_config_.mutable_raft()->set_raft_endpoint("127.0.0.1:50173");
+        std::filesystem::remove_all("/tmp/health_watzlet");
     }
 
     GlobalConfig global_config_;
@@ -71,7 +82,11 @@ TEST_F(HealthCheckTest, WatzupHealth) {
 
 TEST_F(HealthCheckTest, WatzmannHealth) {
     WatzmannServer server(watzmann_config_, global_config_);
-    ASSERT_TRUE(server.Initialize().ok());
+    auto status = server.Initialize();
+    if (!status.ok()) {
+        FAIL() << "Watzmann Initialize failed: " << status.message();
+    }
+    ASSERT_TRUE(status.ok());
     
     std::thread run_thread([&server]() { server.Run(); });
     

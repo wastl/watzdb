@@ -651,6 +651,15 @@ namespace watzdb::raft {
     void GrpcRpcClient::send(nuraft::ptr<nuraft::req_msg>& req,
                              nuraft::rpc_handler& when_done,
                              uint64_t send_timeout_ms) {
+        if (!channel_ || channel_->GetState(false) == GRPC_CHANNEL_SHUTDOWN) {
+            nuraft::ptr<nuraft::resp_msg> r = nuraft::cs_new<nuraft::resp_msg>(
+                req->get_term(), get_resp_type(req->get_type()), req->get_dst(), req->get_src(), 0L, false);
+            r->set_result_code(nuraft::cmd_result_code::CANCELLED);
+            nuraft::ptr<nuraft::rpc_exception> no_ex;
+            when_done(r, no_ex);
+            return;
+        }
+
         auto deadline = std::chrono::system_clock::now() + std::chrono::milliseconds(
             send_timeout_ms ? send_timeout_ms : 30000);
 
@@ -667,7 +676,7 @@ namespace watzdb::raft {
                            nuraft::ptr<nuraft::rpc_exception> no_ex;
                            if (!status.ok()) {
                                r = nuraft::cs_new<nuraft::resp_msg>(
-                                   req->get_term(), resp_type, req->get_dst(), req->get_src(), 0L, false);
+                                   req->get_term(), get_resp_type(req->get_type()), req->get_dst(), req->get_src(), 0L, false);
                                r->set_result_code(nuraft::cmd_result_code::FAILED);
                            } else {
                                r = build_resp_func(*reply_p);

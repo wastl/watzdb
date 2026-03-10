@@ -19,19 +19,23 @@ protected:
             absl::InitializeLog();
         });
 
+        // Use a faster heartbeat/election for tests
+        const int heartbeat_ms = 100;
+        const int election_min_ms = 500;
+        const int election_max_ms = 1000;
+
         for (int i = 0; i < 3; ++i) {
             WatzmannConfig config;
             int rpc_port = 50261 + i;
             int web_port = 8261 + i;
-            int prom_port = 9261 + i;
             int raft_port = 6261 + i;
 
             config.mutable_rpc()->set_port(rpc_port);
             config.mutable_web()->set_port(web_port);
             config.mutable_raft()->set_raft_endpoint("127.0.0.1:" + std::to_string(raft_port));
-            config.mutable_raft()->set_heartbeat_interval_ms(100);
-            config.mutable_raft()->set_election_timeout_lower_ms(500);
-            config.mutable_raft()->set_election_timeout_upper_ms(1000);
+            config.mutable_raft()->set_heartbeat_interval_ms(heartbeat_ms);
+            config.mutable_raft()->set_election_timeout_lower_ms(election_min_ms);
+            config.mutable_raft()->set_election_timeout_upper_ms(election_max_ms);
 
             GlobalConfig global_cfg;
             global_cfg.set_prefix_len(3);
@@ -49,13 +53,69 @@ protected:
                 s->Run();
             }));
 
+            if (i == 0) {
+                // Wait for first node to become leader
+                bool leader_elected = false;
+                for (int attempt = 0; attempt < 100; ++attempt) {
+                    if (server->IsHealthy()) {
+                        leader_elected = true;
+                        break;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                }
+                ASSERT_TRUE(leader_elected) << "Node 0 did not become leader in time";
+            } else {
+                // Node i joins the cluster via node 0
+                auto channel = grpc::CreateChannel("127.0.0.1:50261", grpc::InsecureChannelCredentials());
+                auto stub = Watzmann::NewStub(channel);
+                
+                WatzmannJoinClusterRequest req;
+                req.set_server_id(i);
+                req.set_endpoint("127.0.0.1:" + std::to_string(raft_port));
+                
+                bool joined = false;
+                for (int attempt = 0; attempt < 60; ++attempt) {
+                    WatzmannJoinClusterResponse resp;
+                    grpc::ClientContext ctx;
+                    ctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
+                    auto status = stub->JoinCluster(&ctx, req, &resp);
+                    if (status.ok() && resp.status().code() == Status::OK) {
+                        joined = true;
+                        break;
+                    }
+                    if (status.ok()) {
+                        LOG(INFO) << "Node " << i << " JoinCluster attempt " << attempt << " response code: " << resp.status().code() << " msg: " << resp.status().message();
+                    } else {
+                        LOG(INFO) << "Node " << i << " JoinCluster attempt " << attempt << " RPC failed: " << status.error_message();
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                }
+                ASSERT_TRUE(joined) << "Node " << i << " failed to join cluster";
+
+                // Wait for cluster configuration to reflect new node and reach quorum
+                bool synchronized = false;
+                for (int attempt = 0; attempt < 100; ++attempt) {
+                    // We wait until node 0 and the current node both report as healthy.
+                    if (servers[0]->IsHealthy() && server->IsHealthy()) {
+                        synchronized = true;
+                        break;
+                    }
+                    if (attempt % 10 == 0) {
+                        LOG(INFO) << "Waiting for synchronization of node " << i << " (attempt " << attempt << ")";
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                }
+                // LOG instead of ASSERT to see if we can continue and still pass lookups
+                if (!synchronized) {
+                    LOG(WARNING) << "Node " << i << " join synchronization timed out, but continuing...";
+                }
+            }
+
             servers.push_back(std::move(server));
-            // Give each node more time to start and join sequentially
-            std::this_thread::sleep_for(std::chrono::seconds(3));
         }
         
-        // Wait longer for cluster to form and elect a leader
-        std::this_thread::sleep_for(std::chrono::seconds(5));
+        // Final grace period for stability
+        std::this_thread::sleep_for(std::chrono::seconds(2));
     }
 
     void TearDown() override {

@@ -12,6 +12,8 @@ message RPCConfig {
   int32 max_message_size = 2;
   /** Number of server threads. */
   int32 num_threads = 3;
+  /** Maximum concurrent requests (load shedding). */
+  int32 max_concurrency = 4;
 }
 
 /**

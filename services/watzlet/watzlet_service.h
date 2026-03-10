@@ -16,6 +16,7 @@
 #include <atomic>
 #include <future>
 #include "services/common/raft/raft_node.h"
+#include "services/common/concurrency_limiter.h"
 #include <cachemere/cache.h>
 #include <cachemere/presets.h>
 
@@ -151,6 +152,11 @@ public:
     /** @brief Set cache configuration. */
     void SetCacheConfig(const CacheConfig& config) { cache_config_ = config; }
 
+    /** @brief Set max concurrency for load shedding. */
+    void SetMaxConcurrency(int32_t max) {
+        concurrency_limiter_ = std::make_unique<ConcurrencyLimiter>(max);
+    }
+
     /** @brief Set the Prometheus registry for metrics. */
     void SetRegistry(std::shared_ptr<prometheus::Registry> registry);
 
@@ -163,6 +169,8 @@ private:
 
     /** @brief Get the Watzmann stub for the local cluster. */
     Watzmann::StubInterface* GetWatzmannStub();
+
+    std::unique_ptr<ConcurrencyLimiter> concurrency_limiter_;
 
     mutable std::mutex watzmann_mutex_;
     std::unique_ptr<rocksdb::DB> db_;

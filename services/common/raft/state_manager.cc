@@ -9,10 +9,18 @@ namespace watzdb::raft {
 StateManager::StateManager(int srv_id, const std::string& endpoint, const std::string& seed_endpoint, const std::string& log_path)
     : srv_id_(srv_id), endpoint_(endpoint), seed_endpoint_(seed_endpoint), log_path_(log_path) {
     my_config_ = nuraft::cs_new<nuraft::cluster_config>();
+    
+    // In multi-node tests, we need to ensure nodes can find each other.
+    // However, if we're not using disk persistence, we only add ourselves initially.
     my_config_->get_servers().push_back(nuraft::cs_new<nuraft::srv_config>(srv_id, endpoint));
     
     if (!log_path_.empty()) {
         load_state_from_disk();
+    } else if (!seed_endpoint_.empty()) {
+        // If we have a seed endpoint and no disk state, it's an indication 
+        // that we might want to join a cluster. NuRaft expects the joining 
+        // node to start with an empty config or just itself, and then the 
+        // leader will add it.
     }
 }
 

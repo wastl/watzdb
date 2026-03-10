@@ -19,7 +19,7 @@ public:
 class MockRaftNode : public raft::RaftNode {
 public:
     MockRaftNode(const raft::RaftConfig& cfg) : raft::RaftNode(cfg) {}
-    MOCK_METHOD(absl::Status, ApplyEntry, (const RaftLogEntry& entry), (override));
+    MOCK_METHOD(absl::Status, ApplyEntry, (const RaftAppLogEntry& entry), (override));
     MOCK_METHOD(bool, isLeader, (), (override));
     MOCK_METHOD(void, SetRoleChangeCallback, (std::function<void(nuraft::srv_role)> cb), (override));
 };
