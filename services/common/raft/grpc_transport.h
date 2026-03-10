@@ -18,7 +18,6 @@
 
 #include <atomic>
 #include <thread>
-#include <unordered_map>
 #include <mutex>
 
 #include <condition_variable>
@@ -71,7 +70,7 @@ public:
 
 private:
     /** @brief Inner implementation of the gRPC service. */
-    class ServiceImpl final : public ::watzdb::RaftTransport::CallbackService, private nuraft::raft_server_handler {
+    class ServiceImpl final : public RaftTransport::CallbackService, nuraft::raft_server_handler {
     public:
         explicit ServiceImpl(GrpcRpcListener* outer) : outer_(outer) {}
 
@@ -91,7 +90,7 @@ private:
                 reactor->Finish(::grpc::Status(::grpc::StatusCode::INVALID_ARGUMENT, "Failed to build request"));
                 return reactor;
             }
-            auto resp_res = nuraft::raft_server_handler::process_req(dynamic_cast<nuraft::raft_server*>(outer_->handler_.get()), *req);
+            auto resp_res = raft_server_handler::process_req(dynamic_cast<nuraft::raft_server*>(outer_->handler_.get()), *req);
             if (resp_res) {
                 fill_resp_func(resp_res, response);
             }
@@ -101,53 +100,52 @@ private:
 
         /** @brief Implementation of the SendMessage gRPC method. */
         ::grpc::ServerUnaryReactor* SendMessage(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftMessageRequest* request,
-                                          ::watzdb::RaftMessageResponse* response) override;
+                                          const RaftMessageRequest* request,
+                                          RaftMessageResponse* response) override;
 
         ::grpc::ServerUnaryReactor* AppendEntries(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftAppendEntriesRequest* request,
-                                          ::watzdb::RaftAppendEntriesResponse* response) override;
+                                          const RaftAppendEntriesRequest* request,
+                                          RaftAppendEntriesResponse* response) override;
 
         ::grpc::ServerUnaryReactor* RequestVote(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftRequestVoteRequest* request,
-                                          ::watzdb::RaftRequestVoteResponse* response) override;
+                                          const RaftRequestVoteRequest* request,
+                                          RaftRequestVoteResponse* response) override;
 
         ::grpc::ServerUnaryReactor* InstallSnapshot(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftInstallSnapshotRequest* request,
-                                          ::watzdb::RaftInstallSnapshotResponse* response) override;
+                                          const RaftInstallSnapshotRequest* request,
+                                          RaftInstallSnapshotResponse* response) override;
 
         ::grpc::ServerUnaryReactor* AddServer(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftAddServerRequest* request,
-                                          ::watzdb::RaftAddServerResponse* response) override;
+                                          const RaftAddServerRequest* request,
+                                          RaftAddServerResponse* response) override;
 
         ::grpc::ServerUnaryReactor* RemoveServer(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftRemoveServerRequest* request,
-                                          ::watzdb::RaftRemoveServerResponse* response) override;
+                                          const RaftRemoveServerRequest* request,
+                                          RaftRemoveServerResponse* response) override;
 
         ::grpc::ServerUnaryReactor* SyncLog(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftSyncLogRequest* request,
-                                          ::watzdb::RaftSyncLogResponse* response) override;
+                                          const RaftSyncLogRequest* request,
+                                          RaftSyncLogResponse* response) override;
 
         ::grpc::ServerUnaryReactor* JoinCluster(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftJoinClusterInternalRequest* request,
-                                          ::watzdb::RaftJoinClusterInternalResponse* response) override;
+                                          const RaftJoinClusterInternalRequest* request,
+                                          RaftJoinClusterInternalResponse* response) override;
 
         ::grpc::ServerUnaryReactor* LeaveCluster(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftLeaveClusterInternalRequest* request,
-                                          ::watzdb::RaftLeaveClusterInternalResponse* response) override;
+                                          const RaftLeaveClusterInternalRequest* request,
+                                          RaftLeaveClusterInternalResponse* response) override;
 
         ::grpc::ServerUnaryReactor* Ping(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftPingRequest* request,
-                                          ::watzdb::RaftPingResponse* response) override;
+                                          const RaftPingRequest* request,
+                                          RaftPingResponse* response) override;
 
         ::grpc::ServerUnaryReactor* PreVote(::grpc::CallbackServerContext* context,
-                                          const ::watzdb::RaftPreVoteRequest* request,
-                                          ::watzdb::RaftPreVoteResponse* response) override;
+                                          const RaftPreVoteRequest* request,
+                                          RaftPreVoteResponse* response) override;
     private:
         GrpcRpcListener* outer_;
     };
 
-    ::grpc::ServerBuilder builder_;
     std::unique_ptr<::grpc::Server> server_;
     ServiceImpl service_;
     std::atomic<bool> running_{false};

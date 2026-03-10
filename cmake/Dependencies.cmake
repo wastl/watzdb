@@ -86,3 +86,12 @@ FetchContent_Declare(
     GIT_TAG v8.90
 )
 FetchContent_MakeAvailable(rapidcsv)
+
+# ========== cachemere ==========
+FetchContent_Declare(
+    cachemere
+    GIT_REPOSITORY https://github.com/coveooss/cachemere.git
+    GIT_TAG main
+)
+FetchContent_Populate(cachemere)
+include_directories(${cachemere_SOURCE_DIR}/include)

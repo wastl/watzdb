@@ -127,7 +127,7 @@ void LogStore::rewrite_disk() {
 }
 
 nuraft::ulong LogStore::next_slot() const {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     if (logs_.empty()) {
         return start_index_;
     }
@@ -135,13 +135,13 @@ nuraft::ulong LogStore::next_slot() const {
 }
 
 nuraft::ulong LogStore::start_index() const {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     if (logs_.empty()) return start_index_;
     return logs_.begin()->first;
 }
 
 nuraft::ptr<nuraft::log_entry> LogStore::last_entry() const {
-    std::lock_guard<std::mutex> lock(logs_lock_);
+    std::lock_guard lock(logs_lock_);
     if (logs_.empty()) {
         return nuraft::cs_new<nuraft::log_entry>(0, nuraft::buffer::alloc(0));
     }
@@ -177,15 +177,15 @@ nuraft::ptr<std::vector<nuraft::ptr<nuraft::log_entry>>> LogStore::log_entries(n
 
 nuraft::ptr<nuraft::log_entry> LogStore::entry_at(nuraft::ulong index) {
     std::lock_guard lock(logs_lock_);
-    auto it = logs_.find(index);
-    if (it != logs_.end()) return it->second;
+    if (auto it = logs_.find(index); it != logs_.end())
+        return it->second;
     return nullptr;
 }
 
 nuraft::ulong LogStore::term_at(nuraft::ulong index) {
     std::lock_guard lock(logs_lock_);
-    auto it = logs_.find(index);
-    if (it != logs_.end()) return it->second->get_term();
+    if (auto it = logs_.find(index); it != logs_.end())
+        return it->second->get_term();
     return 0;
 }
 

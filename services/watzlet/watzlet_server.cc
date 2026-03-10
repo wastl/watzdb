@@ -118,6 +118,16 @@ absl::Status WatzletServer::Initialize() {
     service_->SetRpcPort(config_.rpc().port());
     service_->SetWebPort(config_.web().port());
     if (config_.heartbeat_interval_sec() > 0) service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
+    
+    if (config_.has_cache()) {
+        service_->SetCacheConfig(config_.cache());
+        if (config_.cache().enabled()) {
+            service_->SetRowCacheSize(config_.cache().max_size_bytes());
+        }
+    }
+    if (registry_) {
+        service_->SetRegistry(registry_);
+    }
 
     if (config_.has_raft() && !config_.raft().raft_endpoint().empty()) {
         // Watzlet cluster is formed out of the watzlet tasks with the same shard id in the same cluster; node id is the watzlet index

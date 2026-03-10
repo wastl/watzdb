@@ -25,6 +25,10 @@ static void RecordProxyRpc(const std::string& method, const std::string& status,
 WatzupProxyImpl::WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& config)
     : local_cluster_id_(local_cluster_id), config_(config), task_uuid_(GenerateUuid()) {
     
+    // Default cache size: 100MB
+    proxy_cache_ = std::make_unique<ProxyCache>(100 * 1024 * 1024);
+    proxy_cache_->insertion_policy().set_cardinality(100000);
+    
     // Initialize clusters with target endpoints; channels are created lazily
     for (int i = 0; i < config_.clusters_size(); ++i) {
         auto stubs = std::make_unique<ClusterStubs>();
@@ -244,8 +248,51 @@ void WatzupProxyImpl::PopulateTrace(RequestTrace* trace) {
     trace->set_watzup_address(grpc_address);
 }
 
+void WatzupProxyImpl::SetCacheSize(size_t size_bytes) {
+    if (proxy_cache_) {
+        proxy_cache_->update_constraint(size_bytes);
+    } else {
+        proxy_cache_ = std::make_unique<ProxyCache>(size_bytes);
+    }
+}
+
+void WatzupProxyImpl::SetRegistry(std::shared_ptr<prometheus::Registry> registry) {
+    registry_ = registry;
+    if (registry_) {
+        auto& hit_rate_family = prometheus::BuildGauge()
+            .Name("watzup_cache_hit_rate")
+            .Help("Cache hit rate")
+            .Register(*registry_);
+        cache_hit_rate_gauge_ = &hit_rate_family.Add({});
+
+        auto& byte_hit_rate_family = prometheus::BuildGauge()
+            .Name("watzup_cache_byte_hit_rate")
+            .Help("Cache byte hit rate")
+            .Register(*registry_);
+        cache_byte_hit_rate_gauge_ = &byte_hit_rate_family.Add({});
+
+        auto& items_family = prometheus::BuildGauge()
+            .Name("watzup_cache_items")
+            .Help("Number of items in cache")
+            .Register(*registry_);
+        cache_items_gauge_ = &items_family.Add({});
+    }
+}
+
 void WatzupProxyImpl::GetSync(const GetRequest* request, GetResponse* response) {
     LOG(INFO) << "Watzup: GetSync called for key: " << request->key();
+    
+    // Check cache
+    if (proxy_cache_) {
+        auto cached = proxy_cache_->find(request->key());
+        if (cached) {
+            LOG(INFO) << "Watzup: GetSync cache hit for key: " << request->key();
+            response->CopyFrom(*cached);
+            PopulateTrace(response->mutable_trace());
+            return;
+        }
+    }
+
     auto start = std::chrono::steady_clock::now();
     LookupResponse lookup = LookupKey(request->key(), local_cluster_id_);
     if (lookup.status().code() == Status::OK) {
@@ -274,6 +321,11 @@ void WatzupProxyImpl::GetSync(const GetRequest* request, GetResponse* response) 
                     *response->mutable_trace() = wresp.trace();
                     PopulateTrace(response->mutable_trace());
                     LOG(INFO) << "Watzup: GetSync for " << request->key() << " succeeded from " << addr;
+                    
+                    // Populate cache
+                    if (proxy_cache_) {
+                        proxy_cache_->insert(request->key(), *response);
+                    }
                     return;
                 }
                 if (wresp.status().code() == Status::NOT_FOUND) {
@@ -320,6 +372,10 @@ void WatzupProxyImpl::PutSync(const PutRequest* request, PutResponse* response) 
             PopulateTrace(response->mutable_trace());
             if (wresp.status().code() == Status::OK) {
                 LOG(INFO) << "Watzup: PutSync for " << request->key() << " succeeded at " << lookup.leader_address();
+                // Invalidate cache
+                if (proxy_cache_) {
+                    proxy_cache_->remove(request->key());
+                }
                 return;
             }
             LOG(WARNING) << "Watzup: PutSync for " << request->key() << " at " << lookup.leader_address() << " returned status: " << wresp.status().code();
@@ -355,6 +411,10 @@ void WatzupProxyImpl::DeleteSync(const DeleteRequest* request, DeleteResponse* r
             PopulateTrace(response->mutable_trace());
             if (wresp.status().code() == Status::OK) {
                 LOG(INFO) << "Watzup: DeleteSync for " << request->key() << " succeeded at " << lookup.leader_address();
+                // Invalidate cache
+                if (proxy_cache_) {
+                    proxy_cache_->remove(request->key());
+                }
                 return;
             }
             LOG(WARNING) << "Watzup: DeleteSync for " << request->key() << " at " << lookup.leader_address() << " returned status: " << wresp.status().code();
@@ -375,6 +435,20 @@ void WatzupProxyImpl::DeleteSync(const DeleteRequest* request, DeleteResponse* r
 
 grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* context, const GetRequest* request, GetResponse* response) {
     LOG(INFO) << "Watzup: Get called for key: " << request->key();
+    
+    // Check cache
+    if (proxy_cache_) {
+        auto cached = proxy_cache_->find(request->key());
+        if (cached) {
+            LOG(INFO) << "Watzup: Get cache hit for key: " << request->key();
+            response->CopyFrom(*cached);
+            PopulateTrace(response->mutable_trace());
+            auto* reactor = context->DefaultReactor();
+            reactor->Finish(grpc::Status::OK);
+            return reactor;
+        }
+    }
+
     auto start = std::chrono::steady_clock::now();
     
     // 1. Try local cluster
@@ -402,6 +476,11 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Get(grpc::CallbackServerContext* cont
                 *response->mutable_value() = wresp.value();
                 *response->mutable_trace() = wresp.trace();
                 PopulateTrace(response->mutable_trace());
+
+                // Populate cache
+                if (proxy_cache_) {
+                    proxy_cache_->insert(request->key(), *response);
+                }
 
                 auto end = std::chrono::steady_clock::now();
                 double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
@@ -450,6 +529,11 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Put(grpc::CallbackServerContext* cont
             *response->mutable_trace() = wresp.trace();
             PopulateTrace(response->mutable_trace());
 
+            // Invalidate cache
+            if (proxy_cache_) {
+                proxy_cache_->remove(request->key());
+            }
+
             auto end = std::chrono::steady_clock::now();
             double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
             LOG(INFO) << "Watzup: Put finished for key: " << request->key() << " with status: OK";
@@ -491,6 +575,11 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::Delete(grpc::CallbackServerContext* c
             response->mutable_status()->set_code(Status::OK);
             *response->mutable_trace() = wresp.trace();
             PopulateTrace(response->mutable_trace());
+
+            // Invalidate cache
+            if (proxy_cache_) {
+                proxy_cache_->remove(request->key());
+            }
 
             auto end = std::chrono::steady_clock::now();
             double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
@@ -535,6 +624,11 @@ grpc::ServerUnaryReactor* WatzupProxyImpl::DeleteRange(grpc::CallbackServerConte
             *response->mutable_trace() = wresp.trace();
             PopulateTrace(response->mutable_trace());
             
+            // Invalidate entire cache for simplicity or range invalidation if supported
+            if (proxy_cache_) {
+                proxy_cache_->clear();
+            }
+
             auto end = std::chrono::steady_clock::now();
             double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
             LOG(INFO) << "Watzup: DeleteRange finished for range: [" << request->start_key() << ", " << request->end_key() << ") with status: OK";
@@ -836,6 +930,13 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzupProxyImpl::WriteBatch(grpc::Ca
             }
 
             response_->mutable_status()->set_code(Status::OK);
+            
+            // Invalidate cache for all keys in the batch
+            if (service_->proxy_cache_) {
+                for (const auto& put : puts_) service_->proxy_cache_->remove(put.key());
+                for (const auto& del : deletes_) service_->proxy_cache_->remove(del);
+            }
+
             RecordAndFinish("OK");
         }
 
@@ -960,6 +1061,26 @@ void WatzupProxyImpl::ReportToWatzmann() {
             if (success) {
                 VLOG(1) << "Registered Watzup with Watzmann: " << grpc_address;
                 retry_delay_ms = 100;
+
+                // Log cache statistics if interval passed
+                if (proxy_cache_ && cache_config_.stats_log_interval_min() > 0) {
+                    auto now = std::chrono::steady_clock::now();
+                    if (now - last_cache_stats_log_ >= std::chrono::minutes(cache_config_.stats_log_interval_min())) {
+                        LOG(INFO) << "Watzup Cache Stats: "
+                                  << "Hit Rate: " << proxy_cache_->hit_rate() * 100.0 << "%, "
+                                  << "Byte Hit Rate: " << proxy_cache_->byte_hit_rate() * 100.0 << "%, "
+                                  << "Items: " << proxy_cache_->number_of_items() << ", "
+                                  << "Bytes: " << proxy_cache_->constraint_policy().memory();
+                        last_cache_stats_log_ = now;
+                    }
+                }
+
+                // Update Prometheus metrics
+                if (proxy_cache_ && registry_) {
+                    if (cache_hit_rate_gauge_) cache_hit_rate_gauge_->Set(proxy_cache_->hit_rate());
+                    if (cache_byte_hit_rate_gauge_) cache_byte_hit_rate_gauge_->Set(proxy_cache_->byte_hit_rate());
+                    if (cache_items_gauge_) cache_items_gauge_->Set(static_cast<double>(proxy_cache_->number_of_items()));
+                }
             } else {
                 if ((s.ok() && resp.status().code() == Status::NOT_LEADER) ||
                     s.error_code() == grpc::StatusCode::FAILED_PRECONDITION ||

@@ -94,6 +94,9 @@ message WatzletConfig {
   /** Hostname or IP address to bind services on this node. */
   string hostname = 6;
 
+  /** Cache configuration for Watzlet row cache. */
+  CacheConfig cache = 8;
+
   /**
     The role of this watzlet: full replica or raft witness only.
     - Replica: has a full copy of the RocksDB data.
@@ -127,6 +130,15 @@ message ShardConfig {
  * Configuration for a Watzup proxy server.
  * Watzup acts as a proxy, routing requests to the appropriate Watzlet.
  */
+message CacheConfig {
+  /** Enable caching. Defaults to false. */
+  bool enabled = 1;
+  /** Maximum cache size in bytes. */
+  int64 max_size_bytes = 2;
+  /** Interval in minutes for logging cache statistics. 0 means disabled. */
+  int32 stats_log_interval_min = 3;
+}
+
 message WatzupConfig {
   /** RPC server configuration. */
   RPCConfig rpc = 1;
@@ -136,6 +148,8 @@ message WatzupConfig {
   int32 heartbeat_interval_sec = 3;
   /** Hostname or IP address to bind services on this node. */
   string hostname = 4;
+  /** Cache configuration for Watzup. */
+  CacheConfig cache = 5;
 }
 
 /**

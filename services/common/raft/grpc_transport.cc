@@ -470,19 +470,21 @@ namespace watzdb::raft {
         }
 
         std::string address = std::string("0.0.0.0:") + std::to_string(port_);
-        builder_.AddListeningPort(address, ::grpc::InsecureServerCredentials());
+
+        grpc::ServerBuilder builder;
+        builder.AddListeningPort(address, ::grpc::InsecureServerCredentials());
         {
             std::vector<std::unique_ptr<grpc::experimental::ServerInterceptorFactoryInterface>> creators;
             creators.push_back(std::make_unique<TracingInterceptorFactory>());
-            builder_.experimental().SetInterceptorCreators(std::move(creators));
+            builder.experimental().SetInterceptorCreators(std::move(creators));
         }
-        builder_.SetMaxReceiveMessageSize(1024 * 1024 * 100);
-        builder_.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
-        builder_.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
-        builder_.AddChannelArgument(GRPC_ARG_HTTP2_MIN_RECV_PING_INTERVAL_WITHOUT_DATA_MS, 5000);
-        builder_.AddChannelArgument(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
-        builder_.RegisterService(&service_);
-        server_ = builder_.BuildAndStart();
+        builder.SetMaxReceiveMessageSize(1024 * 1024 * 100);
+        builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
+        builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
+        builder.AddChannelArgument(GRPC_ARG_HTTP2_MIN_RECV_PING_INTERVAL_WITHOUT_DATA_MS, 5000);
+        builder.AddChannelArgument(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
+        builder.RegisterService(&service_);
+        server_ = builder.BuildAndStart();
         if (server_) {
             running_ = true;
             LOG(INFO) << "gRPC RAFT listener started on " << address;
@@ -847,7 +849,7 @@ namespace watzdb::raft {
     void SimpleDelayedTaskScheduler::worker() {
         SystemInfo::SetThreadName("raft-worker");
         while (!stop_) {
-            std::unique_lock<std::mutex> lk(mu_);
+            std::unique_lock lk(mu_);
             if (tasks_.empty()) {
                 cv_.wait(lk, [this]() { return stop_ || !tasks_.empty(); });
             } else {

@@ -30,6 +30,7 @@ include(StaticOptions)
 # Actually, they are NOT yet targets. BoringSSL is defined in Dependencies.cmake.
 
 # 4. Dependencies
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 include(Dependencies)
 
 find_package(ZLIB REQUIRED)
@@ -334,6 +335,9 @@ add_watz_test_target(RaftTests
 
 # StatusTests
 add_watz_test_target(StatusTests tests/status/status_test.cc)
+
+# CacheTests
+add_watz_test_target(CacheTests tests/common/cache_test.cc)
 
 # WatzmannTests
 add_watz_test_target(WatzmannTests

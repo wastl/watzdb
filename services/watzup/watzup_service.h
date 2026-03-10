@@ -11,6 +11,10 @@
 #include <map>
 #include <condition_variable>
 #include <thread>
+#include <cachemere/cache.h>
+#include <cachemere/presets.h>
+#include <prometheus/registry.h>
+#include <prometheus/gauge.h>
 
 namespace watzdb {
 
@@ -91,6 +95,15 @@ public:
     /** @brief Unregister from Watzmann during shutdown. */
     void UnregisterFromWatzmann();
 
+    /** @brief Set the cache size in bytes. */
+    void SetCacheSize(size_t size_bytes);
+
+    /** @brief Set the Prometheus registry for metrics. */
+    void SetRegistry(std::shared_ptr<prometheus::Registry> registry);
+
+    /** @brief Set cache configuration. */
+    void SetCacheConfig(const CacheConfig& config) { cache_config_ = config; }
+
 private:
     struct ClusterStubs {
         struct TimedWatzletStub {
@@ -139,6 +152,21 @@ private:
     std::thread reporting_thread_;
     int32_t heartbeat_interval_sec_ = 5;
     std::string task_uuid_;
+
+    struct GetResponseCacheCustomCost {
+        size_t operator()(const GetResponse& response) const {
+            return response.ByteSizeLong();
+        }
+    };
+    using ProxyCache = cachemere::presets::memory::TinyLFUCache<std::string, GetResponse, GetResponseCacheCustomCost>;
+    std::unique_ptr<ProxyCache> proxy_cache_;
+
+    std::shared_ptr<prometheus::Registry> registry_;
+    prometheus::Gauge* cache_hit_rate_gauge_ = nullptr;
+    prometheus::Gauge* cache_byte_hit_rate_gauge_ = nullptr;
+    prometheus::Gauge* cache_items_gauge_ = nullptr;
+    CacheConfig cache_config_;
+    std::chrono::steady_clock::time_point last_cache_stats_log_;
 };
 
 } // namespace watzdb

@@ -11,10 +11,13 @@
 #include <prometheus/registry.h>
 #include <prometheus/counter.h>
 #include <prometheus/summary.h>
+#include <prometheus/gauge.h>
 #include <libnuraft/nuraft.hxx>
 #include <atomic>
 #include <future>
 #include "services/common/raft/raft_node.h"
+#include <cachemere/cache.h>
+#include <cachemere/presets.h>
 
 namespace watzdb {
 
@@ -142,6 +145,15 @@ public:
     /** @brief Get the path to the RocksDB database. */
     std::string GetDbPath() const;
 
+    /** @brief Set the row cache size in bytes. */
+    void SetRowCacheSize(size_t size_bytes);
+
+    /** @brief Set cache configuration. */
+    void SetCacheConfig(const CacheConfig& config) { cache_config_ = config; }
+
+    /** @brief Set the Prometheus registry for metrics. */
+    void SetRegistry(std::shared_ptr<prometheus::Registry> registry);
+
 private:
     void PopulateTrace(RequestTrace* trace);
     grpc::Status PutInternal(grpc::ServerContext* context, const PutRequest* request, PutResponse* response);
@@ -177,6 +189,21 @@ private:
     std::string watzmann_target_;
     raft::RaftNode* raft_node_ = nullptr;
     std::string task_uuid_;
+
+    struct ValueCacheCustomCost {
+        size_t operator()(const Value& val) const {
+            return val.ByteSizeLong();
+        }
+    };
+    using RowCache = cachemere::presets::memory::TinyLFUCache<std::string, Value, ValueCacheCustomCost>;
+    std::unique_ptr<RowCache> row_cache_;
+
+    std::shared_ptr<prometheus::Registry> registry_;
+    prometheus::Gauge* cache_hit_rate_gauge_ = nullptr;
+    prometheus::Gauge* cache_byte_hit_rate_gauge_ = nullptr;
+    prometheus::Gauge* cache_items_gauge_ = nullptr;
+    CacheConfig cache_config_;
+    std::chrono::steady_clock::time_point last_cache_stats_log_;
 };
 
 } // namespace watzdb

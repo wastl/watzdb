@@ -21,6 +21,11 @@ WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t 
 
 WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t shard_id, int32_t prefix_len, int32_t num_shards, std::unique_ptr<Watzmann::StubInterface> watzmann_stub, int32_t cluster_id, WatzletConfig::Role role, int32_t watzlet_index)
     : db_(std::move(db)), shard_id_(shard_id), watzlet_index_(watzlet_index), cluster_id_(cluster_id), prefix_len_(prefix_len), num_shards_(num_shards), watzmann_stub_(std::move(watzmann_stub)), role_(role), task_uuid_(GenerateUuid()) {
+    
+    // Default row cache size: 100MB
+    row_cache_ = std::make_unique<RowCache>(100 * 1024 * 1024);
+    row_cache_->insertion_policy().set_cardinality(100000);
+
     if (watzmann_stub_) {
         reporting_thread_ = std::thread(&WatzletServiceImpl::ReportToWatzmann, this);
     }
@@ -96,7 +101,13 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
         std::string serialized_value;
         request->value().SerializeToString(&serialized_value);
         rocksdb::Status s = db_->Put(rocksdb::WriteOptions(), request->key(), serialized_value);
-        if (s.ok()) response->mutable_status()->set_code(Status::OK);
+        if (s.ok()) {
+            response->mutable_status()->set_code(Status::OK);
+            // Invalidate/Update row cache
+            if (row_cache_) {
+                row_cache_->remove(request->key());
+            }
+        }
         else response->mutable_status()->set_code(Status::INTERNAL_ERROR);
     } else {
         response->mutable_status()->set_code(Status::NOT_LEADER);
@@ -136,11 +147,29 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
             }
         }
     } else {
+        // Check row cache
+        if (row_cache_) {
+            auto cached = row_cache_->find(request->key());
+            if (cached) {
+                LOG(INFO) << "Watzlet: Row cache hit for key: " << request->key();
+                response->mutable_status()->set_code(Status::OK);
+                *response->mutable_value() = *cached;
+                PopulateTrace(response->mutable_trace());
+                auto* reactor = context->DefaultReactor();
+                reactor->Finish(grpc::Status::OK);
+                return reactor;
+            }
+        }
+
         std::string serialized_value;
         rocksdb::Status s = db_->Get(rocksdb::ReadOptions(), request->key(), &serialized_value);
         if (s.ok()) {
             if (response->mutable_value()->ParseFromString(serialized_value)) {
                 response->mutable_status()->set_code(Status::OK);
+                // Populate row cache
+                if (row_cache_) {
+                    row_cache_->insert(request->key(), *response->mutable_value());
+                }
             } else {
                 response->mutable_status()->set_code(Status::INTERNAL_ERROR);
                 response->mutable_status()->set_message("Failed to parse Value from DB");
@@ -191,7 +220,13 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
         }
     } else if (force_leader_for_tests_.load()) {
         rocksdb::Status s = db_->Delete(rocksdb::WriteOptions(), request->key());
-        if (s.ok()) response->mutable_status()->set_code(Status::OK);
+        if (s.ok()) {
+            response->mutable_status()->set_code(Status::OK);
+            // Invalidate row cache
+            if (row_cache_) {
+                row_cache_->remove(request->key());
+            }
+        }
         else response->mutable_status()->set_code(Status::INTERNAL_ERROR);
     } else {
         response->mutable_status()->set_code(Status::LEADER_REDIRECT);
@@ -399,7 +434,14 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzletServiceImpl::WriteBatch(grpc:
                     }
                 }
                 rocksdb::Status s = service_->db_->Write(rocksdb::WriteOptions(), &batch);
-                if (s.ok()) response_->mutable_status()->set_code(Status::OK);
+                if (s.ok()) {
+                    response_->mutable_status()->set_code(Status::OK);
+                    // Invalidate row cache for all modified keys
+                    if (service_->row_cache_) {
+                        for (const auto& put : puts_) service_->row_cache_->remove(put.key());
+                        for (const auto& del : deletes_) service_->row_cache_->remove(del);
+                    }
+                }
                 else response_->mutable_status()->set_code(Status::INTERNAL_ERROR);
             } else {
                 response_->mutable_status()->set_code(Status::NOT_LEADER);
@@ -544,6 +586,37 @@ void WatzletServiceImpl::PopulateTrace(RequestTrace* trace) {
     trace->set_watzlet_address(grpc_address);
 }
 
+void WatzletServiceImpl::SetRowCacheSize(size_t size_bytes) {
+    if (row_cache_) {
+        row_cache_->update_constraint(size_bytes);
+    } else {
+        row_cache_ = std::make_unique<RowCache>(size_bytes);
+    }
+}
+
+void WatzletServiceImpl::SetRegistry(std::shared_ptr<prometheus::Registry> registry) {
+    registry_ = registry;
+    if (registry_) {
+        auto& hit_rate_family = prometheus::BuildGauge()
+            .Name("watzlet_cache_hit_rate")
+            .Help("Cache hit rate")
+            .Register(*registry_);
+        cache_hit_rate_gauge_ = &hit_rate_family.Add({});
+
+        auto& byte_hit_rate_family = prometheus::BuildGauge()
+            .Name("watzlet_cache_byte_hit_rate")
+            .Help("Cache byte hit rate")
+            .Register(*registry_);
+        cache_byte_hit_rate_gauge_ = &byte_hit_rate_family.Add({});
+
+        auto& items_family = prometheus::BuildGauge()
+            .Name("watzlet_cache_items")
+            .Help("Number of items in cache")
+            .Register(*registry_);
+        cache_items_gauge_ = &items_family.Add({});
+    }
+}
+
 void WatzletServiceImpl::ReportToWatzmann() {
     int retry_delay_ms = 100;
 
@@ -585,6 +658,26 @@ void WatzletServiceImpl::ReportToWatzmann() {
                 last_leader_state_ = current_leader;
                 retry_delay_ms = 100;
                 VLOG(1) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ << " successfully registered";
+
+                // Log cache statistics if interval passed
+                if (row_cache_ && cache_config_.stats_log_interval_min() > 0) {
+                    auto now = std::chrono::steady_clock::now();
+                    if (now - last_cache_stats_log_ >= std::chrono::minutes(cache_config_.stats_log_interval_min())) {
+                        LOG(INFO) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ << " Row Cache Stats: "
+                                  << "Hit Rate: " << row_cache_->hit_rate() * 100.0 << "%, "
+                                  << "Byte Hit Rate: " << row_cache_->byte_hit_rate() * 100.0 << "%, "
+                                  << "Items: " << row_cache_->number_of_items() << ", "
+                                  << "Bytes: " << row_cache_->constraint_policy().memory();
+                        last_cache_stats_log_ = now;
+                    }
+                }
+
+                // Update Prometheus metrics
+                if (row_cache_ && registry_) {
+                    if (cache_hit_rate_gauge_) cache_hit_rate_gauge_->Set(row_cache_->hit_rate());
+                    if (cache_byte_hit_rate_gauge_) cache_byte_hit_rate_gauge_->Set(row_cache_->byte_hit_rate());
+                    if (cache_items_gauge_) cache_items_gauge_->Set(static_cast<double>(row_cache_->number_of_items()));
+                }
             } else {
                 std::string error_msg = status.ok() ? resp.status().message() : status.error_message();
                 // Handle NOT_LEADER as a silent retryable event

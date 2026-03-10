@@ -91,6 +91,16 @@ absl::Status WatzupServer::Initialize() {
     if (watzup_id != -1) service_->SetWatzupId(watzup_id);
     if (config_.heartbeat_interval_sec() > 0) service_->SetHeartbeatInterval(config_.heartbeat_interval_sec());
     
+    if (config_.has_cache()) {
+        service_->SetCacheConfig(config_.cache());
+        if (config_.cache().enabled()) {
+            service_->SetCacheSize(config_.cache().max_size_bytes());
+        }
+    }
+    if (registry_) {
+        service_->SetRegistry(registry_);
+    }
+    
     std::string wm_url;
     if (global_config_.clusters(cluster_id).watzmann_size() > 0) {
         wm_url = absl::StrFormat("http://%s", ConfigUtils::GetWatzmannEndpoints(global_config_.clusters(cluster_id))[0]);
