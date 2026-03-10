@@ -133,6 +133,11 @@ public:
     virtual bool isLeaderInQuorum();
 
     /**
+     * @brief Check if the node is "healthy" from RAFT perspective (has leader/is leader).
+     */
+    virtual bool isHealthy();
+
+    /**
      * @brief Register the RAFT transport service with an external gRPC ServerBuilder (shared port).
      * Must be called before Initialize() completes listen(), i.e., before server build.
      */

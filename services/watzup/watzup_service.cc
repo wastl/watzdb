@@ -185,6 +185,12 @@ LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, int32_t cluste
         return resp;
     }
 
+    // Determine shard ID to check leader cache
+    // We don't know the prefix length or number of shards here easily without asking Watzmann,
+    // so for simplicity, we first try to look up the key to get the shard_id.
+    // If we want a REAL cache, we need to know how keys map to shards.
+    // Let's assume for now that we ask Watzmann once, then cache the leader for THAT shard.
+
     auto* stub = GetWatzmannStub(cluster_id);
     if (!stub) {
         resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
@@ -195,41 +201,44 @@ LookupResponse WatzupProxyImpl::LookupKey(const std::string& key, int32_t cluste
     LookupRequest req;
     req.set_key(key);
 
+    // Check if we already have a leader for THIS key? We don't know the shard.
+    // Let's do a speculative lookup in the cache if we can guess the shard.
+    // Since we don't know shard mapping, we can't easily guess.
+    // However, if we've seen this key before and it was in a shard, we might have it.
+    // But shard mapping is usually prefix-based.
+
+    // Let's just do the lookup and update the cache.
+    // A better implementation would have the Watzup know the shard mapping (from Watzmann).
+
     // Retry Lookup a few times to survive transient startup/election hiccups
     const int kMaxAttempts = 5;
     int attempt = 0;
     for (; attempt < kMaxAttempts; ++attempt) {
         grpc::ClientContext context;
-        // Slightly longer deadline than before to account for round_robin picking an unready subchannel
         context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(3));
         resp.Clear();
         auto s = stub->Lookup(&context, req, &resp);
         if (s.ok()) {
             LOG(INFO) << "Watzmann Lookup successful for key " << key << " (shard " << resp.shard_id() << ", leader " << resp.leader_address() << ")";
-            if (resp.status().code() != Status::OK) {
-                LOG(WARNING) << "Watzmann Lookup returned non-OK status: " << resp.status().code() << " for key: " << key;
+            if (resp.status().code() == Status::OK) {
+                // Update leader cache
+                std::lock_guard<std::mutex> lock(leader_cache_mutex_);
+                leader_cache_[{cluster_id, resp.shard_id()}] = resp.leader_address();
             }
-            return resp; // Embedded Status will indicate OK/NOT_FOUND, etc.
+            return resp;
         }
 
-        // Retry on transient transport errors
         auto code = s.error_code();
         if (code == grpc::StatusCode::UNAVAILABLE ||
             code == grpc::StatusCode::DEADLINE_EXCEEDED ||
             code == grpc::StatusCode::INTERNAL ||
             code == grpc::StatusCode::UNIMPLEMENTED) {
-            VLOG(1) << "Lookup attempt " << (attempt + 1) << " failed with gRPC " << code
-                    << ": '" << s.error_message() << "', retrying...";
-            // Exponential backoff: 50ms, 100ms, 200ms, 400ms
             std::this_thread::sleep_for(std::chrono::milliseconds(50 * (1 << attempt)));
             continue;
         }
-
-        // Non-retryable transport error
         break;
     }
 
-    // Give a meaningful synthetic status back to caller
     resp.Clear();
     resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
     resp.mutable_status()->set_message(absl::StrFormat("Watzmann Lookup failed after %d attempts", attempt));
@@ -1176,6 +1185,15 @@ void WatzupProxyImpl::SetWatzletStub(int32_t cluster_id, const std::string& addr
         LOG(INFO) << "Watzup: Injecting mock stub for cluster " << cluster_id << " at " << address;
         clusters_[cluster_id]->watzlet_stubs[address] = std::move(t);
     }
+}
+
+bool WatzupProxyImpl::IsConnected() const {
+    if (stop_reporting_) return false;
+    // We are connected if we have a Watzmann stub for our local cluster
+    auto it = clusters_.find(local_cluster_id_);
+    if (it == clusters_.end()) return false;
+    std::lock_guard<std::mutex> lock(it->second->mutex);
+    return it->second->watzmann.stub != nullptr;
 }
 
 } // namespace watzdb

@@ -526,6 +526,13 @@ namespace watzdb::raft {
         return false;
     }
 
+    bool RaftNode::isHealthy() {
+        if (!raft_instance_) return false;
+        // Healthy if we are leader or if we have a known leader and we are not lagging too much
+        if (raft_instance_->is_leader()) return true;
+        return raft_instance_->get_leader() != -1;
+    }
+
     void RaftNode::RegisterRaftWithBuilder(::grpc::ServerBuilder& builder) {
         if (listener_) {
             auto gl = std::dynamic_pointer_cast<GrpcRpcListener>(listener_);

@@ -501,6 +501,7 @@ void WatzletServiceImpl::SetWatzmannEndpoints(const std::vector<std::string>& en
 }
 
 void WatzletServiceImpl::CreateWatzmannStub() {
+    std::lock_guard<std::mutex> lock(watzmann_mutex_);
     if (watzmann_endpoints_.empty()) return;
     
     std::string target;
@@ -749,6 +750,14 @@ void WatzletServiceImpl::ReportToWatzmann() {
             retry_delay_ms = std::min(max_retry_delay_ms, retry_delay_ms * 2);
         }
     }
+}
+
+Watzmann::StubInterface* WatzletServiceImpl::GetWatzmannStub() {
+    std::lock_guard<std::mutex> lock(watzmann_mutex_);
+    if (!watzmann_stub_) {
+        CreateWatzmannStub();
+    }
+    return watzmann_stub_.get();
 }
 
 } // namespace watzdb

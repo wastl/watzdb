@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <grpcpp/grpcpp.h>
+#include <grpcpp/health_check_service_interface.h>
 #include <prometheus/registry.h>
 #include "absl/status/status.h"
 #include <thread>
@@ -56,6 +57,9 @@ public:
 
     /** @brief Stop the server and all its components. */
     void Stop();
+
+    /** @brief Check if the server is healthy. */
+    bool IsHealthy() const;
 
     /** @brief Set the directory for logs (access.log). */
     void SetLogDirectory(const std::string& log_dir);

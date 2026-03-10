@@ -2,6 +2,7 @@
 #include "absl/log/log.h"
 #include "absl/strings/str_split.h"
 #include "absl/strings/str_format.h"
+#include "services/common/monitoring/metrics.h"
 #include <vector>
 
 namespace watzdb {
@@ -19,6 +20,9 @@ void RpcLogInterceptor::Intercept(grpc::experimental::InterceptorBatchMethods* m
         grpc::Status status = methods->GetSendStatus();
         std::string status_str = status.ok() ? "OK" : std::to_string(status.error_code());
         
+        // Record to centralized metrics
+        Metrics::Get().RecordRpc(service_name_, method_name_, status_str, latency_ms, true);
+
         if (sink_) {
             LOG(INFO).ToSinkOnly(sink_) << absl::StrFormat(
                 "%s/%s %s %.2fms", service_name_, method_name_, status_str, latency_ms);

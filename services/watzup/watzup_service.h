@@ -104,6 +104,9 @@ public:
     /** @brief Set cache configuration. */
     void SetCacheConfig(const CacheConfig& config) { cache_config_ = config; }
 
+    /** @brief Check if connected to control plane. */
+    bool IsConnected() const;
+
 private:
     struct ClusterStubs {
         struct TimedWatzletStub {
@@ -144,6 +147,10 @@ private:
     int32_t watzup_id_ = 0;
     GlobalConfig config_;
     std::map<int32_t, std::unique_ptr<ClusterStubs>> clusters_;
+
+    // Leader cache: map of <cluster_id, shard_id> -> leader_address
+    std::map<std::pair<int32_t, int32_t>, std::string> leader_cache_;
+    std::mutex leader_cache_mutex_;
 
     std::atomic<bool> stop_reporting_{false};
     std::atomic<bool> report_immediately_{false};

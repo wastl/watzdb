@@ -131,6 +131,8 @@ namespace watzdb {
             builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
             builder.AddChannelArgument(GRPC_ARG_HTTP2_MIN_RECV_PING_INTERVAL_WITHOUT_DATA_MS, 5000);
             builder.AddChannelArgument(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
+            // Enable gRPC Health Checking
+            grpc::EnableDefaultHealthCheckService(true);
             // Register application services
             builder.RegisterService(service_.get());
             // Register RAFT transport on the same server (same port) so that all gRPC is unified
@@ -156,6 +158,19 @@ namespace watzdb {
         LOG(INFO) << "Watzmann gRPC server successfully started and listening on 0.0.0.0:" << config_.rpc().port();
         LOG(INFO) << "Watzmann Web interface listening on port " << config_.web().port();
         LOG(INFO) << "Watzmann Raft server successfully started an listening on " << config_.raft().raft_endpoint();
+
+        // Health check background updater
+        std::thread([this]() {
+            SystemInfo::SetThreadName("health-upd");
+            auto* health_service = grpc_server_->GetHealthCheckService();
+            if (health_service) {
+                while (running_) {
+                    bool healthy = IsHealthy();
+                    health_service->SetServingStatus(healthy);
+                    std::this_thread::sleep_for(std::chrono::seconds(1));
+                }
+            }
+        }).detach();
 
         if (config_.has_raft() && raft_node_ && raft_node_->GetConfig().node_id > 0) {
             std::thread([this, node_id = raft_node_->GetConfig().node_id]() {
@@ -225,6 +240,15 @@ namespace watzdb {
             http_server_->Stop();
         }
         LOG(INFO) << "WatzmannServer stopped.";
+    }
+
+    bool WatzmannServer::IsHealthy() const {
+        if (!running_) return false;
+        if (!grpc_server_) return false;
+        if (raft_node_) {
+            return raft_node_->isHealthy();
+        }
+        return true;
     }
 
     void WatzmannServer::SetLogDirectory(const std::string& log_dir) {

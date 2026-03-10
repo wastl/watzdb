@@ -168,6 +168,8 @@ void WatzupServer::Run() {
         }
         int selected_port = 0;
         builder.AddListeningPort(absl::StrFormat("[::]:%d", config_.rpc().port()), grpc::InsecureServerCredentials(), &selected_port);
+        // Enable gRPC Health Checking
+        grpc::EnableDefaultHealthCheckService(true);
         builder.RegisterService(service_.get());
 
         grpc_server_ = builder.BuildAndStart();
@@ -188,6 +190,20 @@ void WatzupServer::Run() {
     }
     LOG(INFO) << "Watzup gRPC server successfully started and listening on 0.0.0.0:" << config_.rpc().port();
     LOG(INFO) << "Watzup Web interface listening on port " << config_.web().port();
+
+    // Health check background updater
+    std::thread([this]() {
+        SystemInfo::SetThreadName("health-upd");
+        auto* health_service = grpc_server_->GetHealthCheckService();
+        if (health_service) {
+            while (running_) {
+                bool healthy = IsHealthy();
+                health_service->SetServingStatus(healthy);
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+            }
+        }
+    }).detach();
+
     grpc_server_->Wait();
 }
 
@@ -197,6 +213,12 @@ void WatzupServer::Stop() {
     if (grpc_server_) grpc_server_->Shutdown();
     if (http_server_) http_server_->Stop();
     LOG(INFO) << "WatzupServer stopped.";
+}
+
+bool WatzupServer::IsHealthy() const {
+    if (!running_) return false;
+    if (!service_) return false;
+    return service_->IsConnected();
 }
 
 void WatzupServer::SetLogDirectory(const std::string& log_dir) {

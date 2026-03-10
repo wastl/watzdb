@@ -161,6 +161,10 @@ private:
     void ReportToWatzmann();
     void SetClusterId(int32_t cluster_id) { cluster_id_ = cluster_id; }
 
+    /** @brief Get the Watzmann stub for the local cluster. */
+    Watzmann::StubInterface* GetWatzmannStub();
+
+    mutable std::mutex watzmann_mutex_;
     std::unique_ptr<rocksdb::DB> db_;
     int32_t shard_id_;
     int32_t watzlet_index_ = 0;
