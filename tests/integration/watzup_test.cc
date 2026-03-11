@@ -25,6 +25,15 @@ struct FullCluster {
     std::vector<std::string> watzup_endpoints;
 };
 
+/**
+ * @brief Integration tests for the Watzup proxy behavior.
+ *
+ * These tests start minimal in-process clusters of Watzmann and Watzlet nodes
+ * and verify that Watzup:
+ * - performs basic end-to-end Put/Get successfully, and
+ * - can fail over to another cluster by locating an alternative leader when the
+ *   primary cluster’s shard leader is unavailable.
+ */
 class WatzupIntegrationTest : public ::testing::Test {
 protected:
     void SetupCluster(FullCluster& cluster, int cluster_idx, int num_watzmann, int num_watzlets, int num_watzup, const GlobalConfig& global_config) {
@@ -129,6 +138,12 @@ protected:
     std::vector<std::string> db_paths;
 };
 
+/**
+ * @brief Verifies basic end-to-end Put/Get through Watzup.
+ *
+ * Ensures that a write of a sharded key succeeds and that the value can be
+ * retrieved via a Get from the same Watzup endpoint.
+ */
 TEST_F(WatzupIntegrationTest, BasicReadWrite) {
     std::string nearest_watzup = clusters[0]->watzup_endpoints[0];
     auto channel = grpc::CreateChannel(nearest_watzup, grpc::InsecureChannelCredentials());
@@ -159,6 +174,13 @@ TEST_F(WatzupIntegrationTest, BasicReadWrite) {
     }
 }
 
+/**
+ * @brief Verifies Watzup’s ability to fail over to another cluster.
+ *
+ * Simulates a shard leader outage in one cluster, promotes a leader in a
+ * different cluster, and verifies that Put/Get routed via Watzup succeed by
+ * targeting the alternative cluster’s leader.
+ */
 TEST_F(WatzupIntegrationTest, FailoverToOtherCluster) {
     // Shard 0 for prefix "aaa" is in cluster 1 (leader) and clusters 2,3 (followers)
     // We turn down cluster 1's shard 0

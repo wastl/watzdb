@@ -47,6 +47,9 @@ protected:
     WatzmannConfig watzmann_config_;
 };
 
+/**
+ * @brief Verifies the health check mechanism for Watzlet.
+ */
 TEST_F(HealthCheckTest, WatzletHealth) {
     WatzletServer server(watzlet_config_, global_config_);
     ASSERT_TRUE(server.Initialize().ok());
@@ -67,6 +70,9 @@ TEST_F(HealthCheckTest, WatzletHealth) {
     run_thread.join();
 }
 
+/**
+ * @brief Verifies the health check mechanism for Watzup.
+ */
 TEST_F(HealthCheckTest, WatzupHealth) {
     WatzupServer server(watzup_config_, global_config_);
     ASSERT_TRUE(server.Initialize().ok());
@@ -80,6 +86,9 @@ TEST_F(HealthCheckTest, WatzupHealth) {
     run_thread.join();
 }
 
+/**
+ * @brief Verifies the health check mechanism for Watzmann.
+ */
 TEST_F(HealthCheckTest, WatzmannHealth) {
     WatzmannServer server(watzmann_config_, global_config_);
     auto status = server.Initialize();

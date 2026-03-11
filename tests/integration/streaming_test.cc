@@ -57,6 +57,12 @@ std::string GetKeyForShard0(int i) {
     return k;
 }
 
+/**
+ * @brief Verifies client-streaming WriteBatch RPC to Watzlet.
+ *
+ * Ensures multiple batch chunks can be streamed to the server and committed,
+ * and that values are retrievable afterward via Get.
+ */
 TEST_F(StreamingTest, WriteBatchStreaming) {
     grpc::ClientContext context;
     WriteBatchResponse response;
@@ -85,6 +91,12 @@ TEST_F(StreamingTest, WriteBatchStreaming) {
     }
 }
 
+/**
+ * @brief Verifies server-streaming Scan RPC from Watzlet.
+ *
+ * Writes a set of keys and then performs a range scan, asserting that
+ * at least one page of results is returned and the stream completes OK.
+ */
 TEST_F(StreamingTest, ScanStreaming) {
     // Put some data via RPC
     for (int i = 0; i < 50; ++i) {

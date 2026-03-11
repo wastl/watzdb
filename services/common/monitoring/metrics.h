@@ -42,7 +42,7 @@ public:
      * @param incoming Whether the RPC is incoming or outgoing.
      */
     void RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms,
-                   bool incoming = true);
+                   bool incoming = true, const std::string& table = "");
 
     /** @brief Update process-level metrics (CPU, memory, threads). */
     void UpdateProcessMetrics();

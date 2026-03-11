@@ -389,10 +389,11 @@ namespace watzdb::raft {
             // NuRaft sometimes returns a transient failure while another add is in progress.
             // Empirically this appears as code -7 with log "previous adding server is in progress".
             // Surface this as UNAVAILABLE so callers will naturally retry with backoff.
-            if ((int)result_code == -7) {
-                return absl::UnavailableError("Previous add_srv in progress");
+            if ((int)result_code == -7 || result_code == nuraft::cmd_result_code::SERVER_NOT_FOUND) {
+                LOG(WARNING) << "JoinCluster: Transient NuRaft failure " << (int)result_code << " — retrying";
+                return absl::UnavailableError(absl::StrFormat("Raft add_srv transient failure: %d", (int)result_code));
             }
-            return absl::InternalError("add_srv failed");
+            return absl::InternalError(absl::StrFormat("add_srv failed with code %d", (int)result_code));
         }
     }
 
@@ -530,7 +531,10 @@ namespace watzdb::raft {
     bool RaftNode::isHealthy() {
         if (!raft_instance_) return false;
         // Healthy if we are leader or if we have a known leader and we are not lagging too much
-        if (raft_instance_->is_leader()) return true;
+        if (raft_instance_->is_leader()) {
+            // If leader, we're only healthy if we have a quorum or are the seed node
+            return isLeaderInQuorum();
+        }
         return raft_instance_->get_leader() != -1;
     }
 

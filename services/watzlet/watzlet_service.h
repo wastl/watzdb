@@ -68,14 +68,17 @@ public:
      * @param latency_ms Latency of the RPC call in milliseconds.
      * @param req_text Optional text representation of the request.
      * @param res_text Optional text representation of the response.
+     * @param table Optional table name.
      */
-    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text = "", const std::string& res_text = "");
+    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text = "", const std::string& res_text = "", const std::string& table = "");
 
     /**
      * @brief Check if a key belongs to this Watzlet's shard.
      * @param key The key to check.
+     * @param table The table name (optional).
      * @return True if the key belongs to this shard, false otherwise.
      */
+    bool IsCorrectShard(const std::string& key, const std::string& table = "");
     bool IsCorrectShard(const std::string& key);
 
     /**
@@ -146,6 +149,9 @@ public:
     /** @brief Get the path to the RocksDB database. */
     std::string GetDbPath() const;
 
+    /** @brief Get or create a column family handle for a table. */
+    rocksdb::ColumnFamilyHandle* GetOrCreateColumnFamily(const std::string& table_name);
+
     /** @brief Set the row cache size in megabytes. */
     void SetRowCacheSizeMB(int64_t size_mb);
 
@@ -174,6 +180,8 @@ private:
 
     mutable std::mutex watzmann_mutex_;
     std::unique_ptr<rocksdb::DB> db_;
+    std::mutex cf_mutex_;
+    std::unordered_map<std::string, std::unique_ptr<rocksdb::ColumnFamilyHandle>> cf_handles_;
     int32_t shard_id_;
     int32_t watzlet_index_ = 0;
     int32_t cluster_id_;

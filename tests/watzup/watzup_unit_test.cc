@@ -32,6 +32,12 @@ protected:
     std::unique_ptr<WatzupProxyImpl> service;
 };
 
+/**
+ * @brief Verifies that Watzup periodically registers itself with Watzmann.
+ *
+ * Mocks the Watzmann `RegisterWatzup` RPC to return OK and checks that the
+ * service triggers the call without errors.
+ */
 TEST_F(WatzupMockTest, RegisterCall) {
     RegisterWatzupResponse resp;
     resp.mutable_status()->set_code(Status::OK);
@@ -43,6 +49,12 @@ TEST_F(WatzupMockTest, RegisterCall) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
+/**
+ * @brief Verifies Watzup’s forwarding path: Lookup in Watzmann, then Put via Watzlet.
+ *
+ * Mocks Watzmann `Lookup` to return an address and Watzlet `Put` to return OK,
+ * then ensures `WatzupProxyImpl::Put` succeeds end-to-end.
+ */
 TEST_F(WatzupMockTest, Forwarding) {
     // 1. Mock Lookup
     LookupResponse lresp;

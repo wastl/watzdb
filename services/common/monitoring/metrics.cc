@@ -72,22 +72,25 @@ void Metrics::Initialize(std::shared_ptr<prometheus::Registry> registry) {
 }
 
 void Metrics::RecordRpc(const std::string& service, const std::string& method, const std::string& status, double latency_ms,
-                        bool incoming) {
+                        bool incoming, const std::string& table) {
     if (status == "OK") {
-        VLOG(1) << "RPC " << service << "." << method << " succeeded in " << latency_ms << "ms";
+        VLOG(1) << "RPC " << service << "." << method << (table.empty() ? "" : " (table: " + table + ")") << " succeeded in " << latency_ms << "ms";
     } else {
-        VLOG(1) << "RPC " << service << "." << method << " failed with status " << status << " in " << latency_ms << "ms";
+        VLOG(1) << "RPC " << service << "." << method << (table.empty() ? "" : " (table: " + table + ")") << " failed with status " << status << " in " << latency_ms << "ms";
     }
 
     {
         std::lock_guard lock(registry_mutex_);
         if (rpc_count_family_) {
             try {
-                rpc_count_family_->Add({{"service", service}, {"method", method}, {"direction", incoming?"incoming":"outgoing"}}).Increment();
+                std::map<std::string, std::string> labels = {{"service", service}, {"method", method}, {"direction", incoming?"incoming":"outgoing"}};
+                if (!table.empty()) labels["table"] = table;
+                
+                rpc_count_family_->Add(labels).Increment();
                 if (status != "OK") {
-                    rpc_error_family_->Add({{"service", service}, {"method", method}, {"direction", incoming?"incoming":"outgoing"}}).Increment();
+                    rpc_error_family_->Add(labels).Increment();
                 }
-                rpc_latency_family_->Add({{"service", service}, {"method", method}, {"direction", incoming?"incoming":"outgoing"}},
+                rpc_latency_family_->Add(labels,
                                           prometheus::Histogram::BucketBoundaries{0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0})
                                           .Observe(latency_ms);
             } catch (const std::exception& e) {

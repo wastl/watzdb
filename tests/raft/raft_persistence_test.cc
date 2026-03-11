@@ -44,6 +44,13 @@ protected:
     std::string test_dir_;
 };
 
+/**
+ * @brief Tests the Raft node's ability to persist logs to disk and recover them.
+ *
+ * This test initializes a Raft node in DISK mode, appends an entry, shuts down the node,
+ * and then restarts it to verify that the log file persists and the node can 
+ * continue appending new entries from the correct log index.
+ */
 TEST_F(RaftPersistenceTest, DiskPersistenceAndRecovery) {
     std::string log_path = test_dir_ + "/raft_log_1.bin";
     

@@ -27,29 +27,44 @@ protected:
     }
 };
 
+/**
+ * @brief Verifies that a minimally valid GlobalConfig passes validation.
+ */
 TEST_F(ConfigUtilsTest, ValidateConfigValid) {
     GlobalConfig config = CreateSampleConfig();
     EXPECT_TRUE(ConfigUtils::ValidateConfig(config).ok());
 }
 
+/**
+ * @brief Verifies that invalid prefix_len fails validation.
+ */
 TEST_F(ConfigUtilsTest, ValidateConfigInvalidPrefix) {
     GlobalConfig config = CreateSampleConfig();
     config.set_prefix_len(0);
     EXPECT_FALSE(ConfigUtils::ValidateConfig(config).ok());
 }
 
+/**
+ * @brief Verifies that a config without clusters fails validation.
+ */
 TEST_F(ConfigUtilsTest, ValidateConfigNoClusters) {
     GlobalConfig config;
     config.set_prefix_len(2);
     EXPECT_FALSE(ConfigUtils::ValidateConfig(config).ok());
 }
 
+/**
+ * @brief Verifies that a cluster without Watzmann entries fails validation.
+ */
 TEST_F(ConfigUtilsTest, ValidateConfigNoWatzmann) {
     GlobalConfig config = CreateSampleConfig();
     config.mutable_clusters(0)->clear_watzmann();
     EXPECT_FALSE(ConfigUtils::ValidateConfig(config).ok());
 }
 
+/**
+ * @brief Verifies that a cluster without Watzlet entries fails validation.
+ */
 TEST_F(ConfigUtilsTest, ValidateConfigNoWatzlet) {
     GlobalConfig config = CreateSampleConfig();
     // Remove watzlets from the first shard
@@ -57,6 +72,9 @@ TEST_F(ConfigUtilsTest, ValidateConfigNoWatzlet) {
     EXPECT_FALSE(ConfigUtils::ValidateConfig(config).ok());
 }
 
+/**
+ * @brief Verifies extraction and formatting of Watzmann endpoints.
+ */
 TEST_F(ConfigUtilsTest, GetWatzmannEndpoints) {
     GlobalConfig config = CreateSampleConfig();
     auto endpoints = ConfigUtils::GetWatzmannEndpoints(config.clusters(0));
@@ -64,6 +82,9 @@ TEST_F(ConfigUtilsTest, GetWatzmannEndpoints) {
     EXPECT_EQ(endpoints[0], "host1:50001");
 }
 
+/**
+ * @brief Verifies retrieval of a cluster config by index with success and failure paths.
+ */
 TEST_F(ConfigUtilsTest, GetClusterConfig) {
     GlobalConfig config = CreateSampleConfig();
     auto status = ConfigUtils::GetClusterConfig(config, 0);
@@ -73,6 +94,9 @@ TEST_F(ConfigUtilsTest, GetClusterConfig) {
     EXPECT_FALSE(status.ok());
 }
 
+/**
+ * @brief Verifies retrieval of a Watzmann task configuration by index.
+ */
 TEST_F(ConfigUtilsTest, GetWatzmannConfig) {
     GlobalConfig config = CreateSampleConfig();
     auto status = ConfigUtils::GetWatzmannConfig(config.clusters(0), 0);
@@ -82,6 +106,9 @@ TEST_F(ConfigUtilsTest, GetWatzmannConfig) {
     EXPECT_FALSE(status.ok());
 }
 
+/**
+ * @brief Verifies retrieval of a Watzlet configuration by index.
+ */
 TEST_F(ConfigUtilsTest, GetWatzletConfig) {
     GlobalConfig config = CreateSampleConfig();
     auto status = ConfigUtils::GetWatzletConfig(config.clusters(0), 0);
@@ -91,6 +118,9 @@ TEST_F(ConfigUtilsTest, GetWatzletConfig) {
     EXPECT_FALSE(status.ok());
 }
 
+/**
+ * @brief Verifies retrieval of a Watzup configuration by index.
+ */
 TEST_F(ConfigUtilsTest, GetWatzupConfig) {
     GlobalConfig config = CreateSampleConfig();
     auto status = ConfigUtils::GetWatzupConfig(config.clusters(0), 0);
@@ -100,6 +130,9 @@ TEST_F(ConfigUtilsTest, GetWatzupConfig) {
     EXPECT_FALSE(status.ok());
 }
 
+/**
+ * @brief Verifies helper functions that compute node IDs for Watzmann/Watzlet.
+ */
 TEST_F(ConfigUtilsTest, GetNodeIds) {
     GlobalConfig config = CreateSampleConfig();
     EXPECT_EQ(ConfigUtils::GetWatzmannNodeId(config.clusters(0), 0), 0);
@@ -109,6 +142,9 @@ TEST_F(ConfigUtilsTest, GetNodeIds) {
     EXPECT_EQ(ConfigUtils::GetWatzletNodeId(config, 1), -1);
 }
 
+/**
+ * @brief Verifies helper functions for building public addresses for gRPC, Web, and Prometheus.
+ */
 TEST_F(ConfigUtilsTest, GetPublicAddresses) {
     EXPECT_EQ(ConfigUtils::GetPublicGrpcAddress("host", 1234), "host:1234");
     EXPECT_EQ(ConfigUtils::GetPublicWebAddress("host", 1234), "host:1234");

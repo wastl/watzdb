@@ -505,8 +505,7 @@ namespace watzdb {
         }
         int32_t shard_id = (int32_t)(hash % num_shards_);
 
-        LOG(INFO) << "Watzmann: Lookup for key " << request->key() << " (hash=" << hash << ", shard=" << shard_id <<
- ")";
+        LOG(INFO) << "Watzmann: Lookup for key " << request->key() << " in table " << request->table() << " (hash=" << hash << ", shard=" << shard_id << ")";
         std::lock_guard<std::mutex> lock(mutex_);
         auto it = leaders_.find(shard_id);
         response->set_shard_id(shard_id);

@@ -22,6 +22,12 @@ protected:
     }
 };
 
+/**
+ * @brief Tests basic in-memory operations of the LogStore.
+ *
+ * Verifies that entries can be appended and retrieved correctly, and that
+ * metadata like start_index and next_slot are updated properly.
+ */
 TEST_F(LogStoreTest, InMemoryBasicOps) {
     LogStore store;
     
@@ -49,6 +55,13 @@ TEST_F(LogStoreTest, InMemoryBasicOps) {
     ASSERT_EQ(entries->size(), 2);
 }
 
+/**
+ * @brief Tests the write_at functionality of the LogStore.
+ *
+ * Verifies that existing entries can be overwritten and that the log
+ * is correctly truncated if write_at is called for an index smaller
+ * than the current next_slot.
+ */
 TEST_F(LogStoreTest, WriteAt) {
     LogStore store;
     
@@ -71,6 +84,12 @@ TEST_F(LogStoreTest, WriteAt) {
     EXPECT_EQ(store.term_at(1), 2);
 }
 
+/**
+ * @brief Tests the persistence capability of the LogStore.
+ *
+ * Verifies that log entries appended to one instance of LogStore are 
+ * correctly reloaded by a new instance pointing to the same file.
+ */
 TEST_F(LogStoreTest, Persistence) {
     std::string log_path = "test_log_store/log.bin";
     {
@@ -89,6 +108,12 @@ TEST_F(LogStoreTest, Persistence) {
     }
 }
 
+/**
+ * @brief Tests recovery from a truncated log file.
+ *
+ * Verifies that the LogStore can detect a partial record at the end of the 
+ * file, correctly truncate the log to the last valid entry, and continue operation.
+ */
 TEST_F(LogStoreTest, PersistenceRecoveryTruncatedTail) {
     std::string log_path = "test_log_store/log_trunc.bin";
     
@@ -123,6 +148,12 @@ TEST_F(LogStoreTest, PersistenceRecoveryTruncatedTail) {
     }
 }
 
+/**
+ * @brief Tests recovery from a log file with corrupted entry size.
+ *
+ * Verifies that the LogStore detects records with invalid (too large) size 
+ * fields and truncates the log appropriately to maintain integrity.
+ */
 TEST_F(LogStoreTest, PersistenceRecoveryCorruptSize) {
     std::string log_path = "test_log_store/log_corrupt_size.bin";
 

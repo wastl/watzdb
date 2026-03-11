@@ -84,7 +84,10 @@ protected:
     }
 };
 
-TEST_F(RaftCornerCaseTest, JoinNonLeaderFails) {
+    /**
+     * @brief Verifies that a node cannot join a cluster by pointing its seed endpoint to a non-leader.
+     */
+    TEST_F(RaftCornerCaseTest, JoinNonLeaderFails) {
     CreateCluster(2, 13000, false); // Disable auto-forwarding
     // Node 2 is follower. Try to join Node 3 via Node 2.
     RaftConfig cfg3;
@@ -102,7 +105,10 @@ TEST_F(RaftCornerCaseTest, JoinNonLeaderFails) {
     EXPECT_TRUE(status.message().find("Not the leader") != std::string::npos || status.message().find("not leader") != std::string::npos);
 }
 
-TEST_F(RaftCornerCaseTest, SendEntryToFollowerFails) {
+    /**
+     * @brief Verifies that sending an entry to a follower fails when auto-forwarding is disabled.
+     */
+    TEST_F(RaftCornerCaseTest, SendEntryToFollowerFails) {
     CreateCluster(2);
     RaftAppLogEntry entry;
     entry.set_type(RaftAppLogEntry::PUT);

@@ -44,6 +44,13 @@ protected:
     std::thread server_thread;
 };
 
+/**
+ * @brief Verifies that the Watzmann web UI pages work and reflect cluster state changes.
+ *
+ * Checks that /status and /cluster render, then registers a Watzlet and a Watzup
+ * via gRPC and verifies /cluster shows them while /status remains a static overview.
+ * Also verifies JSON form of /cluster.
+ */
 TEST_F(WatzmannWebTest, StatusAndClusterPages) {
     httplib::Client cli("localhost", 8061);
 

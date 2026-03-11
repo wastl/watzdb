@@ -127,9 +127,9 @@ namespace watzdb {
             builder.AddListeningPort(absl::StrFormat("0.0.0.0:%d", config_.rpc().port()),
                                      grpc::InsecureServerCredentials(), &selected_port);
             builder.SetMaxReceiveMessageSize(1024 * 1024 * 100);
-            builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIME_MS, 20000);
-            builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 10000);
-            builder.AddChannelArgument(GRPC_ARG_HTTP2_MIN_RECV_PING_INTERVAL_WITHOUT_DATA_MS, 5000);
+            builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIME_MS, 60000);
+            builder.AddChannelArgument(GRPC_ARG_KEEPALIVE_TIMEOUT_MS, 20000);
+            builder.AddChannelArgument(GRPC_ARG_HTTP2_MIN_RECV_PING_INTERVAL_WITHOUT_DATA_MS, 30000);
             builder.AddChannelArgument(GRPC_ARG_HTTP2_MAX_PINGS_WITHOUT_DATA, 0);
             // Enable gRPC Health Checking
             grpc::EnableDefaultHealthCheckService(true);

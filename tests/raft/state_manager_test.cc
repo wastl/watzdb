@@ -3,6 +3,12 @@
 
 namespace watzdb::raft {
 
+/**
+ * @brief Tests basic functionality of the StateManager.
+ *
+ * Verifies that the server ID is correctly tracked and that the initial
+ * log store and cluster configuration are loaded as expected.
+ */
 TEST(StateManagerTest, BasicOps) {
     StateManager smgr(1, "localhost:1234");
     
@@ -18,6 +24,12 @@ TEST(StateManagerTest, BasicOps) {
     EXPECT_EQ((*config->get_servers().begin())->get_endpoint(), "localhost:1234");
 }
 
+/**
+ * @brief Tests saving and loading cluster configuration and server state.
+ *
+ * Verifies that the StateManager correctly persists and retrieves cluster 
+ * configuration changes and internal Raft state (term and voting info).
+ */
 TEST(StateManagerTest, SaveConfigAndState) {
     StateManager smgr(1, "localhost:1234");
     

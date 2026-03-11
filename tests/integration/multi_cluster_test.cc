@@ -82,6 +82,13 @@ protected:
     std::vector<std::string> db_paths;
 };
 
+/**
+ * @brief Verifies cross-cluster lookup and follower read semantics.
+ *
+ * Ensures a key that maps to shard 0 is written via cluster 0 (leaders present) and
+ * that lookups against another cluster that lacks a leader for the shard behave as
+ * expected (e.g., NOT_FOUND), reflecting follower-only state.
+ */
 TEST_F(MultiClusterIntegrationTest, CrossClusterLookupAndFollowerRead) {
     // We'll use a key that maps to shard 0
     auto maps_to_shard = [&](const std::string& k){

@@ -27,6 +27,9 @@ protected:
     WatzletConfig config_;
 };
 
+/**
+ * @brief Verifies the lifecycle (start/stop) of the Watzlet server.
+ */
 TEST_F(WatzletServerTest, LifecycleTest) {
     GlobalConfig global_cfg;
     auto* cluster = global_cfg.add_clusters();
@@ -42,6 +45,9 @@ TEST_F(WatzletServerTest, LifecycleTest) {
     if (t.joinable()) t.join();
 }
 
+/**
+ * @brief Verifies Put and Get operations through the Watzlet gRPC server.
+ */
 TEST_F(WatzletServerTest, PutGetTest) {
     GlobalConfig global_cfg;
     auto* cluster = global_cfg.add_clusters();

@@ -33,6 +33,9 @@ protected:
 };
 
 // Simple test to verify Put/Get path with leader override
+/**
+ * @brief Verifies Put and Get operations, including shard-specific access rules.
+ */
 TEST_F(WatzletTest, BasicPutGet) {
     service->SetLeaderForTests(true);
 
@@ -85,6 +88,9 @@ TEST_F(WatzletTest, BasicPutGet) {
     ASSERT_EQ(gresp3.status().code(), Status::NOT_FOUND);
 }
 
+/**
+ * @brief Verifies Delete and range scan operations on the Watzlet storage.
+ */
 TEST_F(WatzletTest, DeleteAndScan) {
     service->SetLeaderForTests(true);
     auto maps_to_shard = [&](const std::string& k){

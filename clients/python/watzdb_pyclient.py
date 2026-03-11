@@ -128,7 +128,10 @@ class WatzDBClient:
     # Basic operations
     def put(self, key: str, value: bytes) -> None:
         def _call(stub, _ep):
-            req = watzup_pb2.WatzupPutRequest(key=key, value=value)
+            req = common_pb2.PutRequest(
+                key=key,
+                value=common_pb2.Value(content=value, content_type=common_pb2.Value.TEXT)
+            )
             resp = stub.Put(req, deadline=self._deadline())
             if resp.status.code != common_pb2.Status.OK:
                 raise RuntimeError(f"Put failed: code={resp.status.code} msg={resp.status.message}")
@@ -137,18 +140,18 @@ class WatzDBClient:
 
     def get(self, key: str) -> Optional[bytes]:
         def _call(stub, _ep):
-            req = watzup_pb2.WatzupGetRequest(key=key)
+            req = common_pb2.GetRequest(key=key)
             resp = stub.Get(req, deadline=self._deadline())
             if resp.status.code == common_pb2.Status.NOT_FOUND:
                 return None
             if resp.status.code != common_pb2.Status.OK:
                 raise RuntimeError(f"Get failed: code={resp.status.code} msg={resp.status.message}")
-            return bytes(resp.value)
+            return bytes(resp.value.content)
         return self._retry_loop(_call)
 
     def delete(self, key: str) -> None:
         def _call(stub, _ep):
-            req = watzup_pb2.WatzupDeleteRequest(key=key)
+            req = common_pb2.DeleteRequest(key=key)
             resp = stub.Delete(req, deadline=self._deadline())
             if resp.status.code != common_pb2.Status.OK:
                 raise RuntimeError(f"Delete failed: code={resp.status.code} msg={resp.status.message}")
@@ -161,10 +164,10 @@ class WatzDBClient:
             def gen():
                 # Streamed requests
                 if puts:
-                    kvs = [common_pb2.KeyValue(key=k, value=v) for k, v in puts]
-                    yield watzup_pb2.WatzupWriteBatchRequest(puts=kvs)
+                    kvs = [common_pb2.KeyValue(key=k, value=common_pb2.Value(content=v, content_type=common_pb2.Value.TEXT)) for k, v in puts]
+                    yield common_pb2.WriteBatchRequest(puts=kvs)
                 if deletes:
-                    yield watzup_pb2.WatzupWriteBatchRequest(deletes=list(deletes))
+                    yield common_pb2.WriteBatchRequest(deletes=list(deletes))
             resp = stub.WriteBatch(gen(), deadline=self._deadline())
             if resp.status.code != common_pb2.Status.OK:
                 raise RuntimeError(f"WriteBatch failed: code={resp.status.code} msg={resp.status.message}")
@@ -174,12 +177,12 @@ class WatzDBClient:
     def scan(self, start_key: str, end_key: str, limit: int = 100) -> List[Tuple[str, bytes]]:
         out: List[Tuple[str, bytes]] = []
         def _call(stub, _ep):
-            req = watzup_pb2.WatzupScanRequest(start_key=start_key, end_key=end_key, limit=limit)
+            req = common_pb2.ScanRequest(start_key=start_key, end_key=end_key, limit=limit)
             for resp in stub.Scan(req, deadline=self._deadline()):
                 if resp.status.code != common_pb2.Status.OK:
                     raise RuntimeError(f"Scan failed: code={resp.status.code} msg={resp.status.message}")
                 for kv in resp.kvs:
-                    out.append((kv.key, bytes(kv.value)))
+                    out.append((kv.key, bytes(kv.content)))
             return None
         self._retry_loop(_call)
         return out

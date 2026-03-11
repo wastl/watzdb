@@ -30,6 +30,9 @@ private:
     int applied_count_ = 0;
 };
 
+/**
+ * @brief Verifies that snapshots are triggered and correctly applied when exceeding threshold.
+ */
 TEST(RaftSnapshotTest, TriggerSnapshot) {
     RaftConfig cfg;
     cfg.node_id = 1;

@@ -32,6 +32,12 @@ protected:
     std::vector<std::unique_ptr<grpc::Server>> servers;
 };
 
+/**
+ * @brief Verifies that a Watzlet registration on one Watzmann node is recorded.
+ *
+ * Starts three Watzmann servers and registers a Watzlet at index 0, then
+ * confirms the server state reflects the registration.
+ */
 TEST_F(WatzmannRaftIntegrationTest, ReplicatesRegistration) {
     grpc::ClientContext cctx;
     RegisterWatzletRequest req;

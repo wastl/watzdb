@@ -19,6 +19,12 @@ public:
     std::vector<RaftAppLogEntry> applied_entries;
 };
 
+/**
+ * @brief Tests basic initialization and identification of a RaftNode.
+ *
+ * Verifies that the node initializes successfully, reports the correct 
+ * ID, and starts in a non-leader role.
+ */
 TEST(RaftNodeTest, Initialization) {
     RaftConfig config;
     config.node_id = 1;
@@ -35,6 +41,9 @@ TEST(RaftNodeTest, Initialization) {
     EXPECT_TRUE(node.Shutdown().ok());
 }
 
+/**
+ * @brief Verifies the GetId method of the RaftNode.
+ */
 TEST(RaftNodeTest, GetId) {
     RaftConfig config;
     config.node_id = 42;
@@ -46,6 +55,9 @@ TEST(RaftNodeTest, GetId) {
     EXPECT_EQ(node.GetId(), 42);
 }
 
+/**
+ * @brief Tests that LeaveCluster fails when called on a node that is not the leader.
+ */
 TEST(RaftNodeTest, LeaveClusterNotLeader) {
     RaftConfig config;
     config.node_id = 1;
@@ -64,6 +76,11 @@ TEST(RaftNodeTest, LeaveClusterNotLeader) {
     EXPECT_TRUE(node.Shutdown().ok());
 }
 
+/**
+ * @brief Sanity check for leadership control methods.
+ *
+ * Verifies that RequestLeadership and YieldLeadership can be called without crashing.
+ */
 TEST(RaftNodeTest, LeadershipMethods) {
     RaftConfig config;
     config.node_id = 1;
@@ -84,6 +101,10 @@ TEST(RaftNodeTest, LeadershipMethods) {
     EXPECT_TRUE(node.Shutdown().ok());
 }
 
+/**
+ * @brief Verifies that status and participant updates don't crash and report 
+ * initial follower state.
+ */
 TEST(RaftNodeTest, UpdateStatusAndParticipants) {
     RaftConfig config;
     config.node_id = 1;
@@ -105,6 +126,9 @@ TEST(RaftNodeTest, UpdateStatusAndParticipants) {
     EXPECT_TRUE(node.Shutdown().ok());
 }
 
+/**
+ * @brief Tests that a role change callback can be registered.
+ */
 TEST(RaftNodeTest, RoleChangeCallback) {
     RaftConfig config;
     config.node_id = 1;
@@ -125,6 +149,9 @@ TEST(RaftNodeTest, RoleChangeCallback) {
     EXPECT_TRUE(node.Shutdown().ok());
 }
 
+/**
+ * @brief Verifies that SendEntry fails when the node is not the leader.
+ */
 TEST(RaftNodeTest, SendEntryNotLeader) {
     RaftConfig config;
     config.node_id = 1;
@@ -149,6 +176,9 @@ TEST(RaftNodeTest, SendEntryNotLeader) {
     EXPECT_TRUE(node.Shutdown().ok());
 }
 
+/**
+ * @brief Verifies that GetStatus returns the expected initial FOLLOWER role.
+ */
 TEST(RaftNodeTest, GetStatus) {
     RaftConfig config;
     config.node_id = 1;
@@ -167,6 +197,9 @@ TEST(RaftNodeTest, GetStatus) {
     EXPECT_TRUE(node.Shutdown().ok());
 }
 
+/**
+ * @brief Verifies that JoinCluster fails when called on a node that is not the leader.
+ */
 TEST(RaftNodeTest, JoinClusterNotLeader) {
     RaftConfig config;
     config.node_id = 1;

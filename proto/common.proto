@@ -62,6 +62,7 @@ message RequestTrace {
 message PutRequest {
   string key = 1;
   Value value = 2;
+  string table = 3;
 }
 
 message PutResponse {
@@ -71,6 +72,7 @@ message PutResponse {
 
 message GetRequest {
   string key = 1;
+  string table = 2;
 }
 
 message GetResponse {
@@ -81,6 +83,7 @@ message GetResponse {
 
 message DeleteRequest {
   string key = 1;
+  string table = 2;
 }
 
 message DeleteResponse {
@@ -91,6 +94,7 @@ message DeleteResponse {
 message DeleteRangeRequest {
   string start_key = 1;
   string end_key = 2;
+  string table = 3;
 }
 
 message DeleteRangeResponse {
@@ -102,6 +106,7 @@ message ScanRequest {
   string start_key = 1;
   string end_key = 2;
   int32 limit = 3;
+  string table = 4;
 }
 
 message ScanResponse {
@@ -113,6 +118,7 @@ message ScanResponse {
 message WriteBatchRequest {
   repeated KeyValue puts = 1;
   repeated string deletes = 2;
+  string table = 3;
 }
 
 message WriteBatchResponse {

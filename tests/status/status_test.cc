@@ -22,6 +22,13 @@ public:
     bool updated_ = false;
 };
 
+/**
+ * @brief Verifies basic status HTTP server behavior and a custom module.
+ *
+ * Ensures the root URL redirects to /status, that a custom StatusModule can be
+ * registered and serves both HTML and JSON correctly, and that module data
+ * updates are invoked.
+ */
 TEST_F(StatusTestBase, BasicServerTest) {
     config_.set_port(8081);
     HttpServer server("Test Status", config_);
@@ -62,6 +69,9 @@ TEST_F(StatusTestBase, BasicServerTest) {
     server.Stop();
 }
 
+/**
+ * @brief Verifies that multiple modules can be added and served.
+ */
 TEST_F(StatusTestBase, MultipleModulesTest) {
     config_.set_port(8082);
     HttpServer server("Test Status", config_);
@@ -86,6 +96,9 @@ TEST_F(StatusTestBase, MultipleModulesTest) {
     server.Stop();
 }
 
+/**
+ * @brief Verifies that built-in modules (System, Threads, Raft) serve expected content.
+ */
 TEST_F(StatusTestBase, BuiltinModulesServeCorrectContent) {
     config_.set_port(8083);
     HttpServer server("Test Status", config_);
@@ -125,6 +138,9 @@ TEST_F(StatusTestBase, BuiltinModulesServeCorrectContent) {
     server.Stop();
 }
 
+/**
+ * @brief Verifies that the Prometheus metrics endpoint is exposed and CORS headers are present.
+ */
 TEST_F(StatusTestBase, MetricsEndpointTest) {
     config_.set_port(8084);
     HttpServer server("Test Status", config_);

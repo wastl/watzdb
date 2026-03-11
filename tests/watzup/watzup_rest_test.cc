@@ -54,6 +54,15 @@ protected:
     std::string base_url;
 };
 
+/**
+ * @brief Verifies Watzup REST API Put/Get/Delete and CORS behavior with mocked backends.
+ *
+ * Mocks Watzmann `Lookup` and Watzlet `Put/Get/Delete` to exercise the REST layer:
+ * - PUT stores content and returns 200
+ * - GET returns the stored content with correct Content-Type and charset
+ * - DELETE returns 204
+ * - OPTIONS returns appropriate CORS headers
+ */
 TEST_F(WatzupRestTest, PutGetDelete) {
     // 1. Mock Lookup for Put
     LookupResponse lresp;

@@ -25,11 +25,14 @@ public class WatzdbClient {
 
     public void put(String key, String value) {
         WatzupProxyGrpc.WatzupProxyBlockingStub stub = WatzupProxyGrpc.newBlockingStub(watzupChannel);
-        Watzup.WatzupPutRequest req = Watzup.WatzupPutRequest.newBuilder()
+        watzdb.Common.PutRequest req = watzdb.Common.PutRequest.newBuilder()
                 .setKey(key)
-                .setValue(ByteString.copyFromUtf8(value))
+                .setValue(watzdb.Common.Value.newBuilder()
+                        .setContent(ByteString.copyFromUtf8(value))
+                        .setContentType(watzdb.Common.Value.ContentType.TEXT)
+                        .build())
                 .build();
-        Watzup.WatzupPutResponse resp = stub.put(req);
+        watzdb.Common.PutResponse resp = stub.put(req);
         if (resp.getStatus().getCode() != watzdb.Common.Status.Code.OK) {
             throw new RuntimeException("Put failed: " + resp.getStatus().getMessage());
         }
@@ -37,12 +40,12 @@ public class WatzdbClient {
 
     public String get(String key) {
         WatzupProxyGrpc.WatzupProxyBlockingStub stub = WatzupProxyGrpc.newBlockingStub(watzupChannel);
-        Watzup.WatzupGetRequest req = Watzup.WatzupGetRequest.newBuilder().setKey(key).build();
-        Watzup.WatzupGetResponse resp = stub.get(req);
+        watzdb.Common.GetRequest req = watzdb.Common.GetRequest.newBuilder().setKey(key).build();
+        watzdb.Common.GetResponse resp = stub.get(req);
         if (resp.getStatus().getCode() != watzdb.Common.Status.Code.OK) {
             throw new RuntimeException("Get failed: " + resp.getStatus().getMessage());
         }
-        return resp.getValue().toStringUtf8();
+        return resp.getValue().getContent().toStringUtf8();
     }
 
     public static void main(String[] args) {

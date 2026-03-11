@@ -18,6 +18,9 @@ protected:
     std::unique_ptr<WatzmannServiceImpl> service;
 };
 
+/**
+ * @brief Verifies that basic shard registration and key lookup work correctly.
+ */
 TEST_F(WatzmannUnitTest, RegisterAndLookupWatzlet) {
     grpc::CallbackServerContext context;
     RegisterWatzletRequest req;
@@ -57,6 +60,9 @@ TEST_F(WatzmannUnitTest, RegisterAndLookupWatzlet) {
     EXPECT_EQ(lresp.leader_address(), "127.0.0.1:5001");
 }
 
+/**
+ * @brief Verifies lookup for keys shorter than the prefix length.
+ */
 TEST_F(WatzmannUnitTest, ShortKeyLookup) {
     grpc::CallbackServerContext context;
     RegisterWatzletRequest req;
@@ -89,6 +95,9 @@ TEST_F(WatzmannUnitTest, ShortKeyLookup) {
     EXPECT_EQ(lresp.leader_address(), "127.0.0.1:5002");
 }
 
+/**
+ * @brief Verifies Watzup service registration.
+ */
 TEST_F(WatzmannUnitTest, RegisterWatzup) {
     grpc::CallbackServerContext context;
     RegisterWatzupRequest req;
@@ -104,6 +113,9 @@ TEST_F(WatzmannUnitTest, RegisterWatzup) {
     EXPECT_EQ(watzups["1"].grpc_address, "127.0.0.1:6001");
 }
 
+/**
+ * @brief Verifies registration of multiple Watzlets across different roles (leader/follower).
+ */
 TEST_F(WatzmannUnitTest, MultipleWatzlets) {
     // Register leader for shard 1
     {

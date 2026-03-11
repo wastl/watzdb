@@ -47,6 +47,9 @@ protected:
     std::unique_ptr<WatzletServiceImpl> service;
 };
 
+/**
+ * @brief Verifies that a Watzlet in WITNESS mode always redirects data operations to a leader.
+ */
 TEST_F(WatzletWitnessMockTest, WitnessAlwaysRedirects) {
     // Even if RAFT says we are leader, a Witness should still redirect for data operations.
     ON_CALL(*mock_raft, isLeader()).WillByDefault(Return(true));
@@ -70,6 +73,9 @@ TEST_F(WatzletWitnessMockTest, WitnessAlwaysRedirects) {
     }
 }
 
+/**
+ * @brief Verifies that a Watzlet correctly reports its WITNESS role during registration with Watzmann.
+ */
 TEST_F(WatzletWitnessMockTest, WitnessRegistrationRole) {
     // Verify that witness reports correct role string
     RegisterWatzletResponse resp;

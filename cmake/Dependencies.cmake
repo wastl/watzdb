@@ -14,6 +14,12 @@ FetchContent_MakeAvailable(absl)
 # ========== gRPC ==========
 set(gRPC_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(gRPC_INSTALL OFF CACHE BOOL "" FORCE)
+set(gRPC_ABSL_PROVIDER "package" CACHE STRING "" FORCE)
+set(gRPC_CARES_PROVIDER "module" CACHE STRING "" FORCE)
+set(gRPC_PROTOBUF_PROVIDER "module" CACHE STRING "" FORCE)
+set(gRPC_SSL_PROVIDER "module" CACHE STRING "" FORCE)
+set(gRPC_ZLIB_PROVIDER "module" CACHE STRING "" FORCE)
+set(gRPC_RE2_PROVIDER "module" CACHE STRING "" FORCE)
 
 FetchContent_Declare(
     grpc

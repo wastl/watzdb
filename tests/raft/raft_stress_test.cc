@@ -269,6 +269,9 @@ protected:
 // Test 1: Concurrent writes from multiple threads
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief Verifies consistency across multiple nodes under concurrent write load.
+ */
 TEST_F(RaftStressTest, ConcurrentWrites) {
     base_port_ = 15100;
     CreateCluster(3, base_port_);
@@ -314,6 +317,9 @@ TEST_F(RaftStressTest, ConcurrentWrites) {
 // Test 2: Rapid leader failover under load
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief Verifies that the cluster can handle rapid leader failovers without losing consistency.
+ */
 TEST_F(RaftStressTest, RapidLeaderFailoverUnderLoad) {
     base_port_ = 15200;
     CreateCluster(3, base_port_);
@@ -372,6 +378,9 @@ TEST_F(RaftStressTest, RapidLeaderFailoverUnderLoad) {
 // Test 3: New follower joins mid-stream and catches up
 // ---------------------------------------------------------------------------
 
+/**
+ * @brief Verifies that a new node joining the cluster can catch up with existing log entries.
+ */
 TEST_F(RaftStressTest, LateJoinerCatchesUp) {
     base_port_ = 15300;
     CreateCluster(2, base_port_);

@@ -32,17 +32,23 @@ func NewWatzdbClient(watzupAddresses []string) (*WatzdbClient, error) {
 
 func (c *WatzdbClient) Put(key string, value string) error {
 	client := pb.NewWatzupProxyClient(c.conn)
-	_, err := client.Put(context.Background(), &pb.WatzupPutRequest{Key: key, Value: []byte(value)})
+	_, err := client.Put(context.Background(), &pb.PutRequest{
+		Key: key,
+		Value: &pb.Value{
+			Content:     []byte(value),
+			ContentType: pb.Value_TEXT,
+		},
+	})
 	return err
 }
 
 func (c *WatzdbClient) Get(key string) (string, error) {
 	client := pb.NewWatzupProxyClient(c.conn)
-	r, err := client.Get(context.Background(), &pb.WatzupGetRequest{Key: key})
+	r, err := client.Get(context.Background(), &pb.GetRequest{Key: key})
 	if err != nil {
 		return "", err
 	}
-	return string(r.Value), nil
+	return string(r.Value.Content), nil
 }
 
 func main() {

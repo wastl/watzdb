@@ -387,3 +387,20 @@ pretty chaotic. We have many different msg_type types for raft messages that we 
 appropriate, non-overloaded proto messages used in Raft messages. For example, we could have a message type for
 AppendEntriesRequest and AppendEntriesResponse, a message type for InstallSnapshotRequest and InstallSnapshotResponse,
 etc. Can you please clean up the message format in raft.proto?
+
+----
+Let's clean up tests. There is a lot of code duplication (or near-duplication) in the tests that we could generalize
+and share. Also, the test naming is not consistent. Please try to make the test names more descriptive and uniform.
+
+
+----
+Ok, our next long-term goal is to implement an SQL-like interface to WatzDB. As a preparation step. let's start with the concept of tables first.
+RocksDB supports tablespaces, which we can use to logically separate the data in different tables. Let's use this functionality
+and wire it through watzlet and watzup tasks and APIs, i.e. add support for a "table" using the tablespace functionality
+in data related requests (GET, PUT, DELETE, etc). If no table is specified, use the default tablespace. Please also
+include the table name in the shard computation during lookup of the correct watzlet shard. Update monitoring, logging
+and debug information to include table information where useful.
+----
+Let's update the Value proto message to also support protobuf messages using the Any proto field type. This will allow us
+to store protobuf messages in the database.
+

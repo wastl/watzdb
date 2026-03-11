@@ -369,4 +369,5 @@ add_watz_test_target(IntegrationTests
         tests/integration/watzmann_raft_test.cc
         tests/integration/watzmann_multi_node_test.cc
         tests/integration/health_check_test.cc
+        tests/integration/table_test.cc
 )

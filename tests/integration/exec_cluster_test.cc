@@ -147,6 +147,13 @@ protected:
     std::vector<pid_t> pids;
 };
 
+/**
+ * @brief Integration test that executes Watzmann, Watzlet, and Watzup as separate processes.
+ *
+ * This test verifies the end-to-end functionality of a complete WatzDB cluster
+ * by spawning actual binary processes, configuring them via a generated textproto,
+ * and performing Put/Get operations using a C++ client.
+ */
 TEST_F(ExecClusterTest, FullClusterExec) {
     // Create a global config
     std::string config_path = test_dir + "/global_config.textproto";

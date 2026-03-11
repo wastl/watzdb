@@ -44,6 +44,9 @@ protected:
     std::unique_ptr<WatzletServiceImpl> watzlet_;
 };
 
+/**
+ * @brief Verifies that a row is cached after the first Get and served from cache on subsequent Get.
+ */
 TEST_F(CacheTest, RowCacheHitTest) {
     std::string key = "test_key";
     std::string val_str = "test_value";
@@ -73,6 +76,12 @@ TEST_F(CacheTest, RowCacheHitTest) {
     ASSERT_EQ(gresp2.value().content(), val_str);
 }
 
+/**
+ * @brief Verifies cache invalidation on Put and Delete.
+ *
+ * Ensures Get reflects updated values after Put and returns NOT_FOUND after Delete,
+ * demonstrating invalidation or refresh of cached entries.
+ */
 TEST_F(CacheTest, RowCacheInvalidationTest) {
     std::string key = "test_key";
     
@@ -136,6 +145,9 @@ TEST_F(CacheTest, RowCacheInvalidationTest) {
     }
 }
 
+/**
+ * @brief Stress-fills the cache to trigger size-based eviction and validates retrieval still works.
+ */
 TEST_F(CacheTest, EvictionTestMB) {
     // Fill cache beyond its 1MB limit
     // Each entry is roughly key(4) + value(10000) = 10004 bytes + overhead
@@ -177,6 +189,9 @@ TEST_F(CacheTest, EvictionTestMB) {
     }
 }
 
+/**
+ * @brief Verifies applying cache configuration at runtime and basic cache usage under that config.
+ */
 TEST_F(CacheTest, ConfigTest) {
     CacheConfig config;
     config.set_enabled(true);

@@ -25,6 +25,9 @@ protected:
     std::unique_ptr<WatzupServer> server;
 };
 
+/**
+ * @brief Verifies Watzup server lifecycle (Initialize, Run, Stop).
+ */
 TEST_F(WatzupServerTest, LifecycleTest) {
     auto status = server->Initialize();
     ASSERT_TRUE(status.ok()) << status.message();
@@ -35,6 +38,9 @@ TEST_F(WatzupServerTest, LifecycleTest) {
     if (t.joinable()) t.join();
 }
 
+/**
+ * @brief Verifies that the Watzup RPC service responds to a basic Get request.
+ */
 TEST_F(WatzupServerTest, RPCServiceTest) {
     auto status = server->Initialize();
     ASSERT_TRUE(status.ok()) << status.message();

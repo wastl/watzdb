@@ -19,13 +19,13 @@ namespace watzdb {
 
 class WatzletRaftNode : public raft::RaftNode {
 public:
-    WatzletRaftNode(const raft::RaftConfig& config, rocksdb::DB* db)
-        : raft::RaftNode(config), db_(db) {}
+    WatzletRaftNode(const raft::RaftConfig& config, WatzletServiceImpl* service)
+        : raft::RaftNode(config), service_(service) {}
 
     absl::Status ApplyEntry(const RaftAppLogEntry& entry) override;
 
 private:
-    rocksdb::DB* db_;
+    WatzletServiceImpl* service_;
 };
 
 /**

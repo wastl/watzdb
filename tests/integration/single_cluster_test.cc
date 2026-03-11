@@ -60,6 +60,12 @@ protected:
     std::vector<std::string> watzlet_db_paths;
 };
 
+/**
+ * @brief Integration test for a single WatzDB cluster with Watzmann and multiple Watzlets.
+ *
+ * Verifies that Watzlets can register with Watzmann, and that clients can find the
+ * leader Watzlet for a given key via Watzmann and perform basic Put/Get operations.
+ */
 TEST_F(SingleClusterIntegrationTest, ClusterStartupAndBasicPutGet) {
     ASSERT_NE(watzmann_server, nullptr);
     ASSERT_EQ(watzlet_servers.size(), 5);

@@ -141,7 +141,7 @@ private:
     void CreateWatzmannStub(int32_t cluster_id);
     Watzlet::StubInterface* GetWatzletStub(const std::string& address, ClusterStubs& stubs);
 
-    LookupResponse LookupKey(const std::string& key, int32_t cluster_id);
+    LookupResponse LookupKey(const std::string& key, int32_t cluster_id, const std::string& table = "");
     void PopulateTrace(RequestTrace* trace);
 
     std::string HostForAdvertise();

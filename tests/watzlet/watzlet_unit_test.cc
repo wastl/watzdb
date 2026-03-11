@@ -46,6 +46,9 @@ protected:
     std::unique_ptr<WatzletServiceImpl> service;
 };
 
+/**
+ * @brief Verifies that a leader Watzlet triggers periodic registration with Watzmann.
+ */
 TEST_F(WatzletMockTest, RegisterCall) {
     ON_CALL(*mock_raft, isLeader()).WillByDefault(Return(true));
     RegisterWatzletResponse resp;
@@ -60,6 +63,9 @@ TEST_F(WatzletMockTest, RegisterCall) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 }
 
+/**
+ * @brief Verifies Put returns a redirect when Watzlet is not leader for the shard.
+ */
 TEST_F(WatzletMockTest, RaftLeaderCheck) {
     // When not leader, Put should return LEADER_REDIRECT with optional leader hint
     EXPECT_CALL(*mock_raft, isLeader()).WillRepeatedly(Return(false));
@@ -86,6 +92,9 @@ TEST_F(WatzletMockTest, RaftLeaderCheck) {
     EXPECT_EQ(presp.status().code(), Status::LEADER_REDIRECT);
 }
 
+/**
+ * @brief Verifies that a role change to leader triggers a registration report.
+ */
 TEST_F(WatzletMockTest, RoleChangeTriggersReport) {
     std::function<void(nuraft::srv_role)> role_callback;
     

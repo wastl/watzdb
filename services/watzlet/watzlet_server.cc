@@ -24,7 +24,9 @@ namespace watzdb {
     absl::Status WatzletRaftNode::ApplyEntry(const RaftAppLogEntry& entry) {
         // Witness nodes should not apply data mutations to RocksDB, but still keep RAFT logs.
         if (config_.is_witness) return absl::OkStatus();
-        if (!db_) return absl::FailedPreconditionError("DB not set");
+        if (!service_) return absl::FailedPreconditionError("Service not set");
+        rocksdb::DB* db = service_->GetDb();
+        if (!db) return absl::FailedPreconditionError("DB not set");
 
         rocksdb::WriteOptions wo;
         rocksdb::Status s;
@@ -32,28 +34,38 @@ namespace watzdb {
         case RaftAppLogEntry::PUT: {
             std::string serialized_value;
             entry.put().value().SerializeToString(&serialized_value);
-            s = db_->Put(wo, entry.put().key(), serialized_value);
+            auto* cf = service_->GetOrCreateColumnFamily(entry.put().table());
+            if (!cf) return absl::InternalError("Failed to get/create column family");
+            s = db->Put(wo, cf, entry.put().key(), serialized_value);
             break;
         }
         case RaftAppLogEntry::WRITE_BATCH: {
             rocksdb::WriteBatch batch;
+            auto* cf = service_->GetOrCreateColumnFamily(entry.write_batch().table());
+            if (!cf) return absl::InternalError("Failed to get/create column family");
             for (const auto& put : entry.write_batch().puts()) {
                 std::string serialized_value;
                 put.value().SerializeToString(&serialized_value);
-                batch.Put(put.key(), serialized_value);
+                batch.Put(cf, put.key(), serialized_value);
             }
             for (const auto& del : entry.write_batch().deletes()) {
-                batch.Delete(del);
+                batch.Delete(cf, del);
             }
-            s = db_->Write(wo, &batch);
+            s = db->Write(wo, &batch);
             break;
         }
-        case RaftAppLogEntry::DELETE:
-            s = db_->Delete(wo, entry.delete_().key());
+        case RaftAppLogEntry::DELETE: {
+            auto* cf = service_->GetOrCreateColumnFamily(entry.delete_().table());
+            if (!cf) return absl::InternalError("Failed to get/create column family");
+            s = db->Delete(wo, cf, entry.delete_().key());
             break;
-        case RaftAppLogEntry::DELETE_RANGE:
-            s = db_->DeleteRange(wo, db_->DefaultColumnFamily(), entry.delete_range().start_key(), entry.delete_range().end_key());
+        }
+        case RaftAppLogEntry::DELETE_RANGE: {
+            auto* cf = service_->GetOrCreateColumnFamily(entry.delete_range().table());
+            if (!cf) return absl::InternalError("Failed to get/create column family");
+            s = db->DeleteRange(wo, cf, entry.delete_range().start_key(), entry.delete_range().end_key());
             break;
+        }
         default:
             return absl::InvalidArgumentError("Unknown commit type");
         }
@@ -152,7 +164,7 @@ absl::Status WatzletServer::Initialize() {
         raft::RaftConfig raft_cfg = raft::CreateRaftConfig(absl::StrFormat("Watzlet_S%d", loc2.shard_id), loc2.watzlet_index, config_.raft());
         raft_cfg.registry = registry_;
         raft_cfg.is_witness = (config_.role() == WatzletConfig::WITNESS);
-        raft_node_ = std::make_unique<WatzletRaftNode>(raft_cfg, service_->GetDb());
+        raft_node_ = std::make_unique<WatzletRaftNode>(raft_cfg, service_.get());
         service_->SetRaftNode(raft_node_.get());
         auto status = raft_node_->Initialize();
         if (!status.ok()) {
