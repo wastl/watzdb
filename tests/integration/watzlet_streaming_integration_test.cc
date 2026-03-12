@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 #include <grpcpp/grpcpp.h>
-#include <filesystem>
-#include "services/watzlet/watzlet_service.h"
+#include "tests/integration/test_utils.h"
 #include "watzlet.grpc.pb.h"
 
 namespace watzdb {
@@ -9,38 +8,27 @@ namespace watzdb {
 class StreamingTest : public ::testing::Test {
 protected:
     void SetUp() override {
-        db_path = "/tmp/streaming_test_db";
-        std::filesystem::remove_all(db_path);
-        rocksdb::Options options;
-        options.create_if_missing = true;
-        rocksdb::DB* db_raw;
-        rocksdb::DB::Open(options, db_path, &db_raw);
-        db.reset(db_raw);
-        
-        service = std::make_unique<WatzletServiceImpl>(std::move(db), 0, 3, 5, std::vector<std::string>{}, 0);
-        service->SetLeaderForTests(true);
+        InProcessCluster::ClusterOptions options;
+        options.num_watzmann = 0;
+        options.num_shards = 1;
+        options.watzlets_per_shard = 1;
+        options.num_watzup = 0;
+        options.base_port = 50700;
+        options.base_dir = "/tmp/streaming_test_db_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
+        options.use_raft = false;
 
-        grpc::ServerBuilder builder;
-        builder.AddListeningPort("127.0.0.1:50071", grpc::InsecureServerCredentials());
-        builder.RegisterService(service.get());
-        server = builder.BuildAndStart();
-        
-        channel = grpc::CreateChannel("127.0.0.1:50071", grpc::InsecureChannelCredentials());
-        stub = Watzlet::NewStub(channel);
+        cluster = std::make_unique<InProcessCluster>(options);
+        cluster->Start();
+
+        cluster->GetWatzlet(0, 0, 0)->GetService()->SetLeaderForTests(true);
     }
 
     void TearDown() override {
-        server->Shutdown();
-        service.reset();
-        std::filesystem::remove_all(db_path);
+        if (cluster) cluster->Stop();
+        cluster.reset();
     }
 
-    std::string db_path;
-    std::unique_ptr<rocksdb::DB> db;
-    std::unique_ptr<WatzletServiceImpl> service;
-    std::unique_ptr<grpc::Server> server;
-    std::shared_ptr<grpc::Channel> channel;
-    std::unique_ptr<Watzlet::Stub> stub;
+    std::unique_ptr<InProcessCluster> cluster;
 };
 
 // Helper to find a key for shard 0
@@ -64,6 +52,9 @@ std::string GetKeyForShard0(int i) {
  * and that values are retrievable afterward via Get.
  */
 TEST_F(StreamingTest, WriteBatchStreaming) {
+    auto channel = grpc::CreateChannel(cluster->GetWatzletAddress(0, 0, 0), grpc::InsecureChannelCredentials());
+    auto stub = Watzlet::NewStub(channel);
+
     grpc::ClientContext context;
     WriteBatchResponse response;
     auto writer = stub->WriteBatch(&context, &response);
@@ -93,11 +84,11 @@ TEST_F(StreamingTest, WriteBatchStreaming) {
 
 /**
  * @brief Verifies server-streaming Scan RPC from Watzlet.
- *
- * Writes a set of keys and then performs a range scan, asserting that
- * at least one page of results is returned and the stream completes OK.
  */
 TEST_F(StreamingTest, ScanStreaming) {
+    auto channel = grpc::CreateChannel(cluster->GetWatzletAddress(0, 0, 0), grpc::InsecureChannelCredentials());
+    auto stub = Watzlet::NewStub(channel);
+
     // Put some data via RPC
     for (int i = 0; i < 50; ++i) {
         grpc::ClientContext ctx;
@@ -110,20 +101,22 @@ TEST_F(StreamingTest, ScanStreaming) {
         ASSERT_EQ(resp.status().code(), Status::OK);
     }
 
-    grpc::ClientContext context;
-    ScanRequest request;
-    request.set_start_key("a");
-    request.set_end_key("z");
-    auto reader = stub->Scan(&context, request);
-    
-    ScanResponse resp;
-    int total = 0;
-    while (reader->Read(&resp)) {
-        total += resp.kvs_size();
+    {
+        grpc::ClientContext context;
+        ScanRequest request;
+        request.set_start_key("a");
+        request.set_end_key("z");
+        auto reader = stub->Scan(&context, request);
+        
+        ScanResponse resp;
+        int total = 0;
+        while (reader->Read(&resp)) {
+            total += resp.kvs_size();
+        }
+        auto s = reader->Finish();
+        ASSERT_TRUE(s.ok());
+        ASSERT_GT(total, 0);
     }
-    auto s = reader->Finish();
-    ASSERT_TRUE(s.ok());
-    ASSERT_GT(total, 0);
 }
 
 } // namespace watzdb

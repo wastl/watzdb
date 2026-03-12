@@ -32,6 +32,7 @@ WatzletServiceImpl::WatzletServiceImpl(std::unique_ptr<rocksdb::DB> db, int32_t 
 }
 
 WatzletServiceImpl::~WatzletServiceImpl() {
+    WaitForActiveReactors();
     stop_reporting_.store(true);
     report_cv_.notify_all();
     if (reporting_thread_.joinable()) reporting_thread_.join();
@@ -453,10 +454,27 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::DeleteRange(grpc::CallbackServerCo
 }
 
 grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackServerContext* context, const ScanRequest* request) {
+    if (!db_) {
+        class FailedScanReactor : public grpc::ServerWriteReactor<ScanResponse> {
+        public:
+            FailedScanReactor() {
+                ScanResponse resp;
+                resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+                resp.mutable_status()->set_message("DB not initialized");
+                StartWrite(&resp);
+                Finish(grpc::Status::OK);
+            }
+            void OnWriteDone(bool ok) override {}
+            void OnDone() override { delete this; }
+        };
+        return new FailedScanReactor();
+    }
+    
     class ScanReactor : public grpc::ServerWriteReactor<ScanResponse> {
     public:
         ScanReactor(rocksdb::DB* db, const ScanRequest* request, WatzletServiceImpl* service)
-            : db_(db), request_(request), service_(service) {
+            : db_(db), request_(request), service_(service), it_(nullptr) {
+            service_->AddActiveReactor(this);
             if (service_->GetRole() == WatzletConfig::WITNESS) {
                 ScanResponse resp;
                 resp.mutable_status()->set_code(Status::LEADER_REDIRECT);
@@ -476,7 +494,7 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
                 Finish(grpc::Status::OK);
                 return;
             }
-            it_.reset(db_->NewIterator(rocksdb::ReadOptions(), cf));
+            it_ = std::unique_ptr<rocksdb::Iterator>(db_->NewIterator(rocksdb::ReadOptions(), cf));
             it_->Seek(request_->start_key());
             Next();
         }
@@ -489,10 +507,14 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
             }
         }
 
-        void OnDone() override { delete this; }
+        void OnDone() override {
+            service_->RemoveActiveReactor(this);
+            delete this; 
+        }
 
     private:
         void Next() {
+            if (!it_) return; // Extra safety check
             response_.Clear();
             int count = 0;
             while (it_->Valid() && it_->key().ToString() <= request_->end_key() && count < 100) {
@@ -539,6 +561,7 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzletServiceImpl::WriteBatch(grpc:
     public:
         WriteBatchReactor(WatzletServiceImpl* service, WriteBatchResponse* response, std::chrono::steady_clock::time_point start)
             : service_(service), response_(response), start_(start) {
+            service_->AddActiveReactor(this);
             if (!service_->IsLeader()) {
                 response_->mutable_status()->set_code(Status::LEADER_REDIRECT);
                 Finish(grpc::Status::OK);
@@ -561,7 +584,10 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzletServiceImpl::WriteBatch(grpc:
             }
         }
 
-        void OnDone() override { delete this; }
+        void OnDone() override {
+            service_->RemoveActiveReactor(this);
+            delete this; 
+        }
 
     private:
         void Process() {
@@ -924,6 +950,26 @@ void WatzletServiceImpl::ReportToWatzmann() {
             constexpr int max_retry_delay_ms = 5000;
             retry_delay_ms = std::min(max_retry_delay_ms, retry_delay_ms * 2);
         }
+    }
+}
+
+void WatzletServiceImpl::AddActiveReactor(void* reactor) {
+    std::lock_guard<std::mutex> lock(reactor_mutex_);
+    active_reactors_[reactor] = true;
+}
+
+void WatzletServiceImpl::RemoveActiveReactor(void* reactor) {
+    {
+        std::lock_guard<std::mutex> lock(reactor_mutex_);
+        active_reactors_.erase(reactor);
+    }
+    reactor_cv_.notify_all();
+}
+
+void WatzletServiceImpl::WaitForActiveReactors() {
+    std::unique_lock<std::mutex> lock(reactor_mutex_);
+    if (!reactor_cv_.wait_for(lock, std::chrono::seconds(5), [this] { return active_reactors_.empty(); })) {
+        LOG(WARNING) << "Watzlet S" << shard_id_ << ":W" << watzlet_index_ << " timed out waiting for active reactors during shutdown. " << active_reactors_.size() << " remaining.";
     }
 }
 

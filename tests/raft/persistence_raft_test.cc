@@ -46,12 +46,8 @@ protected:
 
 /**
  * @brief Tests the Raft node's ability to persist logs to disk and recover them.
- *
- * This test initializes a Raft node in DISK mode, appends an entry, shuts down the node,
- * and then restarts it to verify that the log file persists and the node can 
- * continue appending new entries from the correct log index.
  */
-TEST_F(RaftPersistenceTest, DiskPersistenceAndRecovery) {
+TEST_F(RaftPersistenceTest, DiskPersistence_SaveAndRecover_Success) {
     std::string log_path = test_dir_ + "/raft_log_1.bin";
     
     RaftConfig cfg;
@@ -101,12 +97,6 @@ TEST_F(RaftPersistenceTest, DiskPersistenceAndRecovery) {
         auto node = std::make_unique<TestRaftNode>(cfg);
         ASSERT_TRUE(node->Initialize().ok());
         
-        // NuRaft should reload logs through StateManager -> LogStore
-        // Since we are TestRaftNode, ApplyEntry only happens for NEW entries.
-        // BUT, the LogStore should have the entries.
-        // We can't easily check LogStore content without exposing it.
-        // However, we can check if next_slot() is correct if we had access.
-        
         // Let's try to append another entry and see if it continues from correct index.
         bool leader = false;
         for (int i = 0; i < 50; ++i) {
@@ -122,7 +112,7 @@ TEST_F(RaftPersistenceTest, DiskPersistenceAndRecovery) {
 
         ASSERT_TRUE(node->SendEntry(entry2).ok());
         
-        // Wait for apply. If recovery worked, this should be index 2 (or higher if there were config entries).
+        // Wait for apply.
         bool applied = false;
         for (int i = 0; i < 50; ++i) {
             if (!node->GetAppliedEntries().empty()) { applied = true; break; }

@@ -481,6 +481,7 @@ namespace watzdb {
     }
 
     bool WatzmannServiceImpl::IsLeader() {
+        if (is_leader_for_tests_) return true;
         return !raft_node_ || raft_node_->isLeaderInQuorum();
     }
 
@@ -488,11 +489,13 @@ namespace watzdb {
                                                           const LookupRequest* request, LookupResponse* response) {
         auto start = std::chrono::steady_clock::now();
 
+        std::string table_prefix = request->table().empty() ? "" : request->table() + ":";
+        std::string prefix_base = table_prefix + request->key();
         std::string prefix;
-        if (request->key().size() < (size_t)prefix_len_) {
-            prefix = request->key();
+        if (prefix_base.size() < (size_t)prefix_len_) {
+            prefix = prefix_base;
         } else {
-            prefix = request->key().substr(0, prefix_len_);
+            prefix = prefix_base.substr(0, prefix_len_);
         }
         size_t hash = std::hash<std::string>{}(prefix);
         if (num_shards_ <= 0) {
@@ -505,15 +508,19 @@ namespace watzdb {
         }
         int32_t shard_id = (int32_t)(hash % num_shards_);
 
-        LOG(INFO) << "Watzmann: Lookup for key " << request->key() << " in table " << request->table() << " (hash=" << hash << ", shard=" << shard_id << ")";
+        LOG(INFO) << "Watzmann: Lookup for key " << request->key() << " in table " << request->table() << " (prefix=" << prefix << ", hash=" << hash << ", shard=" << shard_id << ")";
         std::lock_guard<std::mutex> lock(mutex_);
         auto it = leaders_.find(shard_id);
         response->set_shard_id(shard_id);
 
         // Always add followers for this shard if they exist, but skip witnesses
+        bool found_any = false;
         for (const auto& [addr, info] : watzlets_) {
-            if (info.shard_id == shard_id && !info.is_leader && info.role != "WITNESS") {
-                response->add_follower_addresses(info.grpc_address);
+            if (info.shard_id == shard_id) {
+                found_any = true;
+                if (!info.is_leader && info.role != "WITNESS") {
+                    response->add_follower_addresses(info.grpc_address);
+                }
             }
         }
 
@@ -523,7 +530,11 @@ namespace watzdb {
             response->mutable_status()->set_code(Status::OK);
         } else {
             response->mutable_status()->set_code(Status::NOT_FOUND);
-            response->mutable_status()->set_message("No leader for shard");
+            if (found_any) {
+                response->mutable_status()->set_message("No leader for shard, but followers are present");
+            } else {
+                response->mutable_status()->set_message("No watzlets found for shard");
+            }
         }
 
         auto end = std::chrono::steady_clock::now();

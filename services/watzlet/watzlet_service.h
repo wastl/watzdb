@@ -166,6 +166,10 @@ public:
     /** @brief Set the Prometheus registry for metrics. */
     void SetRegistry(std::shared_ptr<prometheus::Registry> registry);
 
+    void AddActiveReactor(void* reactor);
+    void RemoveActiveReactor(void* reactor);
+    void WaitForActiveReactors();
+
 private:
     void PopulateTrace(RequestTrace* trace);
     grpc::Status PutInternal(grpc::ServerContext* context, const PutRequest* request, PutResponse* response);
@@ -224,6 +228,9 @@ private:
     prometheus::Gauge* cache_items_gauge_ = nullptr;
     CacheConfig cache_config_;
     std::chrono::steady_clock::time_point last_cache_stats_log_;
+    std::map<void*, bool> active_reactors_;
+    std::mutex reactor_mutex_;
+    std::condition_variable reactor_cv_;
 };
 
 } // namespace watzdb

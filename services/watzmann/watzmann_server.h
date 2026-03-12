@@ -89,6 +89,9 @@ public:
     /** @brief Set the directory for logs (access.log). */
     void SetLogDirectory(const std::string& log_dir);
 
+    /** @brief Get the underlying service (for testing). */
+    WatzmannServiceImpl* GetService() { return service_.get(); }
+
 private:
     void StartHttpServer();
 

@@ -280,6 +280,7 @@ enable_testing()
 find_package(GTest REQUIRED)
 
 set(TEST_COMMON_SRCS
+        tests/integration/test_utils.cc
         services/watzlet/watzlet_service.cc
         services/watzmann/watzmann_service.cc
         services/watzup/watzup_service.cc
@@ -322,52 +323,61 @@ add_watz_test_target(ConfigTests tests/config/config_utils_test.cc)
 
 # RaftTests
 add_watz_test_target(RaftTests
-        tests/raft/log_store_test.cc
-        tests/raft/state_machine_test.cc
-        tests/raft/state_manager_test.cc
-        tests/raft/raft_node_test.cc
-        tests/raft/raft_integration_test.cc
-        tests/raft/raft_persistence_test.cc
-        tests/raft/raft_corner_test.cc
-        tests/raft/raft_snapshot_test.cc
-        tests/raft/raft_stress_test.cc
+        tests/raft/log_store_raft_test.cc
+        tests/raft/state_machine_raft_test.cc
+        tests/raft/state_manager_raft_test.cc
+        tests/raft/node_raft_test.cc
+        tests/raft/cluster_raft_test.cc
+        tests/raft/persistence_raft_test.cc
+        tests/raft/corner_raft_test.cc
+        tests/raft/snapshot_raft_test.cc
+        tests/raft/stress_raft_test.cc
 )
 
 # StatusTests
-add_watz_test_target(StatusTests tests/status/status_test.cc)
+add_watz_test_target(StatusTests tests/status/status_codes_unit_test.cc)
 
 # CacheTests
 add_watz_test_target(CacheTests tests/common/cache_test.cc)
 
 # WatzmannTests
 add_watz_test_target(WatzmannTests
-        tests/watzmann/watzmann_unit_test.cc
-        tests/watzmann/watzmann_web_test.cc
-        tests/watzmann/watzmann_test.cc
+        tests/watzmann/watzmann_service_unit_test.cc
+        tests/watzmann/watzmann_web_unit_test.cc
+        tests/watzmann/watzmann_core_unit_test.cc
 )
 
 # WatzletTests
 add_watz_test_target(WatzletTests
-        tests/watzlet/watzlet_test.cc
-        tests/watzlet/watzlet_unit_test.cc
-        tests/watzlet/watzlet_extra_test.cc
-        tests/watzlet/watzlet_witness_test.cc
+        tests/watzlet/watzlet_core_unit_test.cc
+        tests/watzlet/watzlet_service_unit_test.cc
+        tests/watzlet/watzlet_extra_unit_test.cc
+        tests/watzlet/watzlet_witness_unit_test.cc
 )
 
 # WatzupTests
 add_watz_test_target(WatzupTests
-        tests/watzup/watzup_unit_test.cc
-        tests/watzup/watzup_test.cc
-        tests/watzup/watzup_rest_test.cc
+        tests/watzup/watzup_service_unit_test.cc
+        tests/watzup/watzup_core_unit_test.cc
+        tests/watzup/watzup_rest_unit_test.cc
 )
 
 # IntegrationTests
-add_watz_test_target(IntegrationTests
-        tests/integration/single_cluster_test.cc
-        tests/integration/multi_cluster_test.cc
-        tests/integration/streaming_test.cc
-        tests/integration/watzmann_raft_test.cc
-        tests/integration/watzmann_multi_node_test.cc
-        tests/integration/health_check_test.cc
-        tests/integration/table_test.cc
+set(INTEGRATION_TEST_SRCS
+        tests/integration/watzdb_single_cluster_integration_test.cc
+        tests/integration/watzdb_multi_cluster_integration_test.cc
+        tests/integration/watzmann_basic_integration_test.cc
+        tests/integration/watzmann_raft_integration_test.cc
+        tests/integration/health_check_integration_test.cc
+        tests/integration/table_isolation_integration_test.cc
+        tests/integration/watzup_basic_integration_test.cc
+        tests/integration/watzdb_reliability_integration_test.cc
 )
+
+foreach(src ${INTEGRATION_TEST_SRCS})
+    get_filename_component(name_base ${src} NAME_WE)
+    add_watz_test_target(${name_base} ${src})
+endforeach()
+
+# Special targets for streaming and other heavy tests
+add_watz_test_target(WatzletStreamingIntegrationTests tests/integration/watzlet_streaming_integration_test.cc)

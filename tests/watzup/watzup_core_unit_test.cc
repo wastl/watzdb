@@ -28,7 +28,7 @@ protected:
 /**
  * @brief Verifies Watzup server lifecycle (Initialize, Run, Stop).
  */
-TEST_F(WatzupServerTest, LifecycleTest) {
+TEST_F(WatzupServerTest, Lifecycle_InitializeRunStop_Success) {
     auto status = server->Initialize();
     ASSERT_TRUE(status.ok()) << status.message();
     
@@ -41,7 +41,7 @@ TEST_F(WatzupServerTest, LifecycleTest) {
 /**
  * @brief Verifies that the Watzup RPC service responds to a basic Get request.
  */
-TEST_F(WatzupServerTest, RPCServiceTest) {
+TEST_F(WatzupServerTest, RPCService_BasicGet_ReturnsOk) {
     auto status = server->Initialize();
     ASSERT_TRUE(status.ok()) << status.message();
     

@@ -64,6 +64,9 @@ public:
     /** @brief Set the directory for logs (access.log). */
     void SetLogDirectory(const std::string& log_dir);
 
+    /** @brief Get the underlying service (for testing). */
+    WatzletServiceImpl* GetService() { return service_.get(); }
+
 private:
     WatzletConfig config_;
     GlobalConfig global_config_;

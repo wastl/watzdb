@@ -120,6 +120,9 @@ public:
     /** @brief Import a snapshot to restore service state. */
     void ImportSnapshot(const std::string& data);
 
+    /** @brief Set whether this node is leader (for testing). */
+    void SetLeaderForTests(bool is_leader) { is_leader_for_tests_ = is_leader; }
+
 private:
     void RecordMetrics(const std::string& method, const std::string& status, double latency_ms);
 
@@ -134,6 +137,8 @@ private:
     std::condition_variable cleanup_cv_;
     std::mutex cleanup_mutex_;
     std::atomic<bool> stop_cleanup_{false};
+
+    bool is_leader_for_tests_ = false;
 
     std::mutex join_mutex_;
     std::atomic<bool> join_in_progress_{false};

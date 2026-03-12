@@ -24,12 +24,8 @@ public:
 
 /**
  * @brief Verifies basic status HTTP server behavior and a custom module.
- *
- * Ensures the root URL redirects to /status, that a custom StatusModule can be
- * registered and serves both HTML and JSON correctly, and that module data
- * updates are invoked.
  */
-TEST_F(StatusTestBase, BasicServerTest) {
+TEST_F(StatusTestBase, HttpServer_BasicModuleRegistration_ServesCorrectContent) {
     config_.set_port(8081);
     HttpServer server("Test Status", config_);
     auto status_pages = std::make_shared<StatusHttpModule>("Test Status");
@@ -72,15 +68,13 @@ TEST_F(StatusTestBase, BasicServerTest) {
 /**
  * @brief Verifies that multiple modules can be added and served.
  */
-TEST_F(StatusTestBase, MultipleModulesTest) {
+TEST_F(StatusTestBase, StatusHttpModule_MultipleModules_Success) {
     config_.set_port(8082);
     HttpServer server("Test Status", config_);
     auto status_pages = std::make_shared<StatusHttpModule>("Test Status");
     
     auto mod1 = std::make_shared<MockModule>();
     auto mod2 = std::make_shared<MockModule>();
-    // We can't easily change ID of MockModule without making it configurable, 
-    // but for this test we just want to see if multiple can be added.
     status_pages->AddModule(mod1);
     status_pages->AddModule(mod2);
     server.RegisterModule(status_pages);
@@ -99,7 +93,7 @@ TEST_F(StatusTestBase, MultipleModulesTest) {
 /**
  * @brief Verifies that built-in modules (System, Threads, Raft) serve expected content.
  */
-TEST_F(StatusTestBase, BuiltinModulesServeCorrectContent) {
+TEST_F(StatusTestBase, BuiltinModules_StandardModules_ServeExpectedTags) {
     config_.set_port(8083);
     HttpServer server("Test Status", config_);
     auto status_pages = std::make_shared<StatusHttpModule>("Test Status");
@@ -141,7 +135,7 @@ TEST_F(StatusTestBase, BuiltinModulesServeCorrectContent) {
 /**
  * @brief Verifies that the Prometheus metrics endpoint is exposed and CORS headers are present.
  */
-TEST_F(StatusTestBase, MetricsEndpointTest) {
+TEST_F(StatusTestBase, PrometheusHttpModule_MetricsEndpoint_ExposedWithCors) {
     config_.set_port(8084);
     HttpServer server("Test Status", config_);
     

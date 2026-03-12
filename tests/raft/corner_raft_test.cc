@@ -30,20 +30,22 @@ private:
     std::vector<RaftAppLogEntry> applied_entries_;
 };
 
-class RaftCornerCaseTest : public ::testing::Test {
+class RaftCornerTest : public ::testing::Test {
 protected:
     void SetUp() override {
-        std::filesystem::remove_all("raft_corner_test_data");
-        std::filesystem::create_directory("raft_corner_test_data");
+        test_dir_ = "raft_corner_test_data";
+        std::filesystem::remove_all(test_dir_);
+        std::filesystem::create_directory(test_dir_);
     }
 
     void TearDown() override {
         for (auto& node : nodes_) if (node) node->Shutdown();
         nodes_.clear();
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        std::filesystem::remove_all("raft_corner_test_data");
+        std::filesystem::remove_all(test_dir_);
     }
 
+    std::string test_dir_;
     std::vector<std::unique_ptr<TestRaftNode>> nodes_;
 
     void CreateCluster(int num_nodes, int base_port = 13000, bool auto_forwarding = true) {
@@ -84,10 +86,10 @@ protected:
     }
 };
 
-    /**
-     * @brief Verifies that a node cannot join a cluster by pointing its seed endpoint to a non-leader.
-     */
-    TEST_F(RaftCornerCaseTest, JoinNonLeaderFails) {
+/**
+ * @brief Verifies that a node cannot join a cluster by pointing its seed endpoint to a non-leader.
+ */
+TEST_F(RaftCornerTest, JoinCluster_ViaNonLeader_Fails) {
     CreateCluster(2, 13000, false); // Disable auto-forwarding
     // Node 2 is follower. Try to join Node 3 via Node 2.
     RaftConfig cfg3;
@@ -105,27 +107,18 @@ protected:
     EXPECT_TRUE(status.message().find("Not the leader") != std::string::npos || status.message().find("not leader") != std::string::npos);
 }
 
-    /**
-     * @brief Verifies that sending an entry to a follower fails when auto-forwarding is disabled.
-     */
-    TEST_F(RaftCornerCaseTest, SendEntryToFollowerFails) {
-    CreateCluster(2);
+/**
+ * @brief Verifies that sending an entry to a follower fails when auto-forwarding is disabled.
+ */
+TEST_F(RaftCornerTest, SendEntryToFollowerFailsWithoutForwarding) {
+    CreateCluster(2, 14000, false); 
+
     RaftAppLogEntry entry;
     entry.set_type(RaftAppLogEntry::PUT);
     entry.mutable_put()->set_key("key");
     entry.mutable_put()->mutable_value()->set_content("val");
 
-    // nodes_[1] is follower.
-    // NOTE: By default auto_forwarding is ON in our RaftNode, so SendEntry to follower
-    // will succeed (it is forwarded to leader). We need to check the config to ensure
-    // we test the non-forwarding case if we want an error.
-    
-    // Disable auto-forwarding on Node 2 to test the failure
-    // We'd need to recreate the cluster with auto_forwarding = false
-    nodes_.clear();
-    CreateCluster(2, 14000, false); 
-
-    // nodes_[1] is follower again, now with auto_forwarding = false
+    // nodes_[1] is follower, now with auto_forwarding = false
     auto status = nodes_[1]->SendEntry(entry);
     ASSERT_FALSE(status.ok());
     EXPECT_EQ(status.code(), absl::StatusCode::kFailedPrecondition);

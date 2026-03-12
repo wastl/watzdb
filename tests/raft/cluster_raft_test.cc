@@ -31,7 +31,7 @@ private:
     std::vector<RaftAppLogEntry> applied_entries_;
 };
 
-class RaftCommonTest : public ::testing::Test {
+class RaftClusterTest : public ::testing::Test {
 protected:
     void SetUp() override {
         static std::once_flag init_log;
@@ -104,8 +104,6 @@ protected:
         for (int attempt = 0; attempt < 100; ++attempt) {
             int ready_count = 0;
             for (auto& node : nodes_) {
-                // Since we can't easily check config size anymore without exposing nuraft, 
-                // we can just check if they are all responsive and have some status.
                 if (!node->GetStatus().role.empty()) {
                     ready_count++;
                 }
@@ -127,7 +125,10 @@ protected:
     }
 };
 
-TEST_F(RaftCommonTest, ReplicationConsistencyLeaderFailoverCatchup) {
+/**
+ * @brief Verifies that replication works correctly and handles failover and catchup.
+ */
+TEST_F(RaftClusterTest, Replication_FailoverAndCatchup_ConsistentAppliedEntries) {
     CreateCluster(3);
     auto leader = GetLeader();
     ASSERT_NE(leader, nullptr);

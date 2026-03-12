@@ -26,7 +26,7 @@ protected:
 /**
  * @brief Verifies Watzmann server lifecycle (Initialize, Run, Stop) with a single-node cluster.
  */
-TEST_F(WatzmannServerTest, LifecycleTest) {
+TEST_F(WatzmannServerTest, Lifecycle_InitializeRunStop_Success) {
     GlobalConfig global_cfg;
     auto* cluster = global_cfg.add_clusters();
     cluster->add_watzmann()->CopyFrom(config_);
@@ -43,7 +43,7 @@ TEST_F(WatzmannServerTest, LifecycleTest) {
 /**
  * @brief Verifies that the Watzmann RPC service accepts a RegisterWatzlet call on a running server.
  */
-TEST_F(WatzmannServerTest, RPCServiceTest) {
+TEST_F(WatzmannServerTest, RPCService_RegisterWatzlet_ReturnsOk) {
     // We need fixed ports for this to work easily without adding GetPort() to server
     config_.mutable_rpc()->set_port(50051);
     config_.mutable_web()->set_port(8083);
