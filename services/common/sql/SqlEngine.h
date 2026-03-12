@@ -160,6 +160,10 @@ private:
     SqlQueryResponse ExecuteSelect(const SelectStatement& stmt,
                                    std::vector<std::string>* contributing_tasks = nullptr);
 
+    /// @brief Execute a SELECT with JOIN using a hash join strategy.
+    SqlQueryResponse ExecuteJoin(const SelectStatement& stmt,
+                                 std::vector<std::string>* contributing_tasks = nullptr);
+
     /**
      * @brief Evaluate an Expression AST against a stored value.
      * @param val  The stored value.

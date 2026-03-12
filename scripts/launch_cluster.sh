@@ -13,7 +13,7 @@ LOG_BASE="/tmp/watzdb_c${CLUSTER_ID}"
 # Generate GlobalConfig textproto
 CONFIG_FILE="/tmp/watzdb_global.textproto"
 cat > $CONFIG_FILE <<EOF
-prefix_len: 3
+prefix_len: 8
 EOF
 
 for c in {0..2}

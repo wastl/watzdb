@@ -19,7 +19,7 @@ inline int Parser::lex()
 {
     int token = d_scanner.lex();
     // For tokens with string semantic values, copy the matched text into d_val_.str
-    if (token == IDENTIFIER || token == NUMBER || token == STRING)
+    if (token == IDENTIFIER || token == NUMBER || token == STRING || token == QUALIFIED_IDENTIFIER)
         d_val_.str = new std::string(d_scanner.matched());
     return token;
 }

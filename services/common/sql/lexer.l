@@ -35,7 +35,16 @@
 [oO][rR]                           return Parser::OR;
 [pP][rR][iI][mM][aA][rR][yY]       return Parser::PRIMARY;
 [kK][eE][yY]                       return Parser::KEY;
+[jJ][oO][iI][nN]                   return Parser::JOIN;
+[oO][nN]                           return Parser::T_ON;
+[iI][nN][nN][eE][rR]               return Parser::INNER;
+[lL][eE][fF][tT]                   return Parser::LEFT;
+[rR][iI][gG][hH][tT]               return Parser::RIGHT;
+[oO][uU][tT][eE][rR]               return Parser::OUTER;
 
+[a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_]*  {
+    return Parser::QUALIFIED_IDENTIFIER;
+}
 [a-zA-Z_][a-zA-Z0-9_]*  {
     return Parser::IDENTIFIER;
 }

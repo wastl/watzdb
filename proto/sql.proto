@@ -29,10 +29,23 @@ message InsertStatement {
   repeated watzdb.Value values = 3;
 }
 
+message JoinClause {
+  enum JoinType {
+    INNER = 0;
+    LEFT = 1;
+    RIGHT = 2;
+  }
+  JoinType join_type = 1;
+  string table_name = 2;       // The joined (right) table
+  string left_column = 3;      // Qualified as "table.column" or plain "column"
+  string right_column = 4;     // Qualified as "table.column" or plain "column"
+}
+
 message SelectStatement {
   string table_name = 1;
-  repeated string columns = 2; // Empty or ["*"] for all
+  repeated string columns = 2; // Empty or ["*"] for all; may be "table.col"
   Expression where_clause = 3;
+  JoinClause join_clause = 4;  // Optional JOIN
 }
 
 message Expression {

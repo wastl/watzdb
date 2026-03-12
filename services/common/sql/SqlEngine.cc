@@ -6,6 +6,8 @@
 #include "SqlParser.h"
 #include <absl/log/log.h>
 #include <cstring>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace watzdb {
 namespace sql {
@@ -39,7 +41,10 @@ SqlQueryResponse SqlEngine::Execute(const std::string& sql_query,
             if (response.status().code() == Status::OK)
                 stats_.total_rows_inserted.fetch_add(1);
         } else if (stmt.has_select()) {
-            response = ExecuteSelect(stmt.select(), contributing_tasks);
+            if (stmt.select().has_join_clause())
+                response = ExecuteJoin(stmt.select(), contributing_tasks);
+            else
+                response = ExecuteSelect(stmt.select(), contributing_tasks);
             stats_.select_count.fetch_add(1);
             stats_.total_rows_returned.fetch_add(response.rows_size());
         } else {
@@ -324,6 +329,287 @@ SqlQueryResponse SqlEngine::ExecuteSelect(const SelectStatement& stmt,
         resp.mutable_status()->set_message(status_text);
     }
 
+    return resp;
+}
+
+// ---------------------------------------------------------------------------
+// Hash Join executor
+// ---------------------------------------------------------------------------
+
+// Helper: strip "table." prefix from a qualified column name.
+static std::string StripTablePrefix(const std::string& col) {
+    auto dot = col.find('.');
+    if (dot != std::string::npos) return col.substr(dot + 1);
+    return col;
+}
+
+// Helper: extract table prefix from a qualified column name (or empty string).
+static std::string ExtractTablePrefix(const std::string& col) {
+    auto dot = col.find('.');
+    if (dot != std::string::npos) return col.substr(0, dot);
+    return "";
+}
+
+SqlQueryResponse SqlEngine::ExecuteJoin(const SelectStatement& stmt,
+                                         std::vector<std::string>* contributing_tasks) {
+    SqlQueryResponse resp;
+    const auto& jc = stmt.join_clause();
+    const std::string& left_table  = stmt.table_name();
+    const std::string& right_table = jc.table_name();
+
+    // Load schemas for both tables.
+    TableSchema left_schema  = GetTableSchema(left_table);
+    TableSchema right_schema = GetTableSchema(right_table);
+    if (left_schema.name().empty()) {
+        resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+        resp.mutable_status()->set_message("Table not found: " + left_table);
+        return resp;
+    }
+    if (right_schema.name().empty()) {
+        resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+        resp.mutable_status()->set_message("Table not found: " + right_table);
+        return resp;
+    }
+
+    // Determine join key columns (strip table prefix).
+    std::string left_join_col  = StripTablePrefix(jc.left_column());
+    std::string right_join_col = StripTablePrefix(jc.right_column());
+
+    // Ensure left_join_col belongs to left table and right_join_col to right table.
+    // If the user wrote them in reverse order, swap.
+    {
+        std::string lp = ExtractTablePrefix(jc.left_column());
+        if (!lp.empty() && lp == right_table) {
+            std::swap(left_join_col, right_join_col);
+        }
+    }
+
+    // Build column type maps.
+    std::map<std::string, Value::ContentType> left_types, right_types;
+    std::string left_pk, right_pk;
+    for (const auto& col : left_schema.columns()) {
+        left_types[col.name()] = col.type();
+        if (col.is_primary_key()) left_pk = col.name();
+    }
+    if (left_pk.empty() && left_schema.columns_size() > 0)
+        left_pk = left_schema.columns(0).name();
+    for (const auto& col : right_schema.columns()) {
+        right_types[col.name()] = col.type();
+        if (col.is_primary_key()) right_pk = col.name();
+    }
+    if (right_pk.empty() && right_schema.columns_size() > 0)
+        right_pk = right_schema.columns(0).name();
+
+    // Resolve output columns.
+    // Columns may be qualified (table.col) or plain (col).
+    // "*" expands to all columns from both tables, prefixed with table name.
+    std::vector<std::string> out_cols;       // display names
+    std::vector<std::string> out_col_table;  // which table each col belongs to
+    std::vector<std::string> out_col_plain;  // plain column name
+
+    bool star = (stmt.columns_size() == 1 && stmt.columns(0) == "*");
+    if (star) {
+        for (const auto& col : left_schema.columns()) {
+            out_cols.push_back(left_table + "." + col.name());
+            out_col_table.push_back(left_table);
+            out_col_plain.push_back(col.name());
+        }
+        for (const auto& col : right_schema.columns()) {
+            out_cols.push_back(right_table + "." + col.name());
+            out_col_table.push_back(right_table);
+            out_col_plain.push_back(col.name());
+        }
+    } else {
+        for (const auto& c : stmt.columns()) {
+            std::string tbl = ExtractTablePrefix(c);
+            std::string plain = StripTablePrefix(c);
+            if (tbl.empty()) {
+                // Infer table from schema.
+                if (left_types.count(plain))       tbl = left_table;
+                else if (right_types.count(plain)) tbl = right_table;
+                else                               tbl = left_table;
+            }
+            out_cols.push_back(c);
+            out_col_table.push_back(tbl);
+            out_col_plain.push_back(plain);
+        }
+    }
+    for (const auto& c : out_cols) resp.add_columns(c);
+
+    // -----------------------------------------------------------------------
+    // Hash Join: build phase — scan right table, hash by right_join_col value.
+    // -----------------------------------------------------------------------
+    // right_hash: join_key_content -> list of (pk_key, {col->Value}) rows
+    using RowMap = std::map<std::string, Value>;
+    std::unordered_map<std::string, std::vector<std::pair<std::string, RowMap>>> right_hash;
+
+    {
+        ScanRequest sreq;
+        sreq.set_column_family(right_table + ":" + right_pk);
+        sreq.set_start_key("");
+        sreq.set_end_key("");
+        std::vector<std::pair<std::string, Value>> kvs;
+        std::string status_text;
+        if (!backend_->Scan(sreq, 100000, kvs, &status_text, contributing_tasks)) {
+            resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+            resp.mutable_status()->set_message("Scan failed on " + right_table + ": " + status_text);
+            return resp;
+        }
+        for (const auto& kv : kvs) {
+            const std::string& pk_val = kv.first;
+            // Fetch the join key column value for this row.
+            GetRequest greq;
+            greq.set_column_family(right_table + ":" + right_join_col);
+            greq.set_key(pk_val);
+            GetResponse gresp;
+            backend_->Get(greq, gresp);
+            if (gresp.status().code() != Status::OK) continue;
+            const std::string& join_key = gresp.value().content();
+
+            // Fetch all needed right columns for this row.
+            RowMap row_vals;
+            for (const auto& col : right_schema.columns()) {
+                GetRequest cr;
+                cr.set_column_family(right_table + ":" + col.name());
+                cr.set_key(pk_val);
+                GetResponse cr_resp;
+                backend_->Get(cr, cr_resp);
+                if (cr_resp.status().code() == Status::OK)
+                    row_vals[col.name()] = cr_resp.value();
+            }
+            right_hash[join_key].emplace_back(pk_val, std::move(row_vals));
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Probe phase — scan left table, probe hash map.
+    // -----------------------------------------------------------------------
+    ScanRequest lreq;
+    lreq.set_column_family(left_table + ":" + left_pk);
+    lreq.set_start_key("");
+    lreq.set_end_key("");
+
+    // Push down WHERE on left table PK if applicable.
+    if (stmt.has_where_clause()) {
+        const auto& where = stmt.where_clause();
+        if (where.has_binary_op() && where.binary_op().op() == BinaryExpression::EQ) {
+            const std::string& wcol = StripTablePrefix(where.binary_op().left().column_name());
+            const std::string& wval = where.binary_op().right().literal().content();
+            std::string wtbl = ExtractTablePrefix(where.binary_op().left().column_name());
+            bool is_left = wtbl.empty() ? left_types.count(wcol) > 0 : (wtbl == left_table);
+            if (is_left && wcol == left_pk) {
+                lreq.set_start_key(wval);
+                lreq.set_end_key(wval + "\x01");
+            }
+        }
+    }
+
+    std::vector<std::pair<std::string, Value>> left_kvs;
+    std::string left_status;
+    if (!backend_->Scan(lreq, 100000, left_kvs, &left_status, contributing_tasks)) {
+        resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+        resp.mutable_status()->set_message("Scan failed on " + left_table + ": " + left_status);
+        return resp;
+    }
+
+    // Track which right-table PKs were matched (for RIGHT JOIN).
+    std::unordered_set<std::string> matched_right_pks;
+
+    for (const auto& lkv : left_kvs) {
+        const std::string& left_pk_val = lkv.first;
+
+        // Fetch left row columns.
+        RowMap left_row;
+        for (const auto& col : left_schema.columns()) {
+            GetRequest cr;
+            cr.set_column_family(left_table + ":" + col.name());
+            cr.set_key(left_pk_val);
+            GetResponse cr_resp;
+            backend_->Get(cr, cr_resp);
+            if (cr_resp.status().code() == Status::OK)
+                left_row[col.name()] = cr_resp.value();
+        }
+
+        // Apply WHERE filter on left row (non-PK conditions).
+        if (stmt.has_where_clause()) {
+            const auto& where = stmt.where_clause();
+            if (where.has_binary_op() && where.binary_op().op() == BinaryExpression::EQ) {
+                const std::string& wcol = StripTablePrefix(where.binary_op().left().column_name());
+                const std::string& wval = where.binary_op().right().literal().content();
+                std::string wtbl = ExtractTablePrefix(where.binary_op().left().column_name());
+                bool is_left = wtbl.empty() ? left_types.count(wcol) > 0 : (wtbl == left_table);
+                if (is_left && wcol != left_pk) {
+                    auto it = left_row.find(wcol);
+                    if (it == left_row.end()) continue;
+                    // Encode the WHERE value to match the stored binary format.
+                    Value encoded;
+                    EncodeValue(wval, left_types.at(wcol), encoded);
+                    if (!ValuesEqual(it->second, encoded)) continue;
+                }
+            }
+        }
+
+        // Get the join key value from the left row.
+        std::string join_key;
+        if (left_join_col == left_pk) {
+            join_key = left_pk_val;
+        } else {
+            auto it = left_row.find(left_join_col);
+            if (it != left_row.end()) join_key = it->second.content();
+        }
+
+        auto hit = right_hash.find(join_key);
+        if (hit != right_hash.end()) {
+            for (const auto& right_entry : hit->second) {
+                matched_right_pks.insert(right_entry.first);
+                auto* row = resp.add_rows();
+                for (size_t i = 0; i < out_col_table.size(); ++i) {
+                    if (out_col_table[i] == left_table) {
+                        auto it2 = left_row.find(out_col_plain[i]);
+                        if (it2 != left_row.end()) *row->add_values() = it2->second;
+                        else row->add_values()->set_content_type(Value::BINARY);
+                    } else {
+                        auto it2 = right_entry.second.find(out_col_plain[i]);
+                        if (it2 != right_entry.second.end()) *row->add_values() = it2->second;
+                        else row->add_values()->set_content_type(Value::BINARY);
+                    }
+                }
+            }
+        } else if (jc.join_type() == JoinClause::LEFT) {
+            // LEFT JOIN: emit left row with NULLs for right columns.
+            auto* row = resp.add_rows();
+            for (size_t i = 0; i < out_col_table.size(); ++i) {
+                if (out_col_table[i] == left_table) {
+                    auto it2 = left_row.find(out_col_plain[i]);
+                    if (it2 != left_row.end()) *row->add_values() = it2->second;
+                    else row->add_values()->set_content_type(Value::BINARY);
+                } else {
+                    row->add_values()->set_content_type(Value::BINARY); // NULL
+                }
+            }
+        }
+    }
+
+    // RIGHT JOIN: emit unmatched right rows with NULLs for left columns.
+    if (jc.join_type() == JoinClause::RIGHT) {
+        for (const auto& bucket : right_hash) {
+            for (const auto& right_entry : bucket.second) {
+                if (matched_right_pks.count(right_entry.first)) continue;
+                auto* row = resp.add_rows();
+                for (size_t i = 0; i < out_col_table.size(); ++i) {
+                    if (out_col_table[i] == right_table) {
+                        auto it2 = right_entry.second.find(out_col_plain[i]);
+                        if (it2 != right_entry.second.end()) *row->add_values() = it2->second;
+                        else row->add_values()->set_content_type(Value::BINARY);
+                    } else {
+                        row->add_values()->set_content_type(Value::BINARY); // NULL
+                    }
+                }
+            }
+        }
+    }
+
+    resp.mutable_status()->set_code(Status::OK);
     return resp;
 }
 
