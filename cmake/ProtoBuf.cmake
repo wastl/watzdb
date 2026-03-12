@@ -10,6 +10,7 @@ set(PROTO_FILES
     ${PROTO_SRC_DIR}/raft.proto
     ${PROTO_SRC_DIR}/config.proto
     ${PROTO_SRC_DIR}/watzup.proto
+    ${PROTO_SRC_DIR}/sql.proto
 )
 
 # Expose protoc path for our custom commands

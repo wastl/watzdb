@@ -489,7 +489,7 @@ namespace watzdb {
                                                           const LookupRequest* request, LookupResponse* response) {
         auto start = std::chrono::steady_clock::now();
 
-        std::string table_prefix = request->table().empty() ? "" : request->table() + ":";
+        std::string table_prefix = request->column_family().empty() ? "" : request->column_family() + ":";
         std::string prefix_base = table_prefix + request->key();
         std::string prefix;
         if (prefix_base.size() < (size_t)prefix_len_) {
@@ -508,7 +508,7 @@ namespace watzdb {
         }
         int32_t shard_id = (int32_t)(hash % num_shards_);
 
-        LOG(INFO) << "Watzmann: Lookup for key " << request->key() << " in table " << request->table() << " (prefix=" << prefix << ", hash=" << hash << ", shard=" << shard_id << ")";
+        LOG(INFO) << "Watzmann: Lookup for key " << request->key() << " in column family " << request->column_family() << " (prefix=" << prefix << ", hash=" << hash << ", shard=" << shard_id << ")";
         std::lock_guard<std::mutex> lock(mutex_);
         auto it = leaders_.find(shard_id);
         response->set_shard_id(shard_id);
@@ -581,12 +581,14 @@ namespace watzdb {
 
         std::map<int32_t, int32_t> shard_id_to_index;
 
+        std::string table_prefix = request->column_family().empty() ? "" : request->column_family() + ":";
         for (const auto& key : request->keys()) {
+            std::string prefix_base = table_prefix + key;
             std::string prefix;
-            if (key.size() < (size_t)prefix_len_) {
-                prefix = key;
+            if (prefix_base.size() < (size_t)prefix_len_) {
+                prefix = prefix_base;
             } else {
-                prefix = key.substr(0, prefix_len_);
+                prefix = prefix_base.substr(0, prefix_len_);
             }
             size_t hash = std::hash<std::string>{}(prefix);
             int32_t shard_id = (num_shards_ > 0) ? (int32_t)(hash % num_shards_) : 0;

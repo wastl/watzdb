@@ -403,4 +403,19 @@ and debug information to include table information where useful.
 ----
 Let's update the Value proto message to also support protobuf messages using the Any proto field type. This will allow us
 to store protobuf messages in the database.
+----
+Let's continue with our implementation of an SQL-like database based on WatzDB.
+1. we previously added a new request property called table that is mapped to column families in RocksDB. Let's rename it from table to column_family in order to avoid confusion
+2. we can simulate tables and columns of a relational database as follows: given a table named "tbl" and columns named "colA" and "colB", we can use column families "tbl:colA" and "tbl:colB" to represent the columns of the table. That way, it's easy to distinguish between multiple tables, the table name simply becomes a namespace of the column name
+3. for the moment, the RocksDB key is the (unique) primary key in a table, whereas the values in the different column families are the column values of the table; these are currently not indexed
+4. we can represent different column types by extending watzdb.Value in common.proto and binary encoding the value in the Value.content; for now, I'd like you to add the following content types:
+- INT64 (mapped to a 8-byte little endian byte array in Value.content)
+- INT32 (mapped to a 4-byte little endian byte array)
+- DOUBLE
+- BOOLEAN
+- PROTO (mapped to the wire format of the proto message to be stored in Value.content)
+- ARRAY (fixed sized arrays of the above types)
+5. Please implement an SQL interface in Watzup using the above definitions. For the moment, it's sufficient to be able to SELECT and INSERT data into a single table, i.e. we don't need to support joins and other more sophisticated features yet. We should be able to define tables with CREATE TABLE; we can store metadata about the database (like table definitions) in reserved keys (e.g. starting with _).
+6. Please propagate down to watzlet SQL conditions as much as possible. While a single watzlet cannot satisfy an SQL query entirely, it can pre-filter which values to return.
+7. Add a new test suite under tests/sql that verifies the new SQL-like API.
 

@@ -31,6 +31,12 @@ message Value {
     PNG = 7;     // Content-Type: image/png
     GIF = 8;     // Content-Type: image/gif
     PDF = 9;     // Content-Type: application/pdf
+    INT64 = 10;
+    INT32 = 11;
+    DOUBLE = 12;
+    BOOLEAN = 13;
+    PROTO = 14;
+    ARRAY = 15;
   }
   ContentType content_type = 1;
 
@@ -62,7 +68,7 @@ message RequestTrace {
 message PutRequest {
   string key = 1;
   Value value = 2;
-  string table = 3;
+  string column_family = 3;
 }
 
 message PutResponse {
@@ -72,7 +78,7 @@ message PutResponse {
 
 message GetRequest {
   string key = 1;
-  string table = 2;
+  string column_family = 2;
 }
 
 message GetResponse {
@@ -83,7 +89,7 @@ message GetResponse {
 
 message DeleteRequest {
   string key = 1;
-  string table = 2;
+  string column_family = 2;
 }
 
 message DeleteResponse {
@@ -94,7 +100,7 @@ message DeleteResponse {
 message DeleteRangeRequest {
   string start_key = 1;
   string end_key = 2;
-  string table = 3;
+  string column_family = 3;
 }
 
 message DeleteRangeResponse {
@@ -106,7 +112,26 @@ message ScanRequest {
   string start_key = 1;
   string end_key = 2;
   int32 limit = 3;
-  string table = 4;
+  string column_family = 4;
+  SqlCondition condition = 5;
+  bytes sql_ast = 6;
+}
+
+message SqlCondition {
+  enum Operation {
+    NONE = 0;
+    EQ = 1;
+    NEQ = 2;
+    GT = 3;
+    GTE = 4;
+    LT = 5;
+    LTE = 6;
+    IN = 7;
+  }
+  Operation op = 1;
+  Value value = 2;
+  /** For IN operation. */
+  repeated Value values = 3;
 }
 
 message ScanResponse {
@@ -118,7 +143,7 @@ message ScanResponse {
 message WriteBatchRequest {
   repeated KeyValue puts = 1;
   repeated string deletes = 2;
-  string table = 3;
+  string column_family = 3;
 }
 
 message WriteBatchResponse {

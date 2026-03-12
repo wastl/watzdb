@@ -68,8 +68,8 @@ message RegisterWatzletResponse {
 message LookupRequest {
   /** The key to look up. */
   string key = 1;
-  /** The table the key belongs to. */
-  string table = 2;
+  /** The column family the key belongs to. */
+  string column_family = 2;
 }
 
 /**
@@ -203,8 +203,8 @@ service Watzmann {
 message LookupBatchRequest {
   /** The keys to look up. */
   repeated string keys = 1;
-  /** The table the keys belong to. */
-  string table = 2;
+  /** The column family the keys belong to. */
+  string column_family = 2;
 }
 
 /**

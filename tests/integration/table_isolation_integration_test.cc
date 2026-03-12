@@ -60,7 +60,7 @@ TEST_F(TableTest, WatzletTableIsolation) {
     {
         grpc::ClientContext ctx;
         PutRequest req;
-        req.set_table("TableA");
+        req.set_column_family("TableA");
         req.set_key(key);
         req.mutable_value()->set_content("valueA");
         PutResponse resp;
@@ -73,7 +73,7 @@ TEST_F(TableTest, WatzletTableIsolation) {
     {
         grpc::ClientContext ctx;
         PutRequest req;
-        req.set_table("TableB");
+        req.set_column_family("TableB");
         req.set_key(key);
         req.mutable_value()->set_content("valueB");
         PutResponse resp;
@@ -86,7 +86,7 @@ TEST_F(TableTest, WatzletTableIsolation) {
     {
         grpc::ClientContext ctx;
         GetRequest req;
-        req.set_table("TableA");
+        req.set_column_family("TableA");
         req.set_key(key);
         GetResponse resp;
         auto status = stub->Get(&ctx, req, &resp);
@@ -99,7 +99,7 @@ TEST_F(TableTest, WatzletTableIsolation) {
     {
         grpc::ClientContext ctx;
         GetRequest req;
-        req.set_table("TableB");
+        req.set_column_family("TableB");
         req.set_key(key);
         GetResponse resp;
         auto status = stub->Get(&ctx, req, &resp);
@@ -134,7 +134,7 @@ TEST_F(TableTest, WatzupTableAwareRouting) {
     {
         grpc::ClientContext ctx;
         PutRequest req;
-        req.set_table("TableA");
+        req.set_column_family("TableA");
         req.set_key(keyA);
         req.mutable_value()->set_content("valA");
         PutResponse resp;
@@ -146,7 +146,7 @@ TEST_F(TableTest, WatzupTableAwareRouting) {
     {
         grpc::ClientContext ctx;
         PutRequest req;
-        req.set_table("TableB");
+        req.set_column_family("TableB");
         req.set_key(keyB);
         req.mutable_value()->set_content("valB");
         PutResponse resp;
@@ -159,7 +159,7 @@ TEST_F(TableTest, WatzupTableAwareRouting) {
     {
         grpc::ClientContext ctx;
         GetRequest req;
-        req.set_table("TableA");
+        req.set_column_family("TableA");
         req.set_key(keyA);
         GetResponse resp;
         auto status = stub->Get(&ctx, req, &resp);
@@ -171,7 +171,7 @@ TEST_F(TableTest, WatzupTableAwareRouting) {
     {
         grpc::ClientContext ctx;
         GetRequest req;
-        req.set_table("TableB");
+        req.set_column_family("TableB");
         req.set_key(keyB);
         GetResponse resp;
         auto status = stub->Get(&ctx, req, &resp);

@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package watzdb.sql;
+
+import "common.proto";
+
+message SqlStatement {
+  oneof statement {
+    CreateTableStatement create_table = 1;
+    InsertStatement insert = 2;
+    SelectStatement select = 3;
+  }
+}
+
+message CreateTableStatement {
+  string table_name = 1;
+  repeated ColumnDefinition columns = 2;
+}
+
+message ColumnDefinition {
+  string name = 1;
+  watzdb.Value.ContentType type = 2;
+  bool is_primary_key = 3;
+}
+
+message InsertStatement {
+  string table_name = 1;
+  repeated string columns = 2;
+  repeated watzdb.Value values = 3;
+}
+
+message SelectStatement {
+  string table_name = 1;
+  repeated string columns = 2; // Empty or ["*"] for all
+  Expression where_clause = 3;
+}
+
+message Expression {
+  oneof expr {
+    BinaryExpression binary_op = 1;
+    watzdb.Value literal = 2;
+    string column_name = 3;
+  }
+}
+
+message BinaryExpression {
+  enum Op {
+    EQ = 0;
+    NEQ = 1;
+    GT = 2;
+    GTE = 3;
+    LT = 4;
+    LTE = 5;
+    AND = 6;
+    OR = 7;
+  }
+  Op op = 1;
+  Expression left = 2;
+  Expression right = 3;
+}
+
+message TableSchema {
+  string name = 1;
+  repeated ColumnDefinition columns = 2;
+}

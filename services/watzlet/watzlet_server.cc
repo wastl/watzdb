@@ -34,14 +34,14 @@ namespace watzdb {
         case RaftAppLogEntry::PUT: {
             std::string serialized_value;
             entry.put().value().SerializeToString(&serialized_value);
-            auto* cf = service_->GetOrCreateColumnFamily(entry.put().table());
+            auto* cf = service_->GetOrCreateColumnFamily(entry.put().column_family());
             if (!cf) return absl::InternalError("Failed to get/create column family");
             s = db->Put(wo, cf, entry.put().key(), serialized_value);
             break;
         }
         case RaftAppLogEntry::WRITE_BATCH: {
             rocksdb::WriteBatch batch;
-            auto* cf = service_->GetOrCreateColumnFamily(entry.write_batch().table());
+            auto* cf = service_->GetOrCreateColumnFamily(entry.write_batch().column_family());
             if (!cf) return absl::InternalError("Failed to get/create column family");
             for (const auto& put : entry.write_batch().puts()) {
                 std::string serialized_value;
@@ -55,13 +55,13 @@ namespace watzdb {
             break;
         }
         case RaftAppLogEntry::DELETE: {
-            auto* cf = service_->GetOrCreateColumnFamily(entry.delete_().table());
+            auto* cf = service_->GetOrCreateColumnFamily(entry.delete_().column_family());
             if (!cf) return absl::InternalError("Failed to get/create column family");
             s = db->Delete(wo, cf, entry.delete_().key());
             break;
         }
         case RaftAppLogEntry::DELETE_RANGE: {
-            auto* cf = service_->GetOrCreateColumnFamily(entry.delete_range().table());
+            auto* cf = service_->GetOrCreateColumnFamily(entry.delete_range().column_family());
             if (!cf) return absl::InternalError("Failed to get/create column family");
             s = db->DeleteRange(wo, cf, entry.delete_range().start_key(), entry.delete_range().end_key());
             break;

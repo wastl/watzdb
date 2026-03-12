@@ -19,6 +19,9 @@
 #include "services/common/concurrency_limiter.h"
 
 namespace watzdb {
+namespace sql {
+    class TableSchema;
+}
 
 class WatzupProxyImpl final : public WatzupProxy::CallbackService {
 public:
@@ -52,6 +55,8 @@ public:
     grpc::ServerWriteReactor<ScanResponse>* Scan(grpc::CallbackServerContext* context, const ScanRequest* request) override;
     /** @brief Implementation of WatzupProxy::WriteBatch RPC. */
     grpc::ServerReadReactor<WriteBatchRequest>* WriteBatch(grpc::CallbackServerContext* context, WriteBatchResponse* response) override;
+    /** @brief Execute an SQL query. */
+    grpc::ServerUnaryReactor* SqlQuery(grpc::CallbackServerContext* context, const SqlQueryRequest* request, SqlQueryResponse* response) override;
 
     // Synchronous versions for REST API
     void PutSync(const PutRequest* request, PutResponse* response);
@@ -76,7 +81,14 @@ public:
      */
     bool ScanCollect(const std::string& start_key, const std::string& end_key, int32_t limit,
                      std::vector<std::pair<std::string, Value>>& out_kvs,
-                     std::string* status_text);
+                     std::string* status_text, const std::string& column_family = "");
+
+    /**
+     * @brief Like ScanCollect but forwards the full ScanRequest (including condition/sql_ast) to the watzlet.
+     */
+    bool ScanCollectFull(const ScanRequest& req, int32_t limit,
+                         std::vector<std::pair<std::string, Value>>& out_kvs,
+                         std::string* status_text);
 
     /**
      * @brief Manually trigger a registration report to Watzmann.
@@ -141,7 +153,7 @@ private:
     void CreateWatzmannStub(int32_t cluster_id);
     Watzlet::StubInterface* GetWatzletStub(const std::string& address, ClusterStubs& stubs);
 
-    LookupResponse LookupKey(const std::string& key, int32_t cluster_id, const std::string& table = "");
+    LookupResponse LookupKey(const std::string& key, int32_t cluster_id, const std::string& column_family = "");
     void PopulateTrace(RequestTrace* trace);
 
     std::string HostForAdvertise();

@@ -1,0 +1,161 @@
+/**
+ * @file SqlEngine.h
+ * @brief Unified SQL engine for WatzDB.
+ *
+ * Provides the @ref watzdb::sql::IStorageBackend interface and the
+ * @ref watzdb::sql::SqlEngine class that implements SQL execution logic
+ * (CREATE TABLE, INSERT, SELECT) independently of the underlying service
+ * (watzup or watzlet).
+ *
+ * Services implement IStorageBackend to provide storage operations, and
+ * pass an instance to SqlEngine. This allows the same SQL logic to be
+ * reused in both watzup (coordinator) and watzlet (storage node) contexts.
+ */
+#ifndef WATZDB_SQL_ENGINE_H
+#define WATZDB_SQL_ENGINE_H
+
+#include <string>
+#include <vector>
+#include <map>
+#include "sql.pb.h"
+#include "common.pb.h"
+#include "watzup.pb.h"
+
+namespace watzdb {
+namespace sql {
+
+/**
+ * @brief Abstract storage backend interface for the SQL engine.
+ *
+ * Implementations provide key-value storage operations over named column
+ * families. The SQL engine uses this interface to read and write data
+ * without depending on a specific service implementation.
+ */
+class IStorageBackend {
+public:
+    virtual ~IStorageBackend() = default;
+
+    /**
+     * @brief Retrieve a single value by key from a column family.
+     * @param req  The get request (key + column_family).
+     * @param resp The get response (value + status).
+     */
+    virtual void Get(const GetRequest& req, GetResponse& resp) = 0;
+
+    /**
+     * @brief Store a single value by key in a column family.
+     * @param req  The put request (key + value + column_family).
+     * @param resp The put response (status).
+     */
+    virtual void Put(const PutRequest& req, PutResponse& resp) = 0;
+
+    /**
+     * @brief Scan a range of keys in a column family and collect results.
+     *
+     * The full ScanRequest is forwarded so that conditions (e.g. WHERE
+     * clause pushdown) are applied by the storage layer.
+     *
+     * @param req        The scan request (start_key, end_key, column_family,
+     *                   condition, limit).
+     * @param limit      Maximum number of results to return.
+     * @param out_kvs    Output vector of (key, Value) pairs.
+     * @param status_out Optional pointer to receive a status message.
+     * @return True if the scan succeeded, false otherwise.
+     */
+    virtual bool Scan(const ScanRequest& req, int32_t limit,
+                      std::vector<std::pair<std::string, Value>>& out_kvs,
+                      std::string* status_out) = 0;
+};
+
+/**
+ * @brief SQL execution engine for WatzDB.
+ *
+ * Parses and executes SQL statements (CREATE TABLE, INSERT INTO, SELECT)
+ * using an @ref IStorageBackend for all storage operations. Table schemas
+ * are stored as serialized proto messages under reserved keys prefixed
+ * with `_schema:`.
+ *
+ * Column data is stored in RocksDB column families named
+ * `<table>:<column>`, with the primary key as the RocksDB key.
+ *
+ * This class is used by both the watzup proxy service (coordinator) and
+ * can be used for local filtering in watzlet (storage node).
+ */
+class SqlEngine {
+public:
+    /**
+     * @brief Construct an SqlEngine with the given storage backend.
+     * @param backend Non-owning pointer to the storage backend. Must outlive
+     *                this SqlEngine instance.
+     */
+    explicit SqlEngine(IStorageBackend* backend) : backend_(backend) {}
+
+    /**
+     * @brief Parse and execute an SQL query string.
+     * @param sql_query The SQL string to execute.
+     * @return An SqlQueryResponse with status and (for SELECT) result rows.
+     */
+    SqlQueryResponse Execute(const std::string& sql_query);
+
+    /**
+     * @brief Check whether a stored value matches the condition in a ScanRequest.
+     *
+     * Used by the watzlet scan path to filter values during iteration.
+     * Prefers the binary-encoded @c condition field over the AST-based
+     * @c sql_ast field for type-safe comparison.
+     *
+     * @param val The stored value to test.
+     * @param req The scan request containing the condition.
+     * @return True if the value matches (or no condition is set).
+     */
+    static bool MatchesCondition(const Value& val, const ScanRequest* req);
+
+private:
+    /// @brief Retrieve a table schema from the storage backend.
+    TableSchema GetTableSchema(const std::string& table_name);
+
+    /// @brief Persist a table schema to the storage backend.
+    void SaveTableSchema(const TableSchema& schema);
+
+    /// @brief Execute a CREATE TABLE statement.
+    SqlQueryResponse ExecuteCreateTable(const CreateTableStatement& stmt);
+
+    /// @brief Execute an INSERT INTO statement.
+    SqlQueryResponse ExecuteInsert(const InsertStatement& stmt);
+
+    /// @brief Execute a SELECT statement.
+    SqlQueryResponse ExecuteSelect(const SelectStatement& stmt);
+
+    /**
+     * @brief Evaluate an Expression AST against a stored value.
+     * @param val  The stored value.
+     * @param expr The expression to evaluate.
+     * @return True if the expression evaluates to true for this value.
+     */
+    static bool EvaluateExpression(const Value& val, const Expression& expr);
+
+    /**
+     * @brief Compare two Values for equality (type and content must match).
+     * @param v1 First value.
+     * @param v2 Second value.
+     * @return True if both values have the same type and binary content.
+     */
+    static bool ValuesEqual(const Value& v1, const Value& v2);
+
+    /**
+     * @brief Binary-encode a raw string value according to the given column type.
+     * @param raw_val  The raw string representation of the value.
+     * @param col_type The target column type.
+     * @param out      The Value to populate with encoded content.
+     */
+    static void EncodeValue(const std::string& raw_val,
+                            Value::ContentType col_type,
+                            Value& out);
+
+    IStorageBackend* backend_;
+};
+
+} // namespace sql
+} // namespace watzdb
+
+#endif // WATZDB_SQL_ENGINE_H

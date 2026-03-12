@@ -71,10 +71,20 @@ include_directories(${CMAKE_CURRENT_BINARY_DIR})
 add_library(watzdb_common STATIC
         services/common/system_info.cc
         services/common/log/file_log_sink.cc
+        services/watzup/sql_engine.cc
+        services/common/sql/SqlParser.cc
+        services/common/sql/SqlEngine.cc
+        services/common/sql/parse.cc
+        services/common/sql/lex.cc
 )
-target_include_directories(watzdb_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(watzdb_common PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_CURRENT_BINARY_DIR}/proto_gen
+        ${CMAKE_CURRENT_SOURCE_DIR}/services/common/sql
+)
 target_link_libraries(watzdb_common PUBLIC
         watzdb_proto
+        rocksdb
         absl::strings
         absl::log
         absl::debugging_internal
@@ -381,3 +391,7 @@ endforeach()
 
 # Special targets for streaming and other heavy tests
 add_watz_test_target(WatzletStreamingIntegrationTests tests/integration/watzlet_streaming_integration_test.cc)
+
+# SQL Tests
+add_watz_test_target(SqlTests tests/sql/sql_test.cc)
+add_watz_test_target(SqlParserTests tests/sql/sql_parser_test.cc)

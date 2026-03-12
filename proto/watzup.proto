@@ -20,4 +20,34 @@ service WatzupProxy {
   rpc Scan(ScanRequest) returns (stream ScanResponse);
   /** Perform multiple operations atomically. */
   rpc WriteBatch(stream WriteBatchRequest) returns (WriteBatchResponse);
+  /** Execute an SQL query. */
+  rpc SqlQuery(SqlQueryRequest) returns (SqlQueryResponse);
+}
+
+/**
+ * Request to execute an SQL query.
+ */
+message SqlQueryRequest {
+  /** The SQL query string. */
+  string sql = 1;
+}
+
+/**
+ * Response to an SQL query.
+ */
+message SqlQueryResponse {
+  /** Status of the query execution. */
+  Status status = 1;
+  /** Schema of the result set. */
+  repeated string columns = 2;
+  /** Rows returned by the query. */
+  repeated SqlRow rows = 3;
+}
+
+/**
+ * A single row in the result set.
+ */
+message SqlRow {
+  /** Values of the columns in the row. */
+  repeated Value values = 1;
 }

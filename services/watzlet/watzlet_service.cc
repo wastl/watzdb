@@ -39,21 +39,22 @@ WatzletServiceImpl::~WatzletServiceImpl() {
     UnregisterFromWatzmann();
 }
 
-void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text, const std::string& res_text, const std::string& table) {
-    Metrics::Get().RecordRpc("Watzlet", method, status, latency_ms, true, table);
+void WatzletServiceImpl::RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text, const std::string& res_text, const std::string& column_family) {
+    Metrics::Get().RecordRpc("Watzlet", method, status, latency_ms, true, column_family);
 }
 
 bool WatzletServiceImpl::IsCorrectShard(const std::string& key) {
     return IsCorrectShard(key, "");
 }
 
-bool WatzletServiceImpl::IsCorrectShard(const std::string& key, const std::string& table) {
+bool WatzletServiceImpl::IsCorrectShard(const std::string& key, const std::string& column_family) {
     if (num_shards_ <= 1) return true;
+    std::string prefix_base = column_family.empty() ? key : column_family + ":" + key;
     std::string prefix;
-    if (key.size() < (size_t)prefix_len_) {
-        prefix = key;
+    if (prefix_base.size() < (size_t)prefix_len_) {
+        prefix = prefix_base;
     } else {
-        prefix = key.substr(0, prefix_len_);
+        prefix = prefix_base.substr(0, prefix_len_);
     }
     size_t hash = std::hash<std::string>{}(prefix);
     return (int32_t)(hash % num_shards_) == shard_id_;
@@ -61,27 +62,29 @@ bool WatzletServiceImpl::IsCorrectShard(const std::string& key, const std::strin
 
 bool WatzletServiceImpl::IsLeader() {
     if (force_leader_for_tests_.load()) return true;
-    return raft_node_ && raft_node_->isLeaderInQuorum();
+    if (raft_node_) return raft_node_->isLeaderInQuorum();
+    // For local mode without RAFT, we consider ourselves leader
+    return true;
 }
 
-rocksdb::ColumnFamilyHandle* WatzletServiceImpl::GetOrCreateColumnFamily(const std::string& table_name) {
-    if (table_name.empty()) {
+rocksdb::ColumnFamilyHandle* WatzletServiceImpl::GetOrCreateColumnFamily(const std::string& cf_name) {
+    if (cf_name.empty()) {
         return db_->DefaultColumnFamily();
     }
     
     std::lock_guard<std::mutex> lock(cf_mutex_);
-    auto it = cf_handles_.find(table_name);
+    auto it = cf_handles_.find(cf_name);
     if (it != cf_handles_.end()) {
         return it->second.get();
     }
     
     rocksdb::ColumnFamilyHandle* handle;
-    rocksdb::Status s = db_->CreateColumnFamily(rocksdb::ColumnFamilyOptions(), table_name, &handle);
+    rocksdb::Status s = db_->CreateColumnFamily(rocksdb::ColumnFamilyOptions(), cf_name, &handle);
     if (!s.ok()) {
-        LOG(ERROR) << "Failed to create column family for table " << table_name << ": " << s.ToString();
+        LOG(ERROR) << "Failed to create column family " << cf_name << ": " << s.ToString();
         return nullptr;
     }
-    cf_handles_[table_name] = std::unique_ptr<rocksdb::ColumnFamilyHandle>(handle);
+    cf_handles_[cf_name] = std::unique_ptr<rocksdb::ColumnFamilyHandle>(handle);
     return handle;
 }
 
@@ -111,7 +114,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
     // For now, let's inline the adapted logic.
     
     grpc::Status grpc_status = grpc::Status::OK;
-    if (!IsCorrectShard(request->key(), request->table())) {
+    if (!IsCorrectShard(request->key(), request->column_family())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
     } else if (raft_node_) {
         RaftAppLogEntry entry;
@@ -128,7 +131,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
                 if (watzmann_stub_) {
                     LookupRequest lreq;
                     lreq.set_key(request->key());
-                    lreq.set_table(request->table());
+                    lreq.set_column_family(request->column_family());
                     LookupResponse lresp;
                     grpc::ClientContext lctx;
                     // Propagate deadline if present, otherwise default to 2s
@@ -147,10 +150,10 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
                 response->mutable_status()->set_message(std::string(status.message()));
             }
         }
-    } else if (force_leader_for_tests_.load()) {
+    } else if (force_leader_for_tests_.load() || true) { // Always allow if not using RAFT
         std::string serialized_value;
         request->value().SerializeToString(&serialized_value);
-        auto* cf = GetOrCreateColumnFamily(request->table());
+        auto* cf = GetOrCreateColumnFamily(request->column_family());
         if (!cf) {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
             response->mutable_status()->set_message("Failed to get/create column family");
@@ -160,7 +163,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
                 response->mutable_status()->set_code(Status::OK);
                 // Invalidate/Update row cache
                 if (row_cache_) {
-                    row_cache_->remove(request->table().empty() ? request->key() : request->table() + ":" + request->key());
+                    row_cache_->remove(request->column_family().empty() ? request->key() : request->column_family() + ":" + request->key());
                 }
             }
             else response->mutable_status()->set_code(Status::INTERNAL_ERROR);
@@ -176,7 +179,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Put(grpc::CallbackServerContext* c
     google::protobuf::TextFormat::Printer printer;
     printer.PrintToString(*request, &req_text);
     printer.PrintToString(*response, &res_text);
-    RecordMetrics("Put", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text, request->table());
+    RecordMetrics("Put", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, req_text, res_text, request->column_family());
     
     PopulateTrace(response->mutable_trace());
 
@@ -204,7 +207,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
     auto cleanup = std::make_shared<Cleanup>();
     cleanup->limiter = concurrency_limiter_.get();
 
-    if (!IsCorrectShard(request->key(), request->table())) {
+    if (!IsCorrectShard(request->key(), request->column_family())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
     } else if (role_ == WatzletConfig::WITNESS) {
         // Witnesses do not store data; always redirect to leader
@@ -212,7 +215,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
         if (watzmann_stub_) {
             LookupRequest lreq;
             lreq.set_key(request->key());
-            lreq.set_table(request->table());
+            lreq.set_column_family(request->column_family());
             LookupResponse lresp;
             grpc::ClientContext lctx;
             // Propagate deadline if present, otherwise default to 2s
@@ -228,11 +231,11 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
         }
     } else {
         // Check row cache
-        std::string cache_key = request->table().empty() ? request->key() : request->table() + ":" + request->key();
+        std::string cache_key = request->column_family().empty() ? request->key() : request->column_family() + ":" + request->key();
         if (cache_config_.enabled() && row_cache_) {
             auto cached = row_cache_->find(cache_key);
             if (cached) {
-                LOG(INFO) << "Watzlet: Row cache hit for key: " << request->key() << " in table: " << request->table();
+                LOG(INFO) << "Watzlet: Row cache hit for key: " << request->key() << " in column family: " << request->column_family();
                 response->mutable_status()->set_code(Status::OK);
                 *response->mutable_value() = *cached;
                 PopulateTrace(response->mutable_trace());
@@ -241,7 +244,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
             }
         }
 
-        auto* cf = GetOrCreateColumnFamily(request->table());
+        auto* cf = GetOrCreateColumnFamily(request->column_family());
         if (!cf) {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
             response->mutable_status()->set_message("Failed to get/create column family");
@@ -273,7 +276,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Get(grpc::CallbackServerContext* c
     PopulateTrace(response->mutable_trace());
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    RecordMetrics("Get", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, "", "", request->table());
+    RecordMetrics("Get", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, "", "", request->column_family());
 
     reactor_get->Finish(grpc::Status::OK);
     return reactor_get;
@@ -299,7 +302,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
     auto cleanup = std::make_shared<Cleanup>();
     cleanup->limiter = concurrency_limiter_.get();
 
-    if (!IsCorrectShard(request->key(), request->table())) {
+    if (!IsCorrectShard(request->key(), request->column_family())) {
         response->mutable_status()->set_code(Status::WRONG_SHARD);
     } else if (raft_node_) {
         RaftAppLogEntry entry;
@@ -315,7 +318,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
                 if (watzmann_stub_) {
                     LookupRequest lreq;
                     lreq.set_key(request->key());
-                    lreq.set_table(request->table());
+                    lreq.set_column_family(request->column_family());
                     LookupResponse lresp;
                     grpc::ClientContext lctx;
                     lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
@@ -330,7 +333,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
             }
         }
     } else if (force_leader_for_tests_.load()) {
-        auto* cf = GetOrCreateColumnFamily(request->table());
+        auto* cf = GetOrCreateColumnFamily(request->column_family());
         if (!cf) {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
             response->mutable_status()->set_message("Failed to get/create column family");
@@ -340,7 +343,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
                 response->mutable_status()->set_code(Status::OK);
                 // Invalidate row cache
                 if (row_cache_) {
-                    row_cache_->remove(request->table().empty() ? request->key() : request->table() + ":" + request->key());
+                    row_cache_->remove(request->column_family().empty() ? request->key() : request->column_family() + ":" + request->key());
                 }
             }
             else response->mutable_status()->set_code(Status::INTERNAL_ERROR);
@@ -350,7 +353,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
         if (watzmann_stub_) {
             LookupRequest lreq;
             lreq.set_key(request->key());
-            lreq.set_table(request->table());
+            lreq.set_column_family(request->column_family());
             LookupResponse lresp;
             grpc::ClientContext lctx;
             lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
@@ -364,7 +367,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::Delete(grpc::CallbackServerContext
     PopulateTrace(response->mutable_trace());
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    RecordMetrics("Delete", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, "", "", request->table());
+    RecordMetrics("Delete", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, "", "", request->column_family());
 
     reactor_del->Finish(grpc::Status::OK);
     return reactor_del;
@@ -404,7 +407,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::DeleteRange(grpc::CallbackServerCo
                 if (watzmann_stub_) {
                     LookupRequest lreq;
                     lreq.set_key(request->start_key());
-                    lreq.set_table(request->table());
+                    lreq.set_column_family(request->column_family());
                     LookupResponse lresp;
                     grpc::ClientContext lctx;
                     lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
@@ -419,7 +422,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::DeleteRange(grpc::CallbackServerCo
             }
         }
     } else if (force_leader_for_tests_.load()) {
-        auto* cf = GetOrCreateColumnFamily(request->table());
+        auto* cf = GetOrCreateColumnFamily(request->column_family());
         if (!cf) {
             response->mutable_status()->set_code(Status::INTERNAL_ERROR);
             response->mutable_status()->set_message("Failed to get/create column family");
@@ -433,7 +436,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::DeleteRange(grpc::CallbackServerCo
         if (watzmann_stub_) {
             LookupRequest lreq;
             lreq.set_key(request->start_key());
-            lreq.set_table(request->table());
+            lreq.set_column_family(request->column_family());
             LookupResponse lresp;
             grpc::ClientContext lctx;
             lctx.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(2));
@@ -447,7 +450,7 @@ grpc::ServerUnaryReactor* WatzletServiceImpl::DeleteRange(grpc::CallbackServerCo
     PopulateTrace(response->mutable_trace());
     auto end = std::chrono::steady_clock::now();
     double latency_ms = std::chrono::duration<double, std::milli>(end - start).count();
-    RecordMetrics("DeleteRange", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, "", "", request->table());
+    RecordMetrics("DeleteRange", response->status().code() == Status::OK ? "OK" : "Error", latency_ms, "", "", request->column_family());
 
     reactor_delr->Finish(grpc::Status::OK);
     return reactor_delr;
@@ -480,17 +483,17 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
                 resp.mutable_status()->set_code(Status::LEADER_REDIRECT);
                 service_->PopulateTrace(resp.mutable_trace());
                 
-                Next(resp);
+                Next(); // Removed argument
                 Finish(grpc::Status::OK);
                 return;
             }
-            auto* cf = service_->GetOrCreateColumnFamily(request_->table());
+            auto* cf = service_->GetOrCreateColumnFamily(request_->column_family());
             if (!cf) {
                 ScanResponse resp;
                 resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
                 resp.mutable_status()->set_message("Failed to get/create column family");
                 service_->PopulateTrace(resp.mutable_trace());
-                Next(resp);
+                Next(); // Removed argument
                 Finish(grpc::Status::OK);
                 return;
             }
@@ -517,17 +520,26 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
             if (!it_) return; // Extra safety check
             response_.Clear();
             int count = 0;
-            while (it_->Valid() && it_->key().ToString() <= request_->end_key() && count < 100) {
-                auto* kv = response_.add_kvs();
-                kv->set_key(it_->key().ToString());
-                if (kv->mutable_value()->ParseFromString(it_->value().ToString())) {
-                    // OK
+            
+            while (it_->Valid() && (request_->end_key().empty() || it_->key().ToString() < request_->end_key()) && count < 100) {
+                Value val;
+                if (val.ParseFromString(it_->value().ToString())) {
+                    LOG(INFO) << "Watzlet Scan: checking key=" << it_->key().ToString() << " value_type=" << val.content_type();
+                    if (WatzletSqlEngine::MatchesCondition(val, request_)) {
+                        auto* kv = response_.add_kvs();
+                        kv->set_key(it_->key().ToString());
+                        *kv->mutable_value() = std::move(val);
+                        count++;
+                    }
                 } else {
                     LOG(ERROR) << "Failed to parse Value from DB during Scan for key: " << it_->key().ToString();
                 }
                 it_->Next();
-                count++;
+                total_scanned_++;
+                if (request_->limit() > 0 && total_collected_ + count >= request_->limit()) break;
             }
+
+            total_collected_ += count;
 
             if (count > 0) {
                 response_.mutable_status()->set_code(Status::OK);
@@ -540,9 +552,8 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
             }
         }
 
-        void Next(const ScanResponse& resp) {
-            response_ = resp;
-            StartWrite(&response_);
+        bool MatchesCondition(const Value& val, const ScanRequest* req) {
+            return WatzletSqlEngine::MatchesCondition(val, req);
         }
 
         rocksdb::DB* db_;
@@ -550,6 +561,8 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
         WatzletServiceImpl* service_;
         std::unique_ptr<rocksdb::Iterator> it_;
         ScanResponse response_;
+        int total_collected_ = 0;
+        int total_scanned_ = 0;
     };
 
     return new ScanReactor(db_.get(), request, this);
@@ -607,21 +620,21 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzletServiceImpl::WriteBatch(grpc:
                     response_->mutable_status()->set_message(std::string(status.message()));
                 }
             } else if (service_->force_leader_for_tests_.load()) {
-                auto* cf = service_->GetOrCreateColumnFamily(request_.table());
+                auto* cf = service_->GetOrCreateColumnFamily(request_.column_family());
                 if (!cf) {
                     response_->mutable_status()->set_code(Status::INTERNAL_ERROR);
                     response_->mutable_status()->set_message("Failed to get/create column family");
                 } else {
                     rocksdb::WriteBatch batch;
                     for (const auto& put : puts_) {
-                        if (service_->IsCorrectShard(put.key(), request_.table())) {
+                        if (service_->IsCorrectShard(put.key(), request_.column_family())) {
                             std::string serialized_value;
                             put.value().SerializeToString(&serialized_value);
                             batch.Put(cf, put.key(), serialized_value);
                         }
                     }
                     for (const auto& del : deletes_) {
-                        if (service_->IsCorrectShard(del, request_.table())) {
+                        if (service_->IsCorrectShard(del, request_.column_family())) {
                             batch.Delete(cf, del);
                         }
                     }
@@ -631,10 +644,10 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzletServiceImpl::WriteBatch(grpc:
                         // Invalidate row cache for all modified keys
                         if (service_->row_cache_) {
                             for (const auto& put : puts_) {
-                                service_->row_cache_->remove(request_.table().empty() ? put.key() : request_.table() + ":" + put.key());
+                                service_->row_cache_->remove(request_.column_family().empty() ? put.key() : request_.column_family() + ":" + put.key());
                             }
                             for (const auto& del : deletes_) {
-                                service_->row_cache_->remove(request_.table().empty() ? del : request_.table() + ":" + del);
+                                service_->row_cache_->remove(request_.column_family().empty() ? del : request_.column_family() + ":" + del);
                             }
                         }
                     }
@@ -646,7 +659,7 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzletServiceImpl::WriteBatch(grpc:
             service_->PopulateTrace(response_->mutable_trace());
             auto end = std::chrono::steady_clock::now();
             double latency_ms = std::chrono::duration<double, std::milli>(end - start_).count();
-            service_->RecordMetrics("WriteBatch", response_->status().code() == Status::OK ? "OK" : "Error", latency_ms, "", "", request_.table());
+            service_->RecordMetrics("WriteBatch", response_->status().code() == Status::OK ? "OK" : "Error", latency_ms, "", "", request_.column_family());
             Finish(grpc::Status::OK);
         }
 

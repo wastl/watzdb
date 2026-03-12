@@ -3,24 +3,29 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 #include <grpcpp/grpcpp.h>
-#include "watzlet.grpc.pb.h"
-#include "watzmann.grpc.pb.h"
-#include "raft.pb.h"
-#include "rocksdb/db.h"
 #include <prometheus/registry.h>
 #include <prometheus/counter.h>
 #include <prometheus/summary.h>
 #include <prometheus/gauge.h>
-#include <libnuraft/nuraft.hxx>
-#include <atomic>
+#include "watzlet.grpc.pb.h"
+#include "watzmann.grpc.pb.h"
+#include "sql.pb.h"
+#include "raft.pb.h"
+#include "config.pb.h"
 #include <future>
-#include "services/common/raft/raft_node.h"
-#include "services/common/concurrency_limiter.h"
 #include <cachemere/cache.h>
 #include <cachemere/presets.h>
+#include "services/common/raft/raft_node.h"
+#include "services/watzlet/sql_engine.h"
+#include "services/common/concurrency_limiter.h"
+#include "rocksdb/db.h"
 
 namespace watzdb {
+namespace raft {
+    class RaftNode;
+}
 
 class WatzletServiceImpl final : public Watzlet::CallbackService {
 public:
@@ -68,17 +73,17 @@ public:
      * @param latency_ms Latency of the RPC call in milliseconds.
      * @param req_text Optional text representation of the request.
      * @param res_text Optional text representation of the response.
-     * @param table Optional table name.
+     * @param column_family Optional column family name.
      */
-    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text = "", const std::string& res_text = "", const std::string& table = "");
+    void RecordMetrics(const std::string& method, const std::string& status, double latency_ms, const std::string& req_text = "", const std::string& res_text = "", const std::string& column_family = "");
 
     /**
      * @brief Check if a key belongs to this Watzlet's shard.
      * @param key The key to check.
-     * @param table The table name (optional).
+     * @param column_family The column family name (optional).
      * @return True if the key belongs to this shard, false otherwise.
      */
-    bool IsCorrectShard(const std::string& key, const std::string& table = "");
+    bool IsCorrectShard(const std::string& key, const std::string& column_family = "");
     bool IsCorrectShard(const std::string& key);
 
     /**
@@ -149,8 +154,8 @@ public:
     /** @brief Get the path to the RocksDB database. */
     std::string GetDbPath() const;
 
-    /** @brief Get or create a column family handle for a table. */
-    rocksdb::ColumnFamilyHandle* GetOrCreateColumnFamily(const std::string& table_name);
+    /** @brief Get or create a column family handle. */
+    rocksdb::ColumnFamilyHandle* GetOrCreateColumnFamily(const std::string& cf_name);
 
     /** @brief Set the row cache size in megabytes. */
     void SetRowCacheSizeMB(int64_t size_mb);
