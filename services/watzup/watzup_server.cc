@@ -6,6 +6,7 @@
 #include "services/common/status/system_module.h"
 #include "services/watzup/watzup_status_module.h"
 #include "services/watzup/query_status_module.h"
+#include "services/watzup/sql_query_status_module.h"
 #include "services/common/status/rpc_module.h"
 #include "services/common/status/log_module.h"
 #include "services/common/status/threads_module.h"
@@ -135,6 +136,7 @@ absl::Status WatzupServer::Initialize() {
     status_pages->AddModule(std::make_shared<ThreadsStatusModule>());
     status_pages->AddModule(std::make_shared<WatzupStatusModule>(std::to_string(cluster_id), wm_url));
     status_pages->AddModule(std::make_shared<QueryStatusModule>(service_.get()));
+    status_pages->AddModule(std::make_shared<SqlQueryStatusModule>(service_.get()));
     status_pages->AddModule(std::make_shared<RpcStatusModule>());
     status_pages->AddModule(std::make_shared<LogStatusModule>());
     http_server_->RegisterModule(status_pages);

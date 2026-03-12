@@ -404,6 +404,7 @@ namespace watzdb {
         info.is_leader = request.is_leader();
         info.role = request.role();
         info.uuid = request.task_uuid();
+        info.build_version = request.build_version();
 
         if (info.is_leader) {
             auto it = leaders_.find(info.shard_id);
@@ -464,6 +465,7 @@ namespace watzdb {
         info.grpc_address = request.grpc_address();
         info.web_address = request.web_address();
         info.uuid = request.task_uuid();
+        info.build_version = request.build_version();
         info.last_seen = std::chrono::system_clock::now();
     }
 
@@ -647,6 +649,23 @@ namespace watzdb {
         return reactor;
     }
 
+    grpc::ServerUnaryReactor* WatzmannServiceImpl::ListWatzlets(grpc::CallbackServerContext* context,
+                                                                const ListWatzletsRequest* request,
+                                                                ListWatzletsResponse* response) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        response->mutable_status()->set_code(Status::OK);
+        for (const auto& [addr, info] : watzlets_) {
+            auto* t = response->add_watzlets();
+            t->set_grpc_address(info.grpc_address);
+            t->set_shard_id(info.shard_id);
+            t->set_watzlet_index(info.watzlet_index);
+            t->set_is_leader(info.is_leader);
+            t->set_uuid(info.uuid);
+        }
+        auto* reactor = context->DefaultReactor();
+        reactor->Finish(grpc::Status::OK);
+        return reactor;
+    }
     std::map<std::string, WatzletInfo> WatzmannServiceImpl::GetWatzlets() {
         std::lock_guard<std::mutex> lock(mutex_);
         return watzlets_;
@@ -756,6 +775,7 @@ namespace watzdb {
             w->set_is_leader(info.is_leader);
             w->set_role(info.role);
             w->set_task_uuid(info.uuid);
+            w->set_build_version(info.build_version);
         }
         for (const auto& [id_str, info] : watzups_) {
             auto* u = snap.add_watzups();
@@ -763,6 +783,7 @@ namespace watzdb {
             u->set_grpc_address(info.grpc_address);
             u->set_web_address(info.web_address);
             u->set_task_uuid(info.uuid);
+            u->set_build_version(info.build_version);
         }
         for (const auto& [shard, addr2] : leaders_) {
             auto* l = snap.add_leaders();
@@ -794,6 +815,7 @@ namespace watzdb {
             info.is_leader = w.is_leader();
             info.role = w.role();
             info.uuid = w.task_uuid();
+            info.build_version = w.build_version();
             info.last_seen = std::chrono::system_clock::now();
             new_watzlets[info.grpc_address] = info;
         }
@@ -803,6 +825,7 @@ namespace watzdb {
             info.grpc_address = u.grpc_address();
             info.web_address = u.web_address();
             info.uuid = u.task_uuid();
+            info.build_version = u.build_version();
             info.last_seen = std::chrono::system_clock::now();
             new_watzups[std::to_string(info.id)] = info;
         }

@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.20)
 project(WatzDB)
 
+# Generate a random build version hash to identify this build
+string(RANDOM LENGTH 16 ALPHABET "0123456789abcdef" WATZDB_BUILD_VERSION)
+configure_file(
+    "${CMAKE_SOURCE_DIR}/cmake/build_version.h.in"
+    "${CMAKE_BINARY_DIR}/build_version.h"
+    @ONLY
+)
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -66,6 +74,7 @@ add_custom_target(generate_templates DEPENDS ${TEMPLATE_HEADERS})
 # 6. Include directories
 include_directories(${CMAKE_CURRENT_SOURCE_DIR})
 include_directories(${CMAKE_CURRENT_BINARY_DIR})
+include_directories(${CMAKE_BINARY_DIR}/_deps/grpc-src/third_party/opentelemetry-cpp/third_party/nlohmann-json/single_include)
 
 # Shared common logic
 add_library(watzdb_common STATIC
@@ -251,6 +260,7 @@ add_executable(watzup
         services/watzup/watzup_rest_service.cc
         services/watzup/watzup_status_module.cc
         services/watzup/query_status_module.cc
+        services/watzup/sql_query_status_module.cc
 )
 target_link_libraries(watzup PRIVATE
         watzdb_proto
@@ -302,6 +312,7 @@ set(TEST_COMMON_SRCS
         services/watzmann/cluster_status_module.cc
         services/watzup/watzup_status_module.cc
         services/watzup/query_status_module.cc
+        services/watzup/sql_query_status_module.cc
 )
 
 macro(add_watz_test_target target_name)

@@ -1,4 +1,5 @@
 #include "watzup_service.h"
+#include "build_version.h"
 #include "absl/log/log.h"
 #include "services/common/monitoring/metrics.h"
 #include <google/protobuf/text_format.h>
@@ -27,7 +28,11 @@ static void RecordProxyRpc(const std::string& method, const std::string& status,
 
 WatzupProxyImpl::WatzupProxyImpl(int32_t local_cluster_id, const GlobalConfig& config)
     : local_cluster_id_(local_cluster_id), config_(config), task_uuid_(GenerateUuid()) {
-    
+
+    // Initialize persistent SQL engine
+    sql_backend_ = std::make_unique<WatzupStorageBackend>(this);
+    sql_engine_ = std::make_unique<sql::SqlEngine>(sql_backend_.get());
+
     // Default cache size: 100MB
     proxy_cache_ = std::make_unique<ProxyCache>(100 * 1024 * 1024);
     proxy_cache_->insertion_policy().set_cardinality(100000);
@@ -320,9 +325,10 @@ void WatzupProxyImpl::GetSync(const GetRequest* request, GetResponse* response) 
         for (const auto& addr : lookup.follower_addresses()) addresses.push_back(addr);
         
         LOG(INFO) << "Watzup: GetSync lookup for " << request->key() << " in column family " << request->column_family() << " found " << addresses.size() << " addresses";
-        
-        static thread_local std::mt19937 g(std::random_device{}());
-        std::shuffle(addresses.begin(), addresses.end(), g);
+
+        // Try leader first (index 0), then followers as fallback.
+        // Shuffling is intentionally avoided to prevent reading stale data from
+        // followers that have not yet replicated the latest write.
         bool any_reachable = false;
         for (const auto& addr : addresses) {
             auto stub = GetWatzletStub(addr, *clusters_[local_cluster_id_]);
@@ -895,6 +901,65 @@ bool WatzupProxyImpl::ScanCollectFull(const ScanRequest& req, int32_t limit,
     return false;
 }
 
+bool WatzupProxyImpl::ScanCollectAllShards(const ScanRequest& req, int32_t limit,
+                                           std::vector<std::pair<std::string, Value>>& out_kvs,
+                                           std::vector<std::string>* contributing_tasks,
+                                           std::string* status_text) {
+    if (status_text) *status_text = "Error";
+    auto* wm = GetWatzmannStub(local_cluster_id_);
+    if (!wm) {
+        if (status_text) *status_text = "No watzmann stub available";
+        return false;
+    }
+    ListWatzletsRequest lreq;
+    lreq.set_cluster_id(local_cluster_id_);
+    ListWatzletsResponse lresp;
+    grpc::ClientContext lctx;
+    auto ls = wm->ListWatzlets(&lctx, lreq, &lresp);
+    if (!ls.ok() || lresp.status().code() != Status::OK) {
+        if (status_text) *status_text = "ListWatzlets failed: " + ls.error_message();
+        return false;
+    }
+    // Collect one leader per shard (fallback to any watzlet if no leader found)
+    std::map<int32_t, std::string> shard_leaders;
+    for (const auto& t : lresp.watzlets()) {
+        if (t.is_leader()) shard_leaders[t.shard_id()] = t.grpc_address();
+    }
+    for (const auto& t : lresp.watzlets()) {
+        if (shard_leaders.find(t.shard_id()) == shard_leaders.end())
+            shard_leaders[t.shard_id()] = t.grpc_address();
+    }
+    bool all_ok = true;
+    for (const auto& [shard_id, addr] : shard_leaders) {
+        LOG(INFO) << "ScanCollectAllShards: scanning shard " << shard_id << " at " << addr << " cf=" << req.column_family();
+        auto stub = GetWatzletStub(addr, *clusters_[local_cluster_id_]);
+        grpc::ClientContext cctx;
+        ScanRequest wreq = req;
+        wreq.set_limit(limit);
+        auto reader = stub->Scan(&cctx, wreq);
+        ScanResponse wresp;
+        bool contributed = false;
+        while (reader->Read(&wresp)) {
+            for (const auto& kv : wresp.kvs()) {
+                out_kvs.emplace_back(kv.key(), kv.value());
+                contributed = true;
+                if (limit > 0 && (int)out_kvs.size() >= limit) break;
+            }
+            if (limit > 0 && (int)out_kvs.size() >= limit) break;
+        }
+        auto s = reader->Finish();
+        if (!s.ok()) {
+            LOG(WARNING) << "ScanCollectAllShards: shard " << shard_id << " at " << addr << " failed (code=" << s.error_code() << "): " << s.error_message();
+            all_ok = false;
+        } else if (contributed && contributing_tasks) {
+            contributing_tasks->push_back(addr);
+        }
+        if (limit > 0 && (int)out_kvs.size() >= limit) break;
+    }
+    if (status_text) *status_text = all_ok ? "OK" : "Partial results (some shards failed)";
+    return all_ok;
+}
+
 grpc::ServerReadReactor<WriteBatchRequest>* WatzupProxyImpl::WriteBatch(grpc::CallbackServerContext* context, WriteBatchResponse* response) {
     class WriteBatchReactor : public grpc::ServerReadReactor<WriteBatchRequest> {
     public:
@@ -1067,11 +1132,26 @@ grpc::ServerReadReactor<WriteBatchRequest>* WatzupProxyImpl::WriteBatch(grpc::Ca
 
 grpc::ServerUnaryReactor* WatzupProxyImpl::SqlQuery(grpc::CallbackServerContext* context, const SqlQueryRequest* request, SqlQueryResponse* response) {
     auto* reactor = context->DefaultReactor();
-    WatzupStorageBackend backend(this);
-    sql::SqlEngine engine(&backend);
-    *response = engine.Execute(request->sql());
+    *response = SqlQuerySync(request->sql());
     reactor->Finish(grpc::Status::OK);
     return reactor;
+}
+
+SqlQueryResponse WatzupProxyImpl::SqlQuerySync(const std::string& sql) {
+    std::lock_guard<std::mutex> lk(sql_engine_mutex_);
+    auto t0 = std::chrono::steady_clock::now();
+    std::vector<std::string> contributing_tasks;
+    SqlQueryResponse resp = sql_engine_->Execute(sql, &contributing_tasks);
+    auto t1 = std::chrono::steady_clock::now();
+    double latency_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    resp.set_query_latency_ms(latency_ms);
+    for (const auto& addr : contributing_tasks)
+        resp.add_contributing_tasks(addr);
+    return resp;
+}
+
+const sql::SqlStats& WatzupProxyImpl::GetSqlStats() const {
+    return sql_engine_->Stats();
 }
 
 void WatzupProxyImpl::TriggerReport() {
@@ -1144,6 +1224,7 @@ void WatzupProxyImpl::ReportToWatzmann() {
     RegisterWatzupRequest req;
     req.set_watzup_id(watzup_id_);
     req.set_task_uuid(task_uuid_);
+    req.set_build_version(kBuildVersion);
 
     while (!stop_reporting_.load()) {
         // As we're running on Kubernetes, repeat the host lookup on every iteration.

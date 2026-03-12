@@ -32,6 +32,7 @@
 %token <str>  IDENTIFIER NUMBER STRING
 %token        SELECT FROM WHERE INSERT INTO VALUES CREATE TABLE
 %token        T_INT64 T_INT32 T_DOUBLE T_BOOLEAN T_TEXT
+%token        T_TRUE T_FALSE
 %token        PRIMARY KEY
 
 %type <stmt>        statement
@@ -192,6 +193,18 @@ value:
         $$->set_content_type(watzdb::Value::TEXT);
         delete $1;
     }
+|   T_TRUE
+    {
+        $$ = new watzdb::Value();
+        $$->set_content("true");
+        $$->set_content_type(watzdb::Value::BOOLEAN);
+    }
+|   T_FALSE
+    {
+        $$ = new watzdb::Value();
+        $$->set_content("false");
+        $$->set_content_type(watzdb::Value::BOOLEAN);
+    }
 ;
 
 // SELECT <columns> FROM <table> [WHERE <condition>]
@@ -317,5 +330,17 @@ literal:
         $$->set_content(*$1);
         $$->set_content_type(watzdb::Value::TEXT);
         delete $1;
+    }
+|   T_TRUE
+    {
+        $$ = new watzdb::Value();
+        $$->set_content("true");
+        $$->set_content_type(watzdb::Value::BOOLEAN);
+    }
+|   T_FALSE
+    {
+        $$ = new watzdb::Value();
+        $$->set_content("false");
+        $$->set_content_type(watzdb::Value::BOOLEAN);
     }
 ;

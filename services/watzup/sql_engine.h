@@ -32,7 +32,8 @@ public:
     void Put(const PutRequest& req, PutResponse& resp) override;
     bool Scan(const ScanRequest& req, int32_t limit,
               std::vector<std::pair<std::string, Value>>& out_kvs,
-              std::string* status_out) override;
+              std::string* status_out,
+              std::vector<std::string>* contributing_tasks = nullptr) override;
 
 private:
     WatzupProxyImpl* proxy_;

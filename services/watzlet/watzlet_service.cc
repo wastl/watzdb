@@ -1,4 +1,5 @@
 #include "watzlet_service.h"
+#include "build_version.h"
 #include "watzmann.grpc.pb.h"
 #include <google/protobuf/text_format.h>
 #include "services/common/config/config_utils.h"
@@ -482,9 +483,7 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
                 ScanResponse resp;
                 resp.mutable_status()->set_code(Status::LEADER_REDIRECT);
                 service_->PopulateTrace(resp.mutable_trace());
-                
-                Next(); // Removed argument
-                Finish(grpc::Status::OK);
+                StartWrite(&resp);
                 return;
             }
             auto* cf = service_->GetOrCreateColumnFamily(request_->column_family());
@@ -493,8 +492,7 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
                 resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
                 resp.mutable_status()->set_message("Failed to get/create column family");
                 service_->PopulateTrace(resp.mutable_trace());
-                Next(); // Removed argument
-                Finish(grpc::Status::OK);
+                StartWrite(&resp);
                 return;
             }
             it_ = std::unique_ptr<rocksdb::Iterator>(db_->NewIterator(rocksdb::ReadOptions(), cf));
@@ -517,7 +515,7 @@ grpc::ServerWriteReactor<ScanResponse>* WatzletServiceImpl::Scan(grpc::CallbackS
 
     private:
         void Next() {
-            if (!it_) return; // Extra safety check
+            if (!it_) { Finish(grpc::Status::OK); return; } // WITNESS/error path: just finish
             response_.Clear();
             int count = 0;
             
@@ -866,6 +864,7 @@ void WatzletServiceImpl::ReportToWatzmann() {
             bool current_leader = IsLeader();
             req.set_is_leader(current_leader);
             req.set_role(role_ == WatzletConfig::WITNESS ? "WITNESS" : "REPLICA");
+            req.set_build_version(kBuildVersion);
             
             // Always report to Watzmann so followers also appear in status UI and lookup responses
             RegisterWatzletResponse resp;

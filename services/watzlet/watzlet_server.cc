@@ -166,13 +166,9 @@ absl::Status WatzletServer::Initialize() {
         raft_cfg.is_witness = (config_.role() == WatzletConfig::WITNESS);
         raft_node_ = std::make_unique<WatzletRaftNode>(raft_cfg, service_.get());
         service_->SetRaftNode(raft_node_.get());
-        auto status = raft_node_->Initialize();
-        if (!status.ok()) {
-            LOG(ERROR) << "Failed to initialize RaftNode: " << status.message();
-            return status;
-        }
-        // Update participants list for status UI
-        raft_node_->UpdateParticipants();
+        // NOTE: raft_node_->Initialize() is deferred to Run() so that RegisterRaftWithBuilder
+        // can be called on the shared gRPC ServerBuilder before listen() is invoked.
+        // This prevents the Raft transport from starting its own gRPC server on the same port.
     }
 
     http_server_ = std::make_unique<HttpServer>("Watzlet Status", config_.web());
@@ -233,9 +229,16 @@ void WatzletServer::Run() {
         grpc::EnableDefaultHealthCheckService(true);
         // Register application services
         builder.RegisterService(service_.get());
-        // Register RAFT transport on the same server (same port)
+        // Register RAFT transport on the same server (same port).
+        // Must be done before Initialize() so the Raft listener uses the shared server.
         if (raft_node_) {
             raft_node_->RegisterRaftWithBuilder(builder);
+            auto raft_status = raft_node_->Initialize();
+            if (!raft_status.ok()) {
+                LOG(ERROR) << "Failed to initialize RaftNode: " << raft_status.message();
+                return;
+            }
+            raft_node_->UpdateParticipants();
         }
         grpc_server_ = builder.BuildAndStart();
         if (grpc_server_ && selected_port != 0) break;

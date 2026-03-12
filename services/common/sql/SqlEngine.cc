@@ -14,20 +14,53 @@ namespace sql {
 // Public API
 // ---------------------------------------------------------------------------
 
-SqlQueryResponse SqlEngine::Execute(const std::string& sql_query) {
-    SqlQueryResponse response;
-    SqlStatement stmt = SqlParser::Parse(sql_query);
-
-    if (stmt.has_create_table()) {
-        return ExecuteCreateTable(stmt.create_table());
-    } else if (stmt.has_insert()) {
-        return ExecuteInsert(stmt.insert());
-    } else if (stmt.has_select()) {
-        return ExecuteSelect(stmt.select());
+SqlQueryResponse SqlEngine::Execute(const std::string& sql_query,
+                                     std::vector<std::string>* contributing_tasks) {
+    auto t0 = std::chrono::steady_clock::now();
+    stats_.total_queries.fetch_add(1);
+    {
+        std::lock_guard<std::mutex> lk(stats_.last_query_mutex);
+        stats_.last_query = sql_query;
     }
 
-    response.mutable_status()->set_code(Status::INTERNAL_ERROR);
-    response.mutable_status()->set_message("Unsupported or invalid SQL statement");
+    SqlQueryResponse response;
+    auto stmts = SqlParser::ParseMultiple(sql_query);
+    if (stmts.empty()) {
+        response.mutable_status()->set_code(Status::INTERNAL_ERROR);
+        response.mutable_status()->set_message("Unsupported or invalid SQL statement");
+    }
+    for (const auto& stmt : stmts) {
+        if (stmt.has_create_table()) {
+            response = ExecuteCreateTable(stmt.create_table());
+            stats_.create_table_count.fetch_add(1);
+        } else if (stmt.has_insert()) {
+            response = ExecuteInsert(stmt.insert());
+            stats_.insert_count.fetch_add(1);
+            if (response.status().code() == Status::OK)
+                stats_.total_rows_inserted.fetch_add(1);
+        } else if (stmt.has_select()) {
+            response = ExecuteSelect(stmt.select(), contributing_tasks);
+            stats_.select_count.fetch_add(1);
+            stats_.total_rows_returned.fetch_add(response.rows_size());
+        } else {
+            response.mutable_status()->set_code(Status::INTERNAL_ERROR);
+            response.mutable_status()->set_message("Unsupported or invalid SQL statement");
+        }
+        if (response.status().code() != Status::OK) break;
+    }
+
+    if (response.status().code() != Status::OK)
+        stats_.error_count.fetch_add(1);
+
+    auto t1 = std::chrono::steady_clock::now();
+    uint64_t us = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
+    stats_.last_latency_us.store(us);
+    {
+        std::lock_guard<std::mutex> lk(stats_.last_query_mutex);
+        stats_.last_status = response.status().message().empty()
+            ? (response.status().code() == Status::OK ? "OK" : "ERROR")
+            : response.status().message();
+    }
     return response;
 }
 
@@ -154,10 +187,47 @@ SqlQueryResponse SqlEngine::ExecuteInsert(const InsertStatement& stmt) {
     }
     if (pk_val.empty()) {
         resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
-        resp.mutable_status()->set_message("Primary key value missing");
+        resp.mutable_status()->set_message("Primary key value missing in INSERT");
         return resp;
     }
-
+    // Validate column names and value types before writing anything
+    for (int i = 0; i < stmt.columns_size(); ++i) {
+        const std::string& col_name = stmt.columns(i);
+        if (col_types.find(col_name) == col_types.end()) {
+            resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+            resp.mutable_status()->set_message("Unknown column '" + col_name +
+                "' in table '" + stmt.table_name() + "'");
+            return resp;
+        }
+        Value::ContentType expected = col_types[col_name];
+        const std::string& raw = stmt.values(i).content();
+        if (expected == Value::INT32 || expected == Value::INT64) {
+            try { std::stoll(raw); }
+            catch (...) {
+                resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+                resp.mutable_status()->set_message("Type error: column '" + col_name +
+                    "' expects integer, got '" + raw + "'");
+                return resp;
+            }
+        } else if (expected == Value::DOUBLE) {
+            try { std::stod(raw); }
+            catch (...) {
+                resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+                resp.mutable_status()->set_message("Type error: column '" + col_name +
+                    "' expects double, got '" + raw + "'");
+                return resp;
+            }
+        } else if (expected == Value::BOOLEAN) {
+            std::string lower = raw;
+            std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+            if (lower != "true" && lower != "false" && lower != "1" && lower != "0") {
+                resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+                resp.mutable_status()->set_message("Type error: column '" + col_name +
+                    "' expects boolean (true/false/1/0), got '" + raw + "'");
+                return resp;
+            }
+        }
+    }
     for (int i = 0; i < stmt.columns_size(); ++i) {
         const std::string& col_name = stmt.columns(i);
         PutRequest preq;
@@ -174,7 +244,8 @@ SqlQueryResponse SqlEngine::ExecuteInsert(const InsertStatement& stmt) {
     return resp;
 }
 
-SqlQueryResponse SqlEngine::ExecuteSelect(const SelectStatement& stmt) {
+SqlQueryResponse SqlEngine::ExecuteSelect(const SelectStatement& stmt,
+                                           std::vector<std::string>* contributing_tasks) {
     SqlQueryResponse resp;
     TableSchema schema = GetTableSchema(stmt.table_name());
     if (schema.name().empty()) {
@@ -231,7 +302,7 @@ SqlQueryResponse SqlEngine::ExecuteSelect(const SelectStatement& stmt) {
 
     std::vector<std::pair<std::string, Value>> kvs;
     std::string status_text;
-    if (backend_->Scan(sreq, 1000, kvs, &status_text)) {
+    if (backend_->Scan(sreq, 1000, kvs, &status_text, contributing_tasks)) {
         for (const auto& kv : kvs) {
             auto* row = resp.add_rows();
             for (const auto& col : requested_cols) {

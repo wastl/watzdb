@@ -1,0 +1,57 @@
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">SQL Debug Query</p></header>
+    <div class="card-content">
+        <form action="/sql_query" method="GET">
+            <div class="field">
+                <label class="label">SQL Statement</label>
+                <div class="control">
+                    <textarea class="textarea" name="sql" rows="3" placeholder="SELECT * FROM users WHERE id = 1">{{SQL}}</textarea>
+                </div>
+            </div>
+            <div class="control">
+                <button class="button is-link" type="submit">Execute</button>
+            </div>
+        </form>
+    </div>
+</div>
+{{#HAS_RESULT}}
+<div class="card mb-4">
+    <header class="card-header"><p class="card-header-title">Query Result</p></header>
+    <div class="card-content">
+        <div class="content">
+            <p><strong>Status:</strong> {{STATUS}}</p>
+            {{#SHOW_TABLE}}
+            <table class="table is-striped is-narrow is-fullwidth">
+                <thead>
+                    <tr>
+                        {{#COLUMNS}}<th>{{COL_NAME}}</th>{{/COLUMNS}}
+                    </tr>
+                </thead>
+                <tbody>
+                    {{#ROWS}}
+                    <tr>
+                        {{#CELLS}}<td><code>{{CELL_VALUE}}</code></td>{{/CELLS}}
+                    </tr>
+                    {{/ROWS}}
+                </tbody>
+            </table>
+            <p><em>{{ROW_COUNT}} row(s) returned in {{QUERY_LATENCY_MS}} ms.</em></p>
+            {{#HAS_CONTRIBUTING_TASKS}}
+            <p><strong>Contributing watzlet tasks:</strong>
+            {{#CONTRIBUTING_TASKS}}<code>{{TASK_ADDR}}</code> {{/CONTRIBUTING_TASKS}}</p>
+            {{/HAS_CONTRIBUTING_TASKS}}
+            {{/SHOW_TABLE}}
+            <hr>
+            <h5>Cumulative Execution Statistics</h5>
+            <ul>
+                <li><strong>Last Query Latency:</strong> {{LATENCY_MS}} ms</li>
+                <li><strong>Total Queries:</strong> {{TOTAL_QUERIES}}</li>
+                <li><strong>SELECT:</strong> {{SELECT_COUNT}} &nbsp; <strong>INSERT:</strong> {{INSERT_COUNT}} &nbsp; <strong>CREATE TABLE:</strong> {{CREATE_COUNT}}</li>
+                <li><strong>Total Rows Returned:</strong> {{TOTAL_ROWS_RETURNED}}</li>
+                <li><strong>Total Rows Inserted:</strong> {{TOTAL_ROWS_INSERTED}}</li>
+                <li><strong>Errors:</strong> {{ERROR_COUNT}}</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{{/HAS_RESULT}}

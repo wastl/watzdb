@@ -32,6 +32,8 @@ private:
     void HandleDelete(const httplib::Request& req, httplib::Response& res);
     void HandleScan(const httplib::Request& req, httplib::Response& res);
     void HandleImport(const httplib::Request& req, httplib::Response& res);
+    /** @brief Handle POST /api/v1/sql — execute an SQL query and return JSON results. */
+    void HandleSqlQuery(const httplib::Request& req, httplib::Response& res);
 
     WatzupProxyImpl* service_;
 };

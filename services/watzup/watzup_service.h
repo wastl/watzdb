@@ -17,11 +17,10 @@
 #include <prometheus/gauge.h>
 
 #include "services/common/concurrency_limiter.h"
+#include "services/common/sql/SqlEngine.h"
+#include "services/watzup/sql_engine.h"
 
 namespace watzdb {
-namespace sql {
-    class TableSchema;
-}
 
 class WatzupProxyImpl final : public WatzupProxy::CallbackService {
 public:
@@ -62,6 +61,10 @@ public:
     void PutSync(const PutRequest* request, PutResponse* response);
     void GetSync(const GetRequest* request, GetResponse* response);
     void DeleteSync(const DeleteRequest* request, DeleteResponse* response);
+    /** @brief Execute an SQL query synchronously (for REST and status UI). */
+    SqlQueryResponse SqlQuerySync(const std::string& sql);
+    /** @brief Access SQL engine statistics. */
+    const sql::SqlStats& GetSqlStats() const;
 
     /**
      * @brief Helper for status UI: perform a scan and collect results in-memory (non-streaming).
@@ -89,6 +92,20 @@ public:
     bool ScanCollectFull(const ScanRequest& req, int32_t limit,
                          std::vector<std::pair<std::string, Value>>& out_kvs,
                          std::string* status_text);
+    /**
+     * @brief Fan out a ScanRequest to ALL shard leaders (for SQL SELECT * across all shards).
+     * Uses ListWatzlets on watzmann to discover all leaders, then merges results.
+     * @param req The scan request to fan out.
+     * @param limit Maximum total results (0 = unlimited).
+     * @param out_kvs Output key-value pairs merged from all shards.
+     * @param contributing_tasks Output list of watzlet addresses that contributed results.
+     * @param status_text Optional status message output.
+     * @return true if all shards responded successfully.
+     */
+    bool ScanCollectAllShards(const ScanRequest& req, int32_t limit,
+                              std::vector<std::pair<std::string, Value>>& out_kvs,
+                              std::vector<std::string>* contributing_tasks,
+                              std::string* status_text);
 
     /**
      * @brief Manually trigger a registration report to Watzmann.
@@ -195,6 +212,11 @@ private:
     std::chrono::steady_clock::time_point last_cache_stats_log_;
 
     std::unique_ptr<ConcurrencyLimiter> concurrency_limiter_;
+
+    // SQL engine (persistent so stats accumulate across requests)
+    std::unique_ptr<WatzupStorageBackend> sql_backend_;
+    std::unique_ptr<sql::SqlEngine> sql_engine_;
+    std::mutex sql_engine_mutex_;
 };
 
 } // namespace watzdb

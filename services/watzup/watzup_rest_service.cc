@@ -1,8 +1,11 @@
 #include "services/watzup/watzup_rest_service.h"
 #include <httplib.h>
 #include "absl/log/log.h"
+#include "absl/strings/str_format.h"
 #include "absl/strings/str_split.h"
 #include <google/protobuf/util/json_util.h>
+#include <nlohmann/json.hpp>
+#include "services/watzup/watzup_service.h"
 
 namespace watzdb {
 
@@ -95,6 +98,21 @@ void WatzupRestService::RegisterRoutes(httplib::Server* server) {
     server->Post("/api/import", [this](const httplib::Request& req, httplib::Response& res) { 
         res.set_header("Access-Control-Allow-Origin", "*");
         HandleImport(req, res); 
+    });
+
+    server->Get("/api/v1/sql", [this](const httplib::Request& req, httplib::Response& res) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        HandleSqlQuery(req, res);
+    });
+    server->Options("/api/v1/sql", [](const httplib::Request&, httplib::Response& res) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        res.set_header("Access-Control-Allow-Methods", "POST, OPTIONS");
+        res.set_header("Access-Control-Allow-Headers", "Content-Type, Accept");
+        res.status = 204;
+    });
+    server->Post("/api/v1/sql", [this](const httplib::Request& req, httplib::Response& res) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        HandleSqlQuery(req, res);
     });
 }
 
@@ -309,6 +327,67 @@ void WatzupRestService::HandleImport(const httplib::Request& req, httplib::Respo
     }
 
     res.set_content(absl::StrFormat("Imported %d items, %d failed", ok, fail), "text/plain");
+}
+
+void WatzupRestService::HandleSqlQuery(const httplib::Request& req, httplib::Response& res) {
+    using json = nlohmann::json;
+    // Extract SQL: GET uses ?sql= query param; POST uses JSON body or plain text
+    std::string sql;
+    if (req.method == "GET") {
+        if (req.has_param("sql")) sql = req.get_param_value("sql");
+    } else {
+        auto ct = req.get_header_value("Content-Type");
+        if (ct.find("application/json") != std::string::npos && !req.body.empty()) {
+            try {
+                auto j = json::parse(req.body);
+                if (j.contains("sql")) sql = j["sql"].get<std::string>();
+            } catch (...) {
+                res.status = 400;
+                res.set_content("{\"error\":\"Invalid JSON body\"}", "application/json");
+                return;
+            }
+        } else {
+            sql = req.body;
+        }
+    }
+    if (sql.empty()) {
+        res.status = 400;
+        res.set_content("{\"error\":\"Missing or empty 'sql' field\"}", "application/json");
+        return;
+    }
+    SqlQueryResponse resp = service_->SqlQuerySync(sql);
+    // Build JSON response using nlohmann
+    json j;
+    j["status"] = resp.status().code();
+    if (!resp.status().message().empty()) j["message"] = resp.status().message();
+    j["query_latency_ms"] = resp.query_latency_ms();
+    json cols = json::array();
+    for (const auto& c : resp.columns()) cols.push_back(c);
+    j["columns"] = cols;
+    json rows = json::array();
+    for (const auto& row : resp.rows()) {
+        json jrow = json::array();
+        for (const auto& val : row.values()) {
+            if (val.content_type() == Value::INT32 && val.content().size() == 4) {
+                int32_t iv; memcpy(&iv, val.content().data(), 4);
+                jrow.push_back(iv);
+            } else if (val.content_type() == Value::INT64 && val.content().size() == 8) {
+                int64_t iv; memcpy(&iv, val.content().data(), 8);
+                jrow.push_back(iv);
+            } else if (val.content_type() == Value::BOOLEAN && val.content().size() == 1) {
+                jrow.push_back(val.content()[0] != 0);
+            } else {
+                jrow.push_back(val.content());
+            }
+        }
+        rows.push_back(jrow);
+    }
+    j["rows"] = rows;
+    j["rows_returned"] = resp.rows_size();
+    json tasks = json::array();
+    for (const auto& t : resp.contributing_tasks()) tasks.push_back(t);
+    j["contributing_tasks"] = tasks;
+    res.set_content(j.dump(), "application/json");
 }
 
 } // namespace watzdb

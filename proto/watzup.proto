@@ -42,6 +42,10 @@ message SqlQueryResponse {
   repeated string columns = 2;
   /** Rows returned by the query. */
   repeated SqlRow rows = 3;
+  /** Watzlet task addresses that contributed results to this query. */
+  repeated string contributing_tasks = 4;
+  /** Query execution latency in milliseconds. */
+  double query_latency_ms = 5;
 }
 
 /**

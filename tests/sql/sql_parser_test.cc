@@ -52,7 +52,8 @@ public:
 
     bool Scan(const ScanRequest& req, int32_t limit,
               std::vector<std::pair<std::string, Value>>& out_kvs,
-              std::string* status_out) override {
+              std::string* status_out,
+              std::vector<std::string>* contributing_tasks = nullptr) override {
         auto cf_it = store_.find(req.column_family());
         if (cf_it == store_.end()) {
             if (status_out) *status_out = "OK (no results)";
@@ -154,6 +155,26 @@ TEST(SqlParserTest, ParseInvalidReturnsEmpty) {
     EXPECT_FALSE(stmt.has_select());
 }
 
+TEST(SqlParserTest, ParseInsertWithSemicolon) {
+    SqlStatement stmt = SqlParser::Parse(
+        "INSERT INTO users (id, name) VALUES (1, 'Alice');");
+    ASSERT_TRUE(stmt.has_insert());
+    EXPECT_EQ(stmt.insert().table_name(), "users");
+}
+
+TEST(SqlParserTest, ParseSelectWithSemicolon) {
+    SqlStatement stmt = SqlParser::Parse("SELECT * FROM users;");
+    ASSERT_TRUE(stmt.has_select());
+    EXPECT_EQ(stmt.select().table_name(), "users");
+}
+
+TEST(SqlParserTest, ParseCreateWithSemicolon) {
+    SqlStatement stmt = SqlParser::Parse(
+        "CREATE TABLE users (id INT32 PRIMARY KEY, name TEXT);");
+    ASSERT_TRUE(stmt.has_create_table());
+    EXPECT_EQ(stmt.create_table().table_name(), "users");
+}
+
 // ---------------------------------------------------------------------------
 // SqlEngine tests (using InMemoryBackend)
 // ---------------------------------------------------------------------------
@@ -248,6 +269,41 @@ TEST_F(SqlEngineTest, MatchesConditionEQ) {
     no_match.set_content_type(Value::TEXT);
     no_match.set_content("world");
     EXPECT_FALSE(SqlEngine::MatchesCondition(no_match, &req));
+}
+
+TEST(SqlParserTest, ParseInsertWithBooleanLiteral) {
+    auto stmt = SqlParser::Parse(
+        "INSERT INTO users (id, active) VALUES (1, true)");
+    ASSERT_TRUE(stmt.has_insert());
+    ASSERT_EQ(stmt.insert().values_size(), 2);
+    EXPECT_EQ(stmt.insert().values(1).content(), "true");
+    EXPECT_EQ(stmt.insert().values(1).content_type(), Value::BOOLEAN);
+}
+
+TEST(SqlParserTest, ParseInsertWithFalseLiteral) {
+    auto stmt = SqlParser::Parse(
+        "INSERT INTO users (id, active) VALUES (2, false)");
+    ASSERT_TRUE(stmt.has_insert());
+    ASSERT_EQ(stmt.insert().values_size(), 2);
+    EXPECT_EQ(stmt.insert().values(1).content(), "false");
+    EXPECT_EQ(stmt.insert().values(1).content_type(), Value::BOOLEAN);
+}
+
+TEST(SqlParserTest, ParseMultipleStatements) {
+    auto stmts = SqlParser::ParseMultiple(
+        "CREATE TABLE t (id INT64 PRIMARY KEY); INSERT INTO t (id) VALUES (1); SELECT * FROM t");
+    ASSERT_EQ(stmts.size(), 3u);
+    EXPECT_TRUE(stmts[0].has_create_table());
+    EXPECT_TRUE(stmts[1].has_insert());
+    EXPECT_TRUE(stmts[2].has_select());
+}
+
+TEST(SqlParserTest, ParseMultipleStatementsWithTrailingSemicolon) {
+    auto stmts = SqlParser::ParseMultiple(
+        "INSERT INTO t (id) VALUES (1); INSERT INTO t (id) VALUES (2);");
+    ASSERT_EQ(stmts.size(), 2u);
+    EXPECT_TRUE(stmts[0].has_insert());
+    EXPECT_TRUE(stmts[1].has_insert());
 }
 
 } // namespace

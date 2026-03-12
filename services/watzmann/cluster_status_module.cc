@@ -1,5 +1,6 @@
 #include "services/watzmann/cluster_status_module.h"
 #include "services/watzmann/watzmann_service.h"
+#include "build_version.h"
 #include <ctemplate/template.h>
 #include "templates/cluster_info.h"
 #include "absl/strings/str_format.h"
@@ -49,6 +50,14 @@ std::string ClusterStatusModule::GetHtml() {
             } else {
                 m_dict->ShowSection("MISSING");
             }
+            if (info.build_version.empty()) {
+                m_dict->ShowSection("VERSION_UNKNOWN");
+            } else if (info.build_version == kBuildVersion) {
+                m_dict->ShowSection("VERSION_MATCH");
+            } else {
+                m_dict->ShowSection("VERSION_MISMATCH");
+            }
+            m_dict->SetValue("BUILD_VERSION", info.build_version);
             m_dict->SetValue("LINK", "http://" + info.web_address + "/status");
         }
     }
@@ -69,6 +78,14 @@ std::string ClusterStatusModule::GetHtml() {
         } else {
             w_dict->ShowSection("MISSING");
         }
+        if (info.build_version.empty()) {
+            w_dict->ShowSection("VERSION_UNKNOWN");
+        } else if (info.build_version == kBuildVersion) {
+            w_dict->ShowSection("VERSION_MATCH");
+        } else {
+            w_dict->ShowSection("VERSION_MISMATCH");
+        }
+        w_dict->SetValue("BUILD_VERSION", info.build_version);
         w_dict->SetValue("LINK", "http://" + info.web_address + "/status");
     }
 

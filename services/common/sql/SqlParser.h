@@ -34,6 +34,13 @@ public:
      *         message will have no statement set.
      */
     static SqlStatement Parse(const std::string& sql);
+
+    /**
+     * @brief Parse multiple semicolon-separated SQL statements.
+     * @param sql The SQL string containing one or more statements separated by ';'.
+     * @return A vector of SqlStatement proto messages, one per statement.
+     */
+    static std::vector<SqlStatement> ParseMultiple(const std::string& sql);
 };
 
 } // namespace sql

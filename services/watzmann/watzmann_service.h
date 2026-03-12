@@ -27,6 +27,7 @@ struct WatzletInfo {
     bool is_leader;
     std::string role; // "REPLICA" or "WITNESS"
     std::string uuid;
+    std::string build_version; ///< Build version hash of the registered Watzlet.
     std::chrono::system_clock::time_point last_seen;
 };
 
@@ -35,6 +36,7 @@ struct WatzupInfo {
     std::string grpc_address;
     std::string web_address;
     std::string uuid;
+    std::string build_version; ///< Build version hash of the registered Watzup.
     std::chrono::system_clock::time_point last_seen;
 };
 
@@ -77,6 +79,8 @@ public:
     grpc::ServerUnaryReactor* Lookup(grpc::CallbackServerContext* context, const LookupRequest* request, LookupResponse* response) override;
     /** @brief Implementation of Watzmann::LookupBatch RPC. */
     grpc::ServerUnaryReactor* LookupBatch(grpc::CallbackServerContext* context, const LookupBatchRequest* request, LookupBatchResponse* response) override;
+    /** @brief Implementation of Watzmann::ListWatzlets RPC. */
+    grpc::ServerUnaryReactor* ListWatzlets(grpc::CallbackServerContext* context, const ListWatzletsRequest* request, ListWatzletsResponse* response) override;
     /** @brief Implementation of Watzmann::JoinCluster RPC. */
     grpc::ServerUnaryReactor* JoinCluster(grpc::CallbackServerContext* context, const WatzmannJoinClusterRequest* request, WatzmannJoinClusterResponse* response) override;
 

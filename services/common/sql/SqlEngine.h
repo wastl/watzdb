@@ -13,10 +13,12 @@
  */
 #ifndef WATZDB_SQL_ENGINE_H
 #define WATZDB_SQL_ENGINE_H
-
 #include <string>
 #include <vector>
 #include <map>
+#include <atomic>
+#include <chrono>
+#include <mutex>
 #include "sql.pb.h"
 #include "common.pb.h"
 #include "watzup.pb.h"
@@ -64,7 +66,8 @@ public:
      */
     virtual bool Scan(const ScanRequest& req, int32_t limit,
                       std::vector<std::pair<std::string, Value>>& out_kvs,
-                      std::string* status_out) = 0;
+                      std::string* status_out,
+                      std::vector<std::string>* contributing_tasks = nullptr) = 0;
 };
 
 /**
@@ -81,6 +84,29 @@ public:
  * This class is used by both the watzup proxy service (coordinator) and
  * can be used for local filtering in watzlet (storage node).
  */
+
+/**
+ * @brief Statistics collected by the SQL engine.
+ *
+ * Thread-safe counters updated on every Execute() call.
+ */
+struct SqlStats {
+    std::atomic<uint64_t> total_queries{0};       ///< Total number of SQL queries executed.
+    std::atomic<uint64_t> create_table_count{0};  ///< Number of CREATE TABLE statements.
+    std::atomic<uint64_t> insert_count{0};        ///< Number of INSERT statements.
+    std::atomic<uint64_t> select_count{0};        ///< Number of SELECT statements.
+    std::atomic<uint64_t> total_rows_returned{0}; ///< Total rows returned by SELECT queries.
+    std::atomic<uint64_t> total_rows_inserted{0}; ///< Total rows inserted by INSERT queries.
+    std::atomic<uint64_t> error_count{0};         ///< Number of queries that returned an error.
+
+    /// @brief Last query latency in milliseconds (stored as integer microseconds for atomicity).
+    std::atomic<uint64_t> last_latency_us{0};
+    /// @brief Last SQL query string executed.
+    mutable std::mutex last_query_mutex;
+    std::string last_query;
+    std::string last_status;
+};
+
 class SqlEngine {
 public:
     /**
@@ -91,11 +117,18 @@ public:
     explicit SqlEngine(IStorageBackend* backend) : backend_(backend) {}
 
     /**
+     * @brief Access the statistics collected by this engine.
+     * @return Reference to the SqlStats struct.
+     */
+    const SqlStats& Stats() const { return stats_; }
+
+    /**
      * @brief Parse and execute an SQL query string.
      * @param sql_query The SQL string to execute.
      * @return An SqlQueryResponse with status and (for SELECT) result rows.
      */
-    SqlQueryResponse Execute(const std::string& sql_query);
+    SqlQueryResponse Execute(const std::string& sql_query,
+                             std::vector<std::string>* contributing_tasks = nullptr);
 
     /**
      * @brief Check whether a stored value matches the condition in a ScanRequest.
@@ -124,7 +157,8 @@ private:
     SqlQueryResponse ExecuteInsert(const InsertStatement& stmt);
 
     /// @brief Execute a SELECT statement.
-    SqlQueryResponse ExecuteSelect(const SelectStatement& stmt);
+    SqlQueryResponse ExecuteSelect(const SelectStatement& stmt,
+                                   std::vector<std::string>* contributing_tasks = nullptr);
 
     /**
      * @brief Evaluate an Expression AST against a stored value.
@@ -153,6 +187,8 @@ private:
                             Value& out);
 
     IStorageBackend* backend_;
+    /// @brief Statistics accumulated over the lifetime of this engine.
+    mutable SqlStats stats_;
 };
 
 } // namespace sql

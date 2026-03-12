@@ -36,6 +36,7 @@
                         <th>Size (B)</th>
                         <th class="fixed-width-seen">Last Seen</th>
                         <th class="fixed-width-status">Status</th>
+                        <th class="fixed-width-status">Build</th>
                         <th class="fixed-width-link">Link</th>
                     </tr>
                 </thead>
@@ -53,6 +54,11 @@
                             {{#HEALTHY}}<span class="tag is-success">Healthy</span>{{/HEALTHY}}
                             {{#LAGGING}}<span class="tag is-warning">Lagging</span>{{/LAGGING}}
                             {{#MISSING}}<span class="tag is-danger">Missing</span>{{/MISSING}}
+                        </td>
+                        <td class="fixed-width-status">
+                            {{#VERSION_MATCH}}<span class="tag is-success" title="{{BUILD_VERSION}}">OK</span>{{/VERSION_MATCH}}
+                            {{#VERSION_MISMATCH}}<span class="tag is-danger" title="{{BUILD_VERSION}}">Stale</span>{{/VERSION_MISMATCH}}
+                            {{#VERSION_UNKNOWN}}<span class="tag is-light" title="unknown">?</span>{{/VERSION_UNKNOWN}}
                         </td>
                         <td class="fixed-width-link"><a href="{{LINK}}">Status</a></td>
                     </tr>
@@ -77,6 +83,7 @@
                         <th>REST Endpoint</th>
                         <th class="fixed-width-seen">Last Seen</th>
                         <th class="fixed-width-status">Status</th>
+                        <th class="fixed-width-status">Build</th>
                         <th class="fixed-width-link">Link</th>
                     </tr>
                 </thead>
@@ -92,6 +99,11 @@
                             {{#HEALTHY}}<span class="tag is-success">Healthy</span>{{/HEALTHY}}
                             {{#LAGGING}}<span class="tag is-warning">Lagging</span>{{/LAGGING}}
                             {{#MISSING}}<span class="tag is-danger">Missing</span>{{/MISSING}}
+                        </td>
+                        <td class="fixed-width-status">
+                            {{#VERSION_MATCH}}<span class="tag is-success" title="{{BUILD_VERSION}}">OK</span>{{/VERSION_MATCH}}
+                            {{#VERSION_MISMATCH}}<span class="tag is-danger" title="{{BUILD_VERSION}}">Stale</span>{{/VERSION_MISMATCH}}
+                            {{#VERSION_UNKNOWN}}<span class="tag is-light" title="unknown">?</span>{{/VERSION_UNKNOWN}}
                         </td>
                         <td class="fixed-width-link"><a href="{{LINK}}">Status</a></td>
                     </tr>

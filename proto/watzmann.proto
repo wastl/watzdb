@@ -26,8 +26,9 @@ message RegisterWatzletRequest {
   string role = 8;
   /** Unique ID for this task instance (UUID). */
   string task_uuid = 9;
+  /** Build version hash identifying the binary build. */
+  string build_version = 10;
 }
-
 /**
  * Request to register a Watzup proxy node with Watzmann.
  */
@@ -40,8 +41,9 @@ message RegisterWatzupRequest {
   string web_address = 3;
   /** Unique ID for this task instance (UUID). */
   string task_uuid = 4;
+  /** Build version hash identifying the binary build. */
+  string build_version = 5;
 }
-
 /**
  * Response to a registration request.
  */
@@ -115,15 +117,15 @@ message WatzletSnapshot {
   bool is_leader = 7;
   string role = 8;
   string task_uuid = 9;
+  string build_version = 10;
 }
-
 message WatzupSnapshot {
   int32 id = 1;
   string grpc_address = 2;
   string web_address = 3;
   string task_uuid = 4;
+  string build_version = 5;
 }
-
 message ShardLeader {
   int32 shard_id = 1;
   string leader_address = 2;
@@ -193,6 +195,8 @@ service Watzmann {
   rpc Lookup(LookupRequest) returns (LookupResponse);
   /** Lookup leaders for multiple keys. */
   rpc LookupBatch(LookupBatchRequest) returns (LookupBatchResponse);
+  /** List all registered watzlet tasks. */
+  rpc ListWatzlets(ListWatzletsRequest) returns (ListWatzletsResponse);
   /** Add a server to the Watzmann RAFT cluster. */
   rpc JoinCluster(WatzmannJoinClusterRequest) returns (WatzmannJoinClusterResponse);
 }
@@ -217,6 +221,40 @@ message LookupBatchResponse {
   repeated ShardInfo shard_infos = 2;
   /** Shard ID to use for each key in the request, by index. */
   repeated int32 key_shard_ids = 3;
+}
+
+/**
+ * Request to list all registered watzlet tasks.
+ */
+message ListWatzletsRequest {
+  /** Cluster ID to list watzlets for. */
+  int32 cluster_id = 1;
+}
+
+/**
+ * Information about a single registered watzlet task.
+ */
+message WatzletTaskInfo {
+  /** gRPC address of the watzlet. */
+  string grpc_address = 1;
+  /** Shard ID this watzlet belongs to. */
+  int32 shard_id = 2;
+  /** Index within the shard. */
+  int32 watzlet_index = 3;
+  /** Whether this watzlet is the shard leader. */
+  bool is_leader = 4;
+  /** Unique task UUID. */
+  string uuid = 5;
+}
+
+/**
+ * Response containing all registered watzlet tasks.
+ */
+message ListWatzletsResponse {
+  /** Status of the request. */
+  Status status = 1;
+  /** List of all registered watzlet tasks. */
+  repeated WatzletTaskInfo watzlets = 2;
 }
 
 /**

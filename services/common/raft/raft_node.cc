@@ -133,6 +133,17 @@ namespace watzdb::raft {
     RaftNode::RaftNode(const RaftConfig& config)
         : config_(config), srv_id_(config.node_id), endpoint_(config.endpoint), name_(config.log_name),
           registry_(config.registry) {
+        // Create the listener eagerly so RegisterRaftWithBuilder() can mark it as
+        // external before Initialize() calls listen(), preventing a duplicate server.
+        if (config_.enable_listener) {
+            size_t colon = endpoint_.find(':');
+            int port = (colon != std::string::npos) ? std::stoi(endpoint_.substr(colon + 1)) : 0;
+            if (port > 0) {
+                listener_ = std::make_shared<GrpcRpcListener>(port);
+            } else {
+                LOG(ERROR) << "RAFT (" << srv_id_ << "): invalid endpoint '" << endpoint_ << "' (no port parsed); listener will not start";
+            }
+        }
     }
 
     void RaftNode::SaveSnapshotMeta(nuraft::snapshot& s) {
@@ -251,20 +262,8 @@ namespace watzdb::raft {
 
         nuraft::ptr<leveldb_raft::AbslNuRaftLogger> logger = nuraft::cs_new<leveldb_raft::AbslNuRaftLogger>(4);
 
-        size_t colon = endpoint_.find(':');
-        int port = (colon != std::string::npos) ? std::stoi(endpoint_.substr(colon + 1)) : 0;
-
         logger_ptr_ = std::dynamic_pointer_cast<nuraft::logger>(logger);
-        if (config_.enable_listener) {
-            if (port == 0) {
-                LOG(ERROR) << "RAFT (" << srv_id_ << "): invalid endpoint '" << endpoint_ << "' (no port parsed); listener will not start";
-            } else {
-                listener_ = std::make_shared<GrpcRpcListener>(port);
-                if (!listener_) {
-                    LOG(ERROR) << "RAFT (" << srv_id_ << "): failed to create gRPC RPC listener on port " << port << ", endpoint '" << endpoint_ << "'";
-                }
-            }
-        }
+        // listener_ was already created in the constructor; nothing to do here.
         client_factory_ = std::make_shared<GrpcRpcClientFactory>();
         scheduler_ = std::make_shared<SimpleDelayedTaskScheduler>();
         smgr_ptr_ = std::dynamic_pointer_cast<nuraft::state_mgr>(smgr_);

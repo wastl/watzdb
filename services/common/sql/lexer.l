@@ -14,6 +14,7 @@
 %%
 
 [ \t\n\r]+          // skip whitespace
+';'                 // skip semicolons (statement terminators)
 
 [sS][eE][lL][eE][cC][tT]           return Parser::SELECT;
 [fF][rR][oO][mM]                    return Parser::FROM;
@@ -27,6 +28,8 @@
 [iI][nN][tT]32                     return Parser::T_INT32;
 [dD][oO][uU][bB][lL][eE]           return Parser::T_DOUBLE;
 [bB][oO][oO][lL][eE][aA][nN]       return Parser::T_BOOLEAN;
+[tT][rR][uU][eE]                    return Parser::T_TRUE;
+[fF][aA][lL][sS][eE]               return Parser::T_FALSE;
 [tT][eE][xX][tT]                   return Parser::T_TEXT;
 [aA][nN][dD]                       return Parser::AND;
 [oO][rR]                           return Parser::OR;
