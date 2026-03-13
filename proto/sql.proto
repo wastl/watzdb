@@ -9,6 +9,7 @@ message SqlStatement {
     CreateTableStatement create_table = 1;
     InsertStatement insert = 2;
     SelectStatement select = 3;
+    CreateSequenceStatement create_sequence = 4;
   }
 }
 
@@ -21,6 +22,13 @@ message ColumnDefinition {
   string name = 1;
   watzdb.Value.ContentType type = 2;
   bool is_primary_key = 3;
+  string sequence_name = 4;  // If set, auto-generate PK from this sequence
+}
+
+message CreateSequenceStatement {
+  string sequence_name = 1;
+  int64 start = 2;      // Starting value (default 1)
+  int64 increment = 3;  // Increment per call (default 1)
 }
 
 message InsertStatement {
@@ -41,11 +49,82 @@ message JoinClause {
   string right_column = 4;     // Qualified as "table.column" or plain "column"
 }
 
+// Aggregation function call: COUNT(*), AVG(col), FIRST(col), LAST(col)
+message AggregateFunction {
+  enum AggType {
+    COUNT = 0;
+    AVG = 1;
+    FIRST = 2;
+    LAST = 3;
+    SUM = 4;
+    MIN = 5;
+    MAX = 6;
+  }
+  AggType agg_type = 1;
+  string column = 2;   // "*" for COUNT(*)
+  string alias = 3;    // optional output alias
+}
+
+// Scalar function call: substr, concat, strfmt, etc.
+message FunctionCall {
+  string function_name = 1;          // e.g. "substr", "concat", "strfmt", "upper", "lower", "length"
+  repeated Expression arguments = 2;
+  string alias = 3;
+}
+
+// A select item can be a plain column, an aggregate, or a function call
+message SelectItem {
+  oneof item {
+    string column = 1;           // plain or qualified column name
+    AggregateFunction aggregate = 2;
+    FunctionCall function_call = 3;
+    ArithmeticExpression arithmetic = 4;
+  }
+  string alias = 5;
+}
+
+// Arithmetic / bitwise expression on columns and literals
+message ArithmeticExpression {
+  enum Op {
+    ADD = 0;   // +
+    SUB = 1;   // -
+    MUL = 2;   // *
+    DIV = 3;   // /
+    MOD = 4;   // %
+    POW = 5;   // **
+    BITAND = 6; // &
+    BITOR = 7;  // |
+    BITXOR = 8; // ^
+  }
+  Op op = 1;
+  Expression left = 2;
+  Expression right = 3;
+}
+
+// ORDER BY clause
+message OrderByClause {
+  message OrderByItem {
+    string column = 1;
+    bool descending = 2;
+  }
+  repeated OrderByItem items = 1;
+}
+
+// GROUP BY clause
+message GroupByClause {
+  repeated string columns = 1;
+}
+
 message SelectStatement {
   string table_name = 1;
-  repeated string columns = 2; // Empty or ["*"] for all; may be "table.col"
+  repeated string columns = 2;          // legacy: plain column names or "*"
   Expression where_clause = 3;
-  JoinClause join_clause = 4;  // Optional JOIN
+  JoinClause join_clause = 4;           // Optional JOIN
+  repeated SelectItem select_items = 5; // new: structured select list
+  OrderByClause order_by = 6;
+  GroupByClause group_by = 7;
+  int64 limit = 8;                      // 0 = no limit
+  bool has_limit = 9;
 }
 
 message Expression {
@@ -53,7 +132,16 @@ message Expression {
     BinaryExpression binary_op = 1;
     watzdb.Value literal = 2;
     string column_name = 3;
+    FunctionCall function_call = 4;
+    ArithmeticExpression arithmetic = 5;
+    RegexExpression regex_op = 6;
   }
+}
+
+message RegexExpression {
+  string column = 1;
+  string pattern = 2;
+  bool negated = 3;  // true for NOT LIKE / NOT REGEXP
 }
 
 message BinaryExpression {
@@ -66,6 +154,8 @@ message BinaryExpression {
     LTE = 5;
     AND = 6;
     OR = 7;
+    LIKE = 8;
+    REGEXP = 9;
   }
   Op op = 1;
   Expression left = 2;
@@ -75,4 +165,10 @@ message BinaryExpression {
 message TableSchema {
   string name = 1;
   repeated ColumnDefinition columns = 2;
+}
+
+message SequenceSchema {
+  string name = 1;
+  int64 start = 2;
+  int64 increment = 3;
 }

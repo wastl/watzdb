@@ -14,6 +14,7 @@
 #include "services/common/log/file_log_sink.h"
 #include "services/common/raft/raft_node.h"
 #include "rocksdb/db.h"
+#include <unordered_map>
 
 namespace watzdb {
 
@@ -73,6 +74,7 @@ private:
     std::shared_ptr<prometheus::Registry> registry_;
     
     std::unique_ptr<rocksdb::DB> db_;
+    std::unordered_map<std::string, rocksdb::ColumnFamilyHandle*> existing_cf_handles_;
     
     std::unique_ptr<WatzletRaftNode> raft_node_;
     std::unique_ptr<WatzletServiceImpl> service_;

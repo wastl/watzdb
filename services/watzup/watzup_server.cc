@@ -20,6 +20,8 @@
 #include "services/common/monitoring/prometheus_http_module.h"
 
 #include "services/common/config/config_utils.h"
+#include "services/common/raft/raft_config.h"
+#include "services/common/status/raft_module.h"
 #include <cstdint>
 
 namespace watzdb {
@@ -144,6 +146,18 @@ absl::Status WatzupServer::Initialize() {
     rest_service_ = std::make_shared<WatzupRestService>(service_.get());
     http_server_->RegisterModule(rest_service_);
 
+    if (config_.has_raft() && !config_.raft().raft_endpoint().empty()) {
+        int32_t node_id = config_.watzup_index() > 0 ? config_.watzup_index() : watzup_id;
+        if (node_id < 0) node_id = 0;
+        raft::RaftConfig raft_cfg = raft::CreateRaftConfig(
+            absl::StrFormat("Watzup_%d", node_id), node_id, config_.raft());
+        raft_cfg.registry = registry_;
+        auto sm = std::make_shared<WatzupStateMachine>(registry_);
+        raft_node_ = std::make_unique<WatzupRaftNode>(raft_cfg, sm);
+        service_->SetRaftNode(raft_node_.get());
+        status_pages->AddModule(std::make_shared<RaftStatusModule>());
+    }
+
     service_->TriggerReport();
     return absl::OkStatus();
 }
@@ -182,6 +196,7 @@ void WatzupServer::Run() {
         grpc::EnableDefaultHealthCheckService(true);
         builder.RegisterService(service_.get());
 
+        if (raft_node_) raft_node_->RegisterRaftWithBuilder(builder);
         grpc_server_ = builder.BuildAndStart();
         if (grpc_server_ && selected_port != 0) break;
 
@@ -197,6 +212,12 @@ void WatzupServer::Run() {
     if (!grpc_server_) {
         LOG(ERROR) << "Failed to start Watzup gRPC server on port " << config_.rpc().port() << " after multiple attempts.";
         return;
+    }
+    if (raft_node_) {
+        auto st = raft_node_->Initialize();
+        if (!st.ok()) {
+            LOG(ERROR) << "Failed to initialize Watzup Raft node: " << st.message();
+        }
     }
     LOG(INFO) << "Watzup gRPC server successfully started and listening on 0.0.0.0:" << config_.rpc().port();
     LOG(INFO) << "Watzup Web interface listening on port " << config_.web().port();
@@ -220,6 +241,7 @@ void WatzupServer::Run() {
 void WatzupServer::Stop() {
     if (!running_) return;
     running_ = false;
+    if (raft_node_) raft_node_->Shutdown();
     if (grpc_server_) grpc_server_->Shutdown();
     if (http_server_) http_server_->Stop();
     LOG(INFO) << "WatzupServer stopped.";

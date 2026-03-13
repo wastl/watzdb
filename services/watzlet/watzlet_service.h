@@ -21,6 +21,7 @@
 #include "services/watzlet/sql_engine.h"
 #include "services/common/concurrency_limiter.h"
 #include "rocksdb/db.h"
+#include <unordered_map>
 
 namespace watzdb {
 namespace raft {
@@ -134,6 +135,8 @@ public:
     void SetRaftNode(raft::RaftNode* raft_node);
     /** @brief Get the underlying RocksDB instance. */
     rocksdb::DB* GetDb() { return db_.get(); }
+    /** @brief Pre-populate column family handles opened at DB startup (avoids re-creating existing CFs). */
+    void SetColumnFamilyHandles(std::unordered_map<std::string, rocksdb::ColumnFamilyHandle*> handles);
     /** @brief Set the role of this Watzlet. */
     void SetRole(WatzletConfig::Role role) { role_ = role; }
     /** @brief Set the Watzmann control plane endpoints. */

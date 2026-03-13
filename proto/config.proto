@@ -158,6 +158,10 @@ message WatzupConfig {
   string hostname = 4;
   /** Cache configuration for Watzup. */
   CacheConfig cache = 5;
+  /** RAFT-specific configuration for Watzup (used for distributed sequence locking). */
+  RaftConfig raft = 6;
+  /** Index of this Watzup within its cluster (used as Raft node ID). */
+  int32 watzup_index = 7;
 }
 
 /**

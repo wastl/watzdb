@@ -19,7 +19,11 @@
 #include <atomic>
 #include <chrono>
 #include <mutex>
+#include <unordered_map>
+#include <functional>
+#include <optional>
 #include "sql.pb.h"
+#include "services/common/raft/distributed_lock.h"
 #include "common.pb.h"
 #include "watzup.pb.h"
 
@@ -123,6 +127,20 @@ public:
     const SqlStats& Stats() const { return stats_; }
 
     /**
+     * @brief Set a distributed lock manager (e.g. Raft-based WatzupRaftNode).
+     *
+     * When set, NextSequenceValue and ExecuteInsert acquire a distributed lock
+     * before performing their read-modify-write operations, ensuring mutual
+     * exclusion across all watzup instances in the cluster.
+     *
+     * @param lock_manager Non-owning pointer to the lock manager. Must outlive
+     *                     this SqlEngine instance.
+     */
+    void SetLockManager(raft::DistributedLockManager* lock_manager) {
+        lock_manager_ = lock_manager;
+    }
+
+    /**
      * @brief Parse and execute an SQL query string.
      * @param sql_query The SQL string to execute.
      * @return An SqlQueryResponse with status and (for SELECT) result rows.
@@ -150,11 +168,24 @@ private:
     /// @brief Persist a table schema to the storage backend.
     void SaveTableSchema(const TableSchema& schema);
 
+    /// @brief Retrieve a sequence schema from the storage backend.
+    SequenceSchema GetSequenceSchema(const std::string& seq_name);
+
+    /// @brief Persist a sequence schema to the storage backend.
+    void SaveSequenceSchema(const SequenceSchema& schema);
+
+    /// @brief Advance a sequence and return its next value (-1 if not found).
+    int64_t NextSequenceValue(const std::string& seq_name);
+
+    /// @brief Execute a CREATE SEQUENCE statement.
+    SqlQueryResponse ExecuteCreateSequence(const CreateSequenceStatement& stmt);
+
     /// @brief Execute a CREATE TABLE statement.
     SqlQueryResponse ExecuteCreateTable(const CreateTableStatement& stmt);
 
     /// @brief Execute an INSERT INTO statement.
     SqlQueryResponse ExecuteInsert(const InsertStatement& stmt);
+    SqlQueryResponse ExecuteInsertWithSchema(const InsertStatement& stmt, const TableSchema& schema);
 
     /// @brief Execute a SELECT statement.
     SqlQueryResponse ExecuteSelect(const SelectStatement& stmt,
@@ -193,6 +224,14 @@ private:
     IStorageBackend* backend_;
     /// @brief Statistics accumulated over the lifetime of this engine.
     mutable SqlStats stats_;
+    /// @brief Per-sequence mutex to serialize NextSequenceValue read-modify-write (single-instance fallback).
+    mutable std::mutex sequence_map_mu_;
+    mutable std::unordered_map<std::string, std::shared_ptr<std::mutex>> sequence_mutexes_;
+    /// @brief Per-table mutex to serialize INSERT operations (single-instance fallback).
+    mutable std::mutex table_map_mu_;
+    mutable std::unordered_map<std::string, std::shared_ptr<std::mutex>> table_mutexes_;
+    /// @brief Optional distributed lock manager (overrides local mutex path when set).
+    raft::DistributedLockManager* lock_manager_{nullptr};
 };
 
 } // namespace sql

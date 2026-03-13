@@ -1,0 +1,1001 @@
+customer,product,quantity,price,shipped
+Weyland-Yutani,GPU,39,610.49,false
+Hooli,Hub,51,823.89,true
+Dunder Mifflin,Webcam,69,227.66,false
+Weyland-Yutani,RAM,19,305.07,false
+Acme Corp,Router,72,149.95,true
+Acme Corp,Switch,77,400.13,true
+Weyland-Yutani,Desk,96,744.01,false
+Oscorp,Printer,83,852.93,true
+Wayne Enterprises,Webcam,29,620.71,false
+Oscorp,Monitor,24,674.26,true
+Hooli,RAM,71,82.4,true
+Cyberdyne,Monitor,26,728.32,false
+Soylent Corp,Cable,17,674.57,true
+Umbrella,Phone,80,79.1,true
+Soylent Corp,Speaker,58,335.05,false
+Stark Industries,Switch,73,370.84,false
+Pied Piper,Webcam,1,320.07,true
+Pied Piper,Tablet,47,142.95,false
+Dunder Mifflin,Scanner,58,365.14,false
+Dunder Mifflin,Router,14,184.0,true
+Cyberdyne,Headset,69,204.46,true
+Initech,Laptop,65,635.3,false
+Oscorp,Mouse,71,268.0,false
+Stark Industries,Cable,51,231.06,false
+Stark Industries,Scanner,65,515.3,false
+Massive Dynamic,Microphone,2,666.04,true
+Vandelay Industries,Headset,58,167.62,true
+Dunder Mifflin,Cable,6,226.62,false
+LexCorp,Keyboard,34,375.73,true
+Oscorp,Microphone,47,394.2,false
+Globex,Mouse,84,330.82,false
+Cyberdyne,Switch,70,574.45,false
+Veridian Dynamics,Cable,76,656.79,true
+Vandelay Industries,Tablet,49,972.94,true
+Vandelay Industries,Hub,46,819.05,false
+Dunder Mifflin,Speaker,78,16.52,true
+Hooli,Webcam,30,86.31,false
+Oscorp,Headset,24,165.77,true
+LexCorp,Printer,43,723.04,false
+Dunder Mifflin,Speaker,27,594.87,false
+Acme Corp,Chair,6,136.6,true
+Stark Industries,RAM,66,48.79,true
+Globex,Webcam,34,923.21,false
+Acme Corp,Case,94,665.12,false
+Initech,Desk,58,610.45,false
+Dunder Mifflin,Webcam,29,832.05,true
+Wayne Enterprises,SSD,85,515.69,true
+Soylent Corp,Scanner,77,594.68,true
+Veridian Dynamics,Hub,17,117.47,true
+Vandelay Industries,Microphone,88,425.59,true
+Umbrella,Webcam,61,902.58,true
+Vandelay Industries,PSU,16,102.25,true
+Acme Corp,PSU,87,652.73,false
+Massive Dynamic,Mouse,90,534.51,true
+Dunder Mifflin,PSU,49,357.0,true
+Pied Piper,Headset,33,482.36,true
+Initech,Phone,77,877.99,false
+Cyberdyne,Desk,1,712.05,true
+Vandelay Industries,Monitor,67,17.11,true
+Soylent Corp,Printer,47,115.51,false
+Cyberdyne,Tablet,69,429.32,false
+Cyberdyne,GPU,51,757.41,false
+Dunder Mifflin,Webcam,48,563.49,false
+Cyberdyne,Phone,74,350.9,false
+Stark Industries,GPU,16,750.33,false
+Wayne Enterprises,Monitor,28,513.25,false
+Globex,Webcam,50,964.91,true
+Initech,Headset,61,926.59,false
+Initech,Keyboard,34,229.54,true
+Globex,Case,50,931.37,false
+Vandelay Industries,Phone,92,963.88,true
+Wayne Enterprises,RAM,64,444.57,true
+Vandelay Industries,Phone,25,43.26,true
+Wayne Enterprises,GPU,5,366.13,true
+Wayne Enterprises,Keyboard,36,781.87,false
+Veridian Dynamics,Hub,76,208.3,true
+Initech,Keyboard,71,291.64,false
+Massive Dynamic,Tablet,29,610.29,true
+Hooli,Hub,74,14.59,true
+Pied Piper,Microphone,14,563.03,false
+Soylent Corp,Monitor,66,957.13,false
+Hooli,Hub,73,488.78,true
+Soylent Corp,PSU,59,684.77,true
+Dunder Mifflin,Monitor,34,76.87,true
+LexCorp,Charger,53,955.88,true
+Cyberdyne,Chair,37,102.07,false
+Initech,Router,23,481.78,false
+Oscorp,Switch,35,190.95,true
+Dunder Mifflin,Case,26,242.5,true
+Cyberdyne,Desk,30,210.73,true
+Massive Dynamic,Headset,100,115.61,true
+Dunder Mifflin,SSD,1,766.59,true
+Dunder Mifflin,Cable,80,322.25,false
+Dunder Mifflin,Webcam,98,916.84,false
+Veridian Dynamics,Chair,97,580.89,true
+Vandelay Industries,Printer,62,940.25,true
+Vandelay Industries,Cable,51,861.79,true
+Hooli,Monitor,90,523.01,false
+Acme Corp,Laptop,87,218.63,true
+Soylent Corp,Cable,79,863.21,true
+Cyberdyne,Chair,35,476.62,false
+Massive Dynamic,Webcam,64,429.69,false
+Massive Dynamic,Cable,52,286.82,true
+Stark Industries,Switch,88,236.27,true
+Cyberdyne,Chair,72,437.89,false
+Oscorp,Headset,95,158.04,true
+Wayne Enterprises,Printer,64,143.12,false
+Dunder Mifflin,Phone,33,566.51,true
+Veridian Dynamics,Monitor,89,171.7,true
+Cyberdyne,Speaker,81,105.33,false
+Cyberdyne,Cable,47,564.74,false
+Massive Dynamic,Laptop,53,130.02,true
+Wayne Enterprises,PSU,37,361.55,false
+Hooli,Keyboard,49,617.52,false
+Stark Industries,Webcam,82,809.63,false
+Pied Piper,RAM,79,575.91,true
+Initech,Webcam,44,235.93,false
+Weyland-Yutani,CPU,35,609.32,false
+Cyberdyne,Scanner,100,864.17,false
+Vandelay Industries,Scanner,53,175.63,true
+Stark Industries,Case,31,665.39,true
+Oscorp,Webcam,51,111.97,true
+Dunder Mifflin,Router,7,36.09,false
+Vandelay Industries,PSU,11,112.88,true
+Initech,RAM,50,316.27,true
+Weyland-Yutani,Scanner,81,135.14,true
+Acme Corp,Mouse,85,363.26,false
+Dunder Mifflin,Scanner,70,935.5,false
+Stark Industries,CPU,70,185.26,false
+Pied Piper,Microphone,82,643.12,false
+Massive Dynamic,Speaker,70,234.85,true
+Hooli,Phone,47,418.07,true
+Weyland-Yutani,Laptop,1,528.07,true
+Massive Dynamic,Phone,61,539.74,false
+Dunder Mifflin,Phone,2,768.2,false
+LexCorp,Laptop,71,379.9,false
+Pied Piper,Hub,32,171.63,false
+Veridian Dynamics,Chair,34,88.41,true
+Vandelay Industries,PSU,79,809.49,false
+Weyland-Yutani,RAM,96,536.61,false
+Pied Piper,Desk,9,190.57,false
+Umbrella,RAM,59,621.54,false
+Dunder Mifflin,Desk,42,29.19,true
+Acme Corp,Webcam,14,289.28,true
+Hooli,Case,2,240.47,true
+Acme Corp,Speaker,28,348.48,false
+Dunder Mifflin,Cable,60,699.96,true
+Soylent Corp,Keyboard,97,952.12,true
+Cyberdyne,PSU,51,80.66,false
+Wayne Enterprises,Desk,33,819.07,true
+Umbrella,PSU,92,256.46,false
+LexCorp,Case,5,207.18,true
+Vandelay Industries,GPU,27,478.09,false
+Soylent Corp,Webcam,81,730.94,true
+Cyberdyne,Speaker,82,305.81,false
+Globex,GPU,28,973.53,true
+Pied Piper,Charger,2,175.68,false
+Umbrella,Hub,32,18.83,true
+Dunder Mifflin,CPU,77,163.43,true
+LexCorp,Webcam,64,100.48,false
+Globex,Mouse,46,648.12,true
+Stark Industries,Speaker,30,323.56,false
+Hooli,Case,25,31.13,false
+Massive Dynamic,Case,18,258.18,true
+Dunder Mifflin,CPU,57,563.42,false
+Oscorp,Switch,24,548.17,false
+Hooli,Tablet,77,915.32,true
+Initech,Microphone,20,454.88,false
+Massive Dynamic,Scanner,1,778.15,false
+Wayne Enterprises,Laptop,80,858.25,true
+Soylent Corp,Case,9,661.7,false
+Oscorp,Microphone,88,502.56,true
+Weyland-Yutani,Charger,53,644.48,true
+Umbrella,Microphone,85,76.0,true
+Wayne Enterprises,Mouse,26,115.97,true
+Umbrella,Mouse,74,645.32,false
+Dunder Mifflin,Microphone,80,704.29,false
+Globex,Cable,29,609.88,true
+Acme Corp,Desk,84,496.48,true
+Hooli,RAM,8,367.31,false
+Massive Dynamic,CPU,8,825.4,false
+Vandelay Industries,Mouse,94,79.67,false
+Initech,Desk,67,106.14,true
+Veridian Dynamics,Desk,25,530.92,true
+Wayne Enterprises,Router,96,562.55,true
+Massive Dynamic,GPU,59,705.51,false
+Umbrella,Webcam,24,554.46,false
+Wayne Enterprises,Router,77,448.57,false
+Soylent Corp,Router,42,846.4,false
+Pied Piper,Case,42,612.32,true
+Veridian Dynamics,PSU,71,926.88,false
+Massive Dynamic,Scanner,58,960.22,true
+Globex,Phone,77,26.13,true
+Weyland-Yutani,Laptop,39,984.54,true
+Soylent Corp,Laptop,99,823.71,false
+Vandelay Industries,Router,74,926.65,true
+Umbrella,Mouse,59,362.09,true
+Cyberdyne,Cable,75,257.35,false
+Weyland-Yutani,Keyboard,74,405.79,true
+Initech,Case,42,794.97,true
+Dunder Mifflin,CPU,90,580.46,true
+Weyland-Yutani,Mouse,94,810.25,false
+Initech,PSU,8,922.64,false
+Massive Dynamic,Printer,54,930.93,true
+LexCorp,Case,84,850.97,true
+Veridian Dynamics,Mouse,40,529.13,false
+Stark Industries,Charger,65,700.78,true
+Globex,GPU,94,997.38,false
+Vandelay Industries,Keyboard,29,437.61,false
+Stark Industries,Headset,44,91.71,true
+Veridian Dynamics,Tablet,11,404.53,false
+Stark Industries,PSU,18,486.1,true
+Dunder Mifflin,Hub,84,575.61,true
+LexCorp,Keyboard,35,778.99,false
+Initech,Monitor,86,419.44,false
+Massive Dynamic,Desk,42,351.07,true
+Weyland-Yutani,Webcam,45,620.05,false
+Stark Industries,Scanner,6,924.96,true
+Oscorp,GPU,48,164.42,true
+Umbrella,Case,7,250.61,true
+Weyland-Yutani,Laptop,44,696.85,true
+Weyland-Yutani,Scanner,61,32.51,true
+Oscorp,Desk,70,528.02,false
+Dunder Mifflin,SSD,94,992.37,true
+Veridian Dynamics,Switch,85,531.52,false
+Wayne Enterprises,Mouse,37,208.68,false
+Globex,Scanner,84,945.71,true
+Veridian Dynamics,GPU,35,666.34,false
+Umbrella,Laptop,38,868.73,false
+LexCorp,Hub,66,976.84,true
+Soylent Corp,Speaker,77,536.24,true
+Oscorp,Microphone,59,565.07,true
+Globex,Chair,68,311.87,false
+Veridian Dynamics,Case,21,28.18,false
+Massive Dynamic,RAM,39,243.83,false
+Globex,RAM,33,879.88,true
+Cyberdyne,Chair,20,348.36,false
+Stark Industries,Keyboard,94,388.38,true
+Pied Piper,Chair,74,161.21,false
+Soylent Corp,Scanner,70,140.44,true
+Oscorp,Headset,40,691.64,true
+Pied Piper,PSU,19,659.66,true
+Soylent Corp,Keyboard,72,537.62,true
+Wayne Enterprises,Charger,19,729.8,false
+Pied Piper,Printer,39,448.56,false
+Stark Industries,PSU,25,115.69,true
+Acme Corp,PSU,79,620.77,true
+LexCorp,Chair,88,35.81,true
+Dunder Mifflin,Headset,65,847.67,false
+Massive Dynamic,Webcam,50,496.52,true
+Wayne Enterprises,Desk,29,41.9,true
+Cyberdyne,Printer,29,744.93,true
+Oscorp,Keyboard,23,927.82,false
+Dunder Mifflin,CPU,42,868.1,true
+Pied Piper,Hub,100,51.4,false
+Soylent Corp,Hub,79,939.74,true
+Vandelay Industries,Monitor,58,462.32,true
+LexCorp,Microphone,69,401.65,true
+Veridian Dynamics,Microphone,98,634.33,true
+Oscorp,Phone,57,404.05,false
+Weyland-Yutani,Scanner,22,428.23,true
+Vandelay Industries,Headset,60,831.58,false
+Initech,Case,65,122.03,true
+Veridian Dynamics,Printer,42,456.37,true
+Hooli,Switch,92,896.83,false
+Initech,Tablet,42,694.79,true
+Umbrella,Keyboard,15,709.15,false
+Initech,Microphone,91,390.24,true
+Veridian Dynamics,Router,49,53.46,true
+Soylent Corp,Switch,85,864.04,true
+Stark Industries,Webcam,99,714.92,false
+Weyland-Yutani,Phone,94,770.93,false
+Weyland-Yutani,RAM,24,126.37,true
+Oscorp,Laptop,80,767.73,true
+Hooli,Speaker,64,548.06,true
+Dunder Mifflin,Chair,28,592.96,false
+Hooli,Printer,57,88.6,true
+LexCorp,Router,36,623.56,true
+Globex,Webcam,19,64.5,false
+Globex,Headset,5,670.32,false
+Soylent Corp,Keyboard,7,117.79,true
+Wayne Enterprises,GPU,37,614.97,true
+Hooli,Case,75,366.58,true
+Initech,PSU,39,329.58,false
+Initech,PSU,55,844.87,true
+Weyland-Yutani,Speaker,18,130.79,false
+Soylent Corp,Microphone,53,529.39,true
+Globex,Monitor,74,732.42,true
+Dunder Mifflin,Case,89,608.72,false
+Pied Piper,SSD,41,267.05,false
+Stark Industries,SSD,73,501.42,false
+Dunder Mifflin,Webcam,79,240.38,false
+Oscorp,Laptop,16,33.74,true
+Oscorp,SSD,54,419.89,false
+Massive Dynamic,Router,82,220.2,true
+Weyland-Yutani,Tablet,9,314.68,false
+Acme Corp,Monitor,88,339.94,false
+Acme Corp,Webcam,25,337.2,false
+Dunder Mifflin,Speaker,5,649.19,false
+Stark Industries,RAM,59,893.13,false
+Hooli,Printer,96,65.45,false
+Soylent Corp,Router,69,28.52,false
+Massive Dynamic,Keyboard,20,287.65,true
+Soylent Corp,Hub,81,538.92,true
+Veridian Dynamics,Webcam,77,125.67,false
+Soylent Corp,CPU,5,278.77,true
+Dunder Mifflin,Chair,48,457.38,false
+Oscorp,Microphone,39,183.25,false
+Globex,PSU,26,914.21,false
+Vandelay Industries,Laptop,62,905.9,true
+Oscorp,Charger,62,735.11,false
+Soylent Corp,Headset,99,873.07,true
+Oscorp,Case,5,464.76,true
+Acme Corp,Phone,6,690.17,true
+Soylent Corp,Scanner,6,112.06,false
+Acme Corp,Switch,98,319.01,true
+Soylent Corp,Desk,25,293.69,false
+Hooli,GPU,16,279.92,true
+Cyberdyne,Monitor,2,958.71,true
+Oscorp,Router,45,553.86,false
+Stark Industries,CPU,37,578.33,true
+Initech,Phone,79,893.31,false
+Globex,Headset,4,476.02,true
+Umbrella,Hub,7,95.25,false
+Wayne Enterprises,CPU,77,892.35,false
+Massive Dynamic,Phone,43,819.26,true
+Hooli,Switch,17,101.98,false
+Umbrella,Scanner,40,687.62,false
+Dunder Mifflin,Chair,29,152.27,false
+Massive Dynamic,Hub,24,702.61,false
+Soylent Corp,Scanner,63,39.95,false
+Umbrella,Cable,62,466.62,true
+Weyland-Yutani,PSU,45,608.39,true
+Vandelay Industries,Monitor,52,819.37,true
+Soylent Corp,Router,84,80.2,false
+Hooli,Hub,76,419.3,true
+Wayne Enterprises,Speaker,50,75.39,true
+Pied Piper,Printer,73,789.44,true
+Wayne Enterprises,GPU,86,87.11,false
+Umbrella,Switch,77,468.27,true
+Hooli,Webcam,40,956.31,true
+Umbrella,GPU,77,773.62,false
+Soylent Corp,Speaker,83,663.55,true
+Oscorp,Headset,75,904.21,true
+Stark Industries,GPU,20,458.43,false
+Veridian Dynamics,SSD,74,452.68,true
+Soylent Corp,Phone,73,796.39,false
+Pied Piper,CPU,45,990.38,true
+Vandelay Industries,Hub,17,853.97,true
+Massive Dynamic,Router,7,10.82,false
+Umbrella,Phone,4,242.88,false
+Soylent Corp,CPU,49,411.96,false
+Oscorp,GPU,23,480.11,true
+Veridian Dynamics,Cable,54,162.71,true
+Stark Industries,Laptop,10,651.9,true
+Dunder Mifflin,GPU,56,975.22,true
+Initech,Headset,83,807.87,false
+Pied Piper,SSD,24,459.84,false
+Hooli,Hub,46,233.47,false
+Acme Corp,Switch,64,848.33,true
+Vandelay Industries,Tablet,53,927.29,false
+Globex,Mouse,73,488.43,false
+Umbrella,Switch,62,962.11,true
+Stark Industries,Case,94,531.13,false
+Hooli,Microphone,11,528.11,true
+LexCorp,Speaker,81,744.26,true
+Weyland-Yutani,SSD,7,904.54,true
+Dunder Mifflin,Scanner,66,906.98,false
+Pied Piper,Cable,38,296.31,true
+Weyland-Yutani,Case,73,267.83,false
+Wayne Enterprises,Switch,7,659.75,false
+Acme Corp,Phone,63,91.68,true
+Cyberdyne,Tablet,17,619.63,false
+Cyberdyne,Laptop,95,120.42,true
+Stark Industries,GPU,58,376.06,true
+Cyberdyne,CPU,31,490.06,true
+Soylent Corp,Keyboard,19,599.58,true
+Dunder Mifflin,PSU,53,772.65,true
+Hooli,Case,82,175.6,false
+Globex,RAM,34,757.92,true
+Globex,Webcam,60,404.75,false
+Dunder Mifflin,Case,97,923.22,true
+Veridian Dynamics,GPU,91,396.16,false
+Stark Industries,Microphone,56,21.73,false
+Veridian Dynamics,GPU,41,962.14,true
+Umbrella,Router,82,360.28,false
+Cyberdyne,Charger,35,274.41,true
+Cyberdyne,RAM,75,397.23,true
+Oscorp,Microphone,44,680.93,true
+Soylent Corp,Router,2,676.06,true
+Acme Corp,Printer,13,530.0,false
+Massive Dynamic,Chair,93,290.45,true
+Globex,Laptop,80,101.01,true
+Umbrella,CPU,16,95.51,true
+Veridian Dynamics,GPU,98,900.89,true
+Umbrella,CPU,24,260.79,false
+Initech,RAM,59,923.46,false
+Pied Piper,CPU,86,772.17,false
+Cyberdyne,Webcam,100,83.25,true
+Veridian Dynamics,Hub,43,995.99,false
+Cyberdyne,Webcam,57,78.69,true
+Veridian Dynamics,Webcam,83,497.13,true
+Pied Piper,Desk,79,646.89,false
+Cyberdyne,Monitor,5,82.18,false
+Hooli,Laptop,64,157.36,true
+Globex,GPU,50,273.76,false
+Veridian Dynamics,Switch,1,520.22,false
+Dunder Mifflin,Printer,52,845.6,true
+LexCorp,Laptop,50,954.6,false
+Umbrella,Switch,69,935.68,false
+Soylent Corp,GPU,39,406.6,true
+Massive Dynamic,Router,44,89.64,false
+Weyland-Yutani,RAM,26,184.84,true
+Veridian Dynamics,GPU,25,305.87,false
+Umbrella,RAM,89,365.66,true
+Hooli,Case,25,148.53,true
+Acme Corp,Case,76,246.09,false
+Initech,Router,83,314.64,false
+Acme Corp,Mouse,44,65.48,true
+Veridian Dynamics,Monitor,28,809.02,false
+Stark Industries,Case,75,240.65,true
+Globex,Case,19,494.0,true
+Dunder Mifflin,SSD,6,250.25,true
+Acme Corp,Webcam,81,59.45,false
+Umbrella,Scanner,79,178.97,true
+Umbrella,Monitor,64,599.02,true
+Initech,Desk,55,343.96,false
+Soylent Corp,Monitor,88,580.2,true
+Soylent Corp,Desk,98,55.12,true
+Soylent Corp,Keyboard,16,281.14,false
+Wayne Enterprises,CPU,48,557.86,false
+LexCorp,Switch,6,142.03,false
+Wayne Enterprises,Laptop,63,89.91,true
+Wayne Enterprises,Keyboard,91,655.23,false
+Pied Piper,CPU,99,481.24,true
+Oscorp,Headset,82,278.23,false
+Pied Piper,Chair,23,614.42,true
+Wayne Enterprises,CPU,64,615.92,true
+Weyland-Yutani,Cable,54,14.51,true
+Oscorp,Monitor,68,977.01,false
+Vandelay Industries,Chair,60,772.62,true
+Cyberdyne,Mouse,25,121.54,true
+Dunder Mifflin,Speaker,23,168.15,true
+Globex,RAM,47,292.2,false
+Cyberdyne,Charger,79,807.09,false
+Globex,Monitor,95,61.92,true
+Wayne Enterprises,Laptop,63,519.74,true
+LexCorp,Case,57,596.77,false
+Pied Piper,Desk,96,680.07,false
+LexCorp,PSU,15,332.86,true
+LexCorp,Case,53,871.18,false
+LexCorp,Keyboard,61,589.23,true
+Pied Piper,Headset,28,928.6,false
+Wayne Enterprises,Hub,48,145.03,true
+Massive Dynamic,Tablet,26,342.52,true
+Globex,Tablet,18,119.99,false
+Hooli,Printer,22,762.73,true
+Weyland-Yutani,SSD,21,791.64,true
+LexCorp,Keyboard,53,858.39,false
+Oscorp,Switch,61,838.61,false
+Acme Corp,Case,55,738.81,true
+LexCorp,Charger,56,583.66,true
+Acme Corp,Printer,6,49.65,false
+Vandelay Industries,Mouse,55,535.8,false
+Umbrella,Scanner,64,248.1,true
+Pied Piper,Desk,17,364.81,true
+Initech,Laptop,62,672.34,true
+Hooli,Switch,96,587.81,false
+Hooli,PSU,18,875.45,false
+Wayne Enterprises,Cable,81,469.64,true
+Initech,Hub,89,339.57,true
+Weyland-Yutani,Printer,97,277.08,true
+Initech,SSD,43,738.39,true
+Vandelay Industries,GPU,47,889.09,true
+Veridian Dynamics,Cable,60,622.93,false
+Massive Dynamic,Webcam,83,563.19,true
+Oscorp,Headset,43,246.24,true
+Dunder Mifflin,Case,97,584.31,true
+LexCorp,Charger,46,898.94,false
+Cyberdyne,Mouse,9,379.08,false
+Dunder Mifflin,Microphone,68,831.25,false
+Weyland-Yutani,Scanner,80,374.45,true
+Oscorp,Scanner,12,89.36,true
+Weyland-Yutani,Keyboard,14,173.11,true
+Stark Industries,Speaker,20,876.23,true
+Weyland-Yutani,Printer,88,546.01,true
+Dunder Mifflin,Cable,54,449.41,true
+Weyland-Yutani,Desk,9,31.81,true
+Vandelay Industries,RAM,43,417.56,false
+Soylent Corp,Speaker,76,669.19,false
+Hooli,Phone,73,140.62,false
+Wayne Enterprises,Tablet,30,489.39,false
+Globex,Headset,46,291.53,true
+Wayne Enterprises,CPU,69,292.38,true
+Stark Industries,Webcam,31,125.74,false
+Stark Industries,Scanner,34,375.97,true
+Globex,GPU,41,978.23,true
+Massive Dynamic,Scanner,70,975.7,false
+Umbrella,Laptop,52,931.75,true
+Hooli,Charger,20,14.24,false
+Weyland-Yutani,Speaker,38,969.9,true
+Hooli,Charger,89,121.18,false
+Globex,Headset,87,555.44,false
+Acme Corp,Hub,80,842.46,false
+Massive Dynamic,Keyboard,42,64.47,true
+Vandelay Industries,Chair,99,285.14,true
+Initech,Router,58,680.28,true
+Vandelay Industries,Hub,25,495.55,true
+Massive Dynamic,Hub,19,718.79,false
+Massive Dynamic,Hub,48,22.06,false
+Massive Dynamic,Phone,58,875.55,true
+Oscorp,Case,57,744.1,false
+Hooli,Phone,21,807.61,false
+Pied Piper,Headset,76,601.95,true
+Oscorp,Phone,61,988.49,false
+Initech,Switch,97,382.0,true
+Pied Piper,RAM,35,420.36,false
+Stark Industries,Desk,24,833.95,false
+Dunder Mifflin,Mouse,39,836.23,false
+Dunder Mifflin,Router,95,468.81,true
+Acme Corp,Headset,34,307.16,false
+Umbrella,RAM,86,893.75,false
+Wayne Enterprises,Speaker,89,648.33,true
+Umbrella,PSU,36,498.11,true
+Massive Dynamic,Switch,62,569.91,false
+Dunder Mifflin,CPU,16,379.46,true
+Cyberdyne,Webcam,75,67.92,false
+Hooli,CPU,18,363.8,true
+Cyberdyne,Cable,54,639.87,false
+Globex,Phone,38,534.31,true
+Vandelay Industries,Desk,99,631.74,true
+Wayne Enterprises,Router,42,873.71,false
+Cyberdyne,GPU,90,691.45,true
+Massive Dynamic,Headset,2,145.57,false
+Massive Dynamic,PSU,63,417.86,true
+Umbrella,Desk,20,508.34,true
+Vandelay Industries,Router,92,555.59,true
+Pied Piper,Scanner,10,125.39,true
+Acme Corp,Speaker,45,318.45,false
+Stark Industries,Scanner,77,527.88,false
+Wayne Enterprises,CPU,39,38.46,true
+LexCorp,Headset,89,150.93,true
+Weyland-Yutani,Headset,27,138.91,true
+Pied Piper,CPU,98,786.18,true
+Acme Corp,PSU,62,759.75,true
+Oscorp,Monitor,5,795.11,true
+Dunder Mifflin,Monitor,33,52.84,false
+Acme Corp,PSU,13,784.54,true
+Oscorp,Webcam,86,358.01,true
+Stark Industries,Case,36,949.29,false
+Massive Dynamic,Webcam,65,782.98,true
+Vandelay Industries,Switch,9,108.1,true
+Vandelay Industries,Desk,92,199.62,false
+Wayne Enterprises,PSU,69,14.28,true
+Oscorp,Microphone,91,479.96,true
+Hooli,GPU,14,189.03,false
+Veridian Dynamics,Printer,28,519.1,false
+Umbrella,PSU,41,132.37,true
+Vandelay Industries,Headset,64,764.64,false
+Globex,Keyboard,42,498.77,false
+Weyland-Yutani,Scanner,77,738.8,false
+LexCorp,Router,53,297.67,false
+Oscorp,Keyboard,61,939.68,false
+Wayne Enterprises,Laptop,87,496.72,true
+Veridian Dynamics,Scanner,67,661.95,true
+Umbrella,Headset,51,406.61,true
+Wayne Enterprises,Keyboard,47,975.45,false
+Oscorp,SSD,52,131.52,false
+Dunder Mifflin,Tablet,98,716.35,false
+Veridian Dynamics,Cable,61,670.0,false
+Dunder Mifflin,Microphone,36,155.89,false
+Umbrella,Monitor,33,494.44,true
+Stark Industries,Laptop,13,740.41,true
+Dunder Mifflin,GPU,4,972.34,false
+Soylent Corp,Headset,39,625.74,true
+Initech,GPU,97,524.74,false
+Hooli,Desk,38,665.46,false
+Vandelay Industries,Tablet,70,350.17,true
+Globex,Printer,16,389.78,false
+Veridian Dynamics,Scanner,59,45.61,true
+Weyland-Yutani,CPU,22,496.55,true
+Weyland-Yutani,CPU,50,492.57,true
+Dunder Mifflin,GPU,71,688.51,false
+Dunder Mifflin,Router,21,511.61,false
+Cyberdyne,Speaker,76,971.15,false
+Weyland-Yutani,Charger,8,37.86,true
+Stark Industries,Cable,45,811.45,true
+Soylent Corp,Hub,13,433.86,false
+Pied Piper,Cable,8,664.62,true
+LexCorp,RAM,40,596.6,true
+Weyland-Yutani,Monitor,44,178.07,false
+Globex,Scanner,85,864.72,false
+Cyberdyne,Laptop,90,474.99,true
+Soylent Corp,Hub,74,396.39,true
+Dunder Mifflin,Monitor,89,678.35,false
+Dunder Mifflin,Microphone,98,670.7,true
+Weyland-Yutani,Cable,56,209.73,true
+Oscorp,Phone,34,57.05,false
+LexCorp,SSD,96,958.35,true
+Soylent Corp,Tablet,9,570.75,false
+Pied Piper,Desk,45,797.69,false
+Vandelay Industries,Phone,56,666.81,false
+Oscorp,Printer,52,258.74,false
+Wayne Enterprises,Laptop,81,706.29,true
+Dunder Mifflin,Desk,85,962.49,false
+Cyberdyne,RAM,69,810.83,false
+Globex,Microphone,26,370.62,true
+LexCorp,Headset,96,688.44,false
+Pied Piper,Printer,41,861.57,true
+Oscorp,Printer,35,825.46,true
+Cyberdyne,GPU,77,243.76,true
+Umbrella,Headset,25,37.42,false
+Hooli,Speaker,72,991.37,false
+Globex,Desk,21,279.97,true
+Cyberdyne,Tablet,85,555.19,true
+Dunder Mifflin,Laptop,8,860.98,true
+Soylent Corp,SSD,39,868.49,false
+Massive Dynamic,GPU,85,886.85,false
+Stark Industries,Chair,15,575.25,true
+Vandelay Industries,GPU,75,950.17,false
+Dunder Mifflin,Keyboard,31,603.81,false
+Soylent Corp,Switch,95,396.04,true
+Pied Piper,Desk,19,115.74,true
+Cyberdyne,Scanner,53,261.75,true
+Dunder Mifflin,Router,48,702.61,true
+Soylent Corp,Router,55,480.1,true
+Cyberdyne,Headset,47,480.46,false
+Weyland-Yutani,Laptop,83,967.13,true
+Globex,CPU,86,247.27,false
+Weyland-Yutani,RAM,90,369.22,true
+LexCorp,Scanner,50,17.78,false
+Cyberdyne,Phone,12,936.95,true
+Weyland-Yutani,Desk,21,916.72,false
+Pied Piper,Mouse,36,867.77,false
+Dunder Mifflin,Case,53,927.22,false
+Pied Piper,Monitor,21,701.49,true
+Massive Dynamic,Printer,78,731.93,false
+Hooli,CPU,4,764.35,true
+Hooli,RAM,18,13.04,true
+Weyland-Yutani,Charger,74,91.4,true
+LexCorp,Microphone,92,969.96,true
+Pied Piper,Charger,58,483.57,true
+Cyberdyne,Webcam,88,597.08,false
+Weyland-Yutani,Desk,11,420.34,true
+Veridian Dynamics,Hub,74,232.23,true
+LexCorp,Keyboard,60,206.27,true
+Globex,Hub,80,434.6,false
+Stark Industries,Keyboard,48,178.41,true
+Acme Corp,CPU,68,440.8,false
+Dunder Mifflin,Monitor,29,716.42,true
+Cyberdyne,Phone,96,499.22,true
+Pied Piper,Desk,77,223.4,false
+Oscorp,Printer,24,414.43,true
+Acme Corp,Phone,34,243.12,false
+LexCorp,Cable,75,687.41,false
+Initech,Laptop,61,141.86,false
+Veridian Dynamics,GPU,28,716.19,false
+Cyberdyne,Keyboard,13,561.42,true
+Soylent Corp,Chair,61,909.13,true
+Acme Corp,Tablet,65,623.45,false
+Veridian Dynamics,GPU,48,140.91,true
+Wayne Enterprises,Tablet,22,508.7,false
+Hooli,Headset,12,324.13,false
+Stark Industries,Tablet,15,320.13,true
+Dunder Mifflin,Tablet,96,366.98,false
+Weyland-Yutani,Tablet,79,831.28,false
+Vandelay Industries,Charger,56,893.74,false
+Dunder Mifflin,PSU,20,560.11,false
+Globex,Desk,20,64.01,true
+Globex,Speaker,34,171.91,false
+Pied Piper,Monitor,64,50.37,false
+Dunder Mifflin,Scanner,64,121.36,true
+Umbrella,Cable,12,211.69,false
+Wayne Enterprises,Webcam,96,513.64,false
+Oscorp,Switch,1,530.75,true
+Pied Piper,Keyboard,32,770.56,true
+Soylent Corp,Laptop,37,684.49,true
+Veridian Dynamics,Cable,76,929.85,true
+Soylent Corp,Headset,4,90.24,false
+Hooli,RAM,35,598.25,true
+Soylent Corp,Mouse,84,626.13,false
+Soylent Corp,Case,94,907.8,true
+Oscorp,Mouse,83,290.11,true
+Initech,Router,78,387.57,false
+Cyberdyne,Webcam,31,965.39,false
+Initech,Laptop,27,171.3,false
+Weyland-Yutani,RAM,97,954.88,true
+Umbrella,Phone,63,803.08,false
+Stark Industries,Cable,86,105.14,false
+Vandelay Industries,Desk,63,450.98,false
+Dunder Mifflin,Tablet,73,604.33,true
+Pied Piper,Cable,79,194.48,false
+Initech,Mouse,66,348.32,false
+LexCorp,RAM,88,716.49,false
+Vandelay Industries,RAM,83,529.42,false
+Hooli,Printer,11,908.13,false
+Weyland-Yutani,Headset,17,687.46,false
+LexCorp,Microphone,55,302.52,true
+Initech,Mouse,66,116.55,false
+Pied Piper,Monitor,60,664.24,false
+Massive Dynamic,Tablet,75,90.94,true
+Umbrella,Case,85,468.24,true
+Veridian Dynamics,Mouse,11,422.08,false
+Soylent Corp,Switch,93,460.44,false
+Cyberdyne,Charger,24,218.95,true
+Cyberdyne,GPU,14,439.45,true
+Acme Corp,Hub,15,23.16,false
+Hooli,CPU,52,870.08,false
+Weyland-Yutani,SSD,79,367.11,false
+Weyland-Yutani,Keyboard,17,143.75,true
+Umbrella,Laptop,90,970.81,true
+Oscorp,Speaker,84,153.69,true
+Pied Piper,RAM,69,199.0,false
+Hooli,Headset,61,427.65,true
+Wayne Enterprises,Headset,95,705.56,false
+Dunder Mifflin,Laptop,58,589.36,true
+Weyland-Yutani,Switch,51,60.4,true
+Umbrella,RAM,92,437.46,false
+Dunder Mifflin,Case,75,599.87,false
+Globex,Speaker,52,491.23,false
+LexCorp,CPU,8,533.02,false
+Soylent Corp,Router,9,275.16,false
+Dunder Mifflin,Monitor,64,626.46,false
+Hooli,CPU,56,30.59,false
+Oscorp,Speaker,45,443.72,true
+Soylent Corp,SSD,92,660.38,true
+Weyland-Yutani,Case,92,396.46,false
+Massive Dynamic,Speaker,21,625.61,false
+Initech,GPU,62,137.8,true
+Wayne Enterprises,SSD,63,109.88,false
+Dunder Mifflin,Phone,31,217.33,true
+Acme Corp,Cable,34,363.46,true
+Wayne Enterprises,Microphone,5,808.74,false
+Pied Piper,Monitor,80,234.41,true
+Dunder Mifflin,Tablet,44,787.03,true
+Cyberdyne,Headset,89,874.95,true
+Globex,Scanner,59,963.01,true
+Umbrella,SSD,79,784.32,true
+Globex,Microphone,14,175.37,true
+Oscorp,Cable,21,731.06,false
+Vandelay Industries,Speaker,94,871.78,true
+Massive Dynamic,Charger,18,131.74,true
+Hooli,Printer,99,771.33,true
+Dunder Mifflin,Charger,37,509.96,true
+Cyberdyne,Cable,92,757.29,false
+LexCorp,Headset,97,755.96,false
+LexCorp,Headset,55,419.27,false
+Hooli,Microphone,88,368.15,true
+Hooli,Headset,99,19.84,true
+Initech,Charger,41,407.62,true
+Pied Piper,Mouse,51,761.59,true
+Globex,RAM,92,801.07,false
+Pied Piper,Hub,88,703.77,false
+Soylent Corp,Cable,2,828.72,true
+Veridian Dynamics,Scanner,83,213.07,false
+Massive Dynamic,RAM,52,777.64,false
+Initech,Mouse,69,341.14,true
+Vandelay Industries,Router,37,221.59,false
+Vandelay Industries,Charger,97,639.32,true
+Acme Corp,Router,76,266.09,false
+Pied Piper,Microphone,15,734.66,false
+Cyberdyne,RAM,65,360.92,true
+Umbrella,Scanner,39,576.7,true
+Hooli,Charger,31,807.32,true
+Massive Dynamic,Phone,37,670.24,true
+Veridian Dynamics,Microphone,95,255.15,false
+Vandelay Industries,Switch,25,824.6,false
+Hooli,Monitor,19,714.51,false
+Initech,Keyboard,8,430.63,true
+Dunder Mifflin,Desk,58,87.28,false
+Vandelay Industries,PSU,51,873.28,false
+Pied Piper,Scanner,89,931.72,false
+Pied Piper,Webcam,19,510.72,false
+Hooli,Headset,91,518.04,true
+Oscorp,Scanner,61,42.27,true
+Massive Dynamic,Monitor,78,853.78,true
+Umbrella,Cable,74,296.68,true
+Umbrella,Cable,40,991.1,false
+Weyland-Yutani,Speaker,4,793.28,true
+Pied Piper,Mouse,40,890.16,true
+Wayne Enterprises,Case,63,12.05,false
+Initech,Mouse,54,486.35,false
+Hooli,Charger,49,480.47,true
+Stark Industries,Microphone,82,466.32,false
+Hooli,Headset,94,331.95,false
+Veridian Dynamics,Chair,51,345.6,true
+Hooli,Case,36,649.45,true
+Acme Corp,Switch,81,798.19,false
+Umbrella,RAM,72,94.29,true
+Vandelay Industries,Desk,97,481.07,true
+Umbrella,GPU,69,187.94,true
+Cyberdyne,Desk,32,831.38,false
+Initech,Router,78,327.22,true
+Dunder Mifflin,Laptop,44,442.64,false
+Acme Corp,Microphone,41,388.18,true
+Umbrella,Monitor,70,176.46,true
+Wayne Enterprises,Tablet,99,98.72,false
+Pied Piper,GPU,22,68.31,false
+Wayne Enterprises,Laptop,92,67.91,false
+Umbrella,Charger,19,418.68,false
+Cyberdyne,Hub,16,61.35,true
+LexCorp,Speaker,66,754.86,false
+Umbrella,Tablet,8,325.14,false
+Initech,Speaker,4,413.41,true
+Acme Corp,Tablet,71,963.83,true
+LexCorp,PSU,72,655.03,true
+Weyland-Yutani,Switch,53,451.51,true
+Stark Industries,Cable,70,985.45,true
+Pied Piper,Router,58,51.36,false
+Weyland-Yutani,RAM,22,10.53,false
+Cyberdyne,SSD,33,841.08,false
+Massive Dynamic,RAM,28,589.3,false
+Globex,Webcam,95,538.74,true
+Weyland-Yutani,Keyboard,51,701.44,true
+Cyberdyne,Printer,27,614.33,false
+Soylent Corp,RAM,34,979.83,false
+Cyberdyne,Chair,85,983.18,false
+Oscorp,Scanner,77,335.16,true
+Acme Corp,SSD,61,14.23,true
+Wayne Enterprises,Printer,72,896.31,false
+Veridian Dynamics,Router,11,789.42,true
+Acme Corp,GPU,57,675.51,false
+Veridian Dynamics,SSD,46,392.87,true
+Umbrella,Scanner,48,936.88,false
+Acme Corp,Chair,96,29.57,false
+Massive Dynamic,Desk,12,818.11,false
+LexCorp,Chair,64,967.61,true
+Cyberdyne,Speaker,91,709.89,true
+Acme Corp,Desk,82,402.12,false
+Vandelay Industries,Speaker,22,556.26,true
+Initech,Switch,17,748.5,true
+Cyberdyne,Switch,30,882.18,false
+Oscorp,GPU,3,992.02,false
+Hooli,Laptop,55,644.55,true
+Soylent Corp,Printer,53,281.29,false
+Dunder Mifflin,Cable,67,761.42,true
+Globex,Tablet,54,537.08,false
+Acme Corp,Hub,25,341.35,true
+LexCorp,CPU,55,958.19,true
+Oscorp,Webcam,43,317.69,true
+Acme Corp,Speaker,56,809.97,false
+Cyberdyne,Chair,14,478.83,false
+Globex,Charger,67,796.16,true
+Hooli,PSU,13,629.09,true
+Initech,Mouse,5,383.61,true
+Stark Industries,Mouse,57,64.23,false
+Initech,Monitor,87,65.22,true
+Weyland-Yutani,Hub,52,104.86,false
+LexCorp,SSD,85,627.76,false
+Veridian Dynamics,Scanner,55,881.13,true
+Soylent Corp,RAM,87,785.09,false
+Vandelay Industries,Charger,76,200.55,true
+Acme Corp,SSD,92,76.86,true
+Stark Industries,RAM,66,263.71,false
+Dunder Mifflin,Case,80,450.17,true
+Stark Industries,Mouse,8,136.39,false
+Vandelay Industries,RAM,97,364.16,true
+Stark Industries,Speaker,40,607.29,false
+Massive Dynamic,Laptop,67,590.57,true
+Globex,Chair,65,820.98,true
+Pied Piper,Cable,26,976.74,true
+Initech,Charger,25,671.17,false
+Soylent Corp,Switch,73,963.42,false
+Pied Piper,Charger,21,113.79,true
+Dunder Mifflin,Chair,1,642.37,true
+Hooli,SSD,28,246.62,false
+Veridian Dynamics,Desk,52,192.39,true
+Massive Dynamic,Laptop,10,364.3,true
+Stark Industries,Phone,57,202.45,false
+Globex,Laptop,26,205.84,true
+LexCorp,Tablet,93,182.53,true
+Wayne Enterprises,Desk,3,184.31,false
+Umbrella,Laptop,87,145.86,true
+Soylent Corp,Desk,40,461.63,false
+Massive Dynamic,GPU,22,941.74,false
+Initech,Monitor,19,883.89,true
+Oscorp,Desk,69,384.4,false
+Soylent Corp,SSD,55,977.2,true
+Globex,PSU,79,591.44,false
+Stark Industries,Charger,32,62.72,false
+Stark Industries,Microphone,75,886.97,true
+Initech,Speaker,85,618.73,true
+Vandelay Industries,Hub,97,883.59,false
+Dunder Mifflin,Microphone,60,187.2,false
+Vandelay Industries,CPU,62,718.48,false
+Dunder Mifflin,Tablet,75,406.93,true
+Oscorp,Chair,26,457.55,true
+Veridian Dynamics,Desk,40,430.76,false
+Wayne Enterprises,Cable,33,555.04,true
+Initech,Phone,57,523.62,true
+Globex,Scanner,66,624.9,false
+Hooli,Scanner,56,414.85,false
+Soylent Corp,Tablet,49,34.46,false
+LexCorp,Tablet,83,85.12,true
+Weyland-Yutani,Microphone,66,551.18,true
+Cyberdyne,Chair,13,127.39,false
+Globex,Router,26,340.41,false
+Cyberdyne,Phone,96,817.4,false
+Oscorp,CPU,78,998.01,false
+Acme Corp,PSU,39,289.02,false
+Veridian Dynamics,Hub,75,760.22,true
+Dunder Mifflin,RAM,66,989.37,true
+Veridian Dynamics,Chair,30,726.09,true
+Dunder Mifflin,Chair,67,591.12,false
+Hooli,Charger,11,319.93,true
+Pied Piper,PSU,90,423.5,false
+Hooli,Router,4,380.94,true
+Weyland-Yutani,Case,2,504.79,false
+Soylent Corp,Chair,54,431.45,false
+Weyland-Yutani,Charger,76,33.0,true
+Stark Industries,Headset,43,572.5,false
+Veridian Dynamics,Desk,51,73.06,false
+Oscorp,Speaker,14,335.54,false
+Weyland-Yutani,Keyboard,22,113.26,true
+Globex,CPU,78,493.72,true
+Oscorp,Keyboard,50,290.97,true
+Weyland-Yutani,GPU,68,79.27,true
+Massive Dynamic,Microphone,2,180.1,false
+Veridian Dynamics,Webcam,15,137.84,false
+Dunder Mifflin,Case,9,395.09,true
+Stark Industries,Desk,40,437.87,false
+Wayne Enterprises,SSD,74,939.75,true
+Vandelay Industries,CPU,88,464.36,true
+Acme Corp,Headset,58,73.32,false
+LexCorp,Microphone,43,911.19,false
+Hooli,Scanner,74,48.68,true
+Weyland-Yutani,RAM,59,353.3,false
+Veridian Dynamics,SSD,23,420.89,true
+Pied Piper,Scanner,50,911.71,true
+Umbrella,Hub,90,946.22,true
+Wayne Enterprises,Tablet,81,542.35,true
+Oscorp,Speaker,53,992.46,true
+Massive Dynamic,Keyboard,97,114.16,false
+Pied Piper,Scanner,22,260.23,true
+Hooli,Laptop,10,642.47,false
+Veridian Dynamics,Charger,96,405.34,true
+Veridian Dynamics,Mouse,2,258.09,true
+Soylent Corp,GPU,96,469.59,false
+Initech,Keyboard,71,660.44,false
+Stark Industries,Speaker,36,843.14,true
+Acme Corp,SSD,13,185.45,true
+Veridian Dynamics,Webcam,10,674.67,true
+Cyberdyne,Headset,57,364.5,true
+Globex,GPU,69,223.99,true
+Vandelay Industries,RAM,85,719.24,true
+Veridian Dynamics,CPU,40,449.54,true
+Globex,PSU,49,769.43,true
+Massive Dynamic,Chair,26,100.46,false
+Acme Corp,Laptop,44,822.31,true
+LexCorp,Monitor,86,176.19,true
+Globex,Printer,66,116.6,false
+Soylent Corp,Router,81,197.64,true
+Veridian Dynamics,Printer,16,240.07,true
+Massive Dynamic,Charger,23,24.83,false
+Acme Corp,Hub,28,464.18,true
+Cyberdyne,RAM,80,375.28,true
+Oscorp,Printer,39,769.86,false
+Umbrella,CPU,69,793.34,true
+Cyberdyne,Monitor,77,331.1,false
+Stark Industries,Charger,23,638.99,false
+Dunder Mifflin,Keyboard,43,27.46,false
+Veridian Dynamics,Microphone,82,744.39,true
+LexCorp,Laptop,79,761.34,true
+Weyland-Yutani,Chair,95,434.2,true
+Initech,Mouse,18,380.77,false
+Oscorp,Headset,49,212.33,true
+LexCorp,Case,77,988.66,false
+Soylent Corp,Headset,36,324.35,true
+Vandelay Industries,Printer,83,814.57,true
+LexCorp,Case,43,349.29,true
+Globex,GPU,32,803.43,true
+Veridian Dynamics,Microphone,42,191.7,true
+Initech,Speaker,9,954.11,true
+Stark Industries,Desk,17,100.83,true
+LexCorp,Microphone,11,431.97,false
+Weyland-Yutani,Webcam,93,205.55,false
+Wayne Enterprises,SSD,32,310.06,false
+Oscorp,Tablet,62,89.21,false
+Veridian Dynamics,Hub,22,476.0,false
+Vandelay Industries,SSD,95,439.09,true
+Dunder Mifflin,Laptop,98,387.6,true
+Weyland-Yutani,SSD,69,161.26,true
+Cyberdyne,Hub,60,312.78,false
+Veridian Dynamics,Router,78,486.03,false
+Stark Industries,CPU,61,203.75,true
+Acme Corp,Laptop,65,733.05,false
+Dunder Mifflin,Hub,54,940.87,false
+Veridian Dynamics,Speaker,40,644.63,true
+Pied Piper,Mouse,16,390.97,true
+Oscorp,PSU,56,957.52,false
+Vandelay Industries,CPU,63,638.62,false
+Globex,RAM,50,927.24,true
+LexCorp,Speaker,5,922.24,false
+Acme Corp,CPU,86,648.87,false
+Hooli,GPU,19,261.74,true
+Acme Corp,Monitor,99,101.37,false
+Veridian Dynamics,CPU,76,974.39,true
+Vandelay Industries,Desk,55,174.16,false
+Cyberdyne,CPU,39,505.63,false
+Weyland-Yutani,Case,53,754.93,true

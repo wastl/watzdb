@@ -68,6 +68,15 @@ bool WatzletServiceImpl::IsLeader() {
     return true;
 }
 
+void WatzletServiceImpl::SetColumnFamilyHandles(std::unordered_map<std::string, rocksdb::ColumnFamilyHandle*> handles) {
+    std::lock_guard<std::mutex> lock(cf_mutex_);
+    for (auto& [name, handle] : handles) {
+        if (name != rocksdb::kDefaultColumnFamilyName) {
+            cf_handles_[name] = std::unique_ptr<rocksdb::ColumnFamilyHandle>(handle);
+        }
+    }
+}
+
 rocksdb::ColumnFamilyHandle* WatzletServiceImpl::GetOrCreateColumnFamily(const std::string& cf_name) {
     if (cf_name.empty()) {
         return db_->DefaultColumnFamily();

@@ -33,6 +33,7 @@
 [tT][eE][xX][tT]                   return Parser::T_TEXT;
 [aA][nN][dD]                       return Parser::AND;
 [oO][rR]                           return Parser::OR;
+[nN][oO][tT]                       return Parser::NOT;
 [pP][rR][iI][mM][aA][rR][yY]       return Parser::PRIMARY;
 [kK][eE][yY]                       return Parser::KEY;
 [jJ][oO][iI][nN]                   return Parser::JOIN;
@@ -41,6 +42,33 @@
 [lL][eE][fF][tT]                   return Parser::LEFT;
 [rR][iI][gG][hH][tT]               return Parser::RIGHT;
 [oO][uU][tT][eE][rR]               return Parser::OUTER;
+[sS][eE][qQ][uU][eE][nN][cC][eE]   return Parser::SEQUENCE;
+[nN][eE][xX][tT][vV][aA][lL]       return Parser::NEXTVAL;
+[sS][tT][aA][rR][tT]               return Parser::START;
+[iI][nN][cC][rR][eE][mM][eE][nN][tT] return Parser::INCREMENT;
+[bB][yY]                           return Parser::BY;
+[fF][oO][rR]                       return Parser::FOR;
+[oO][rR][dD][eE][rR]               return Parser::ORDER;
+[gG][rR][oO][uU][pP]               return Parser::GROUP;
+[lL][iI][mM][iI][tT]               return Parser::LIMIT;
+[aA][sS][cC]                       return Parser::ASC;
+[dD][eE][sS][cC]                   return Parser::DESC;
+[lL][iI][kK][eE]                   return Parser::LIKE;
+[rR][eE][gG][eE][xX][pP]           return Parser::REGEXP;
+[cC][oO][uU][nN][tT]               return Parser::COUNT;
+[aA][vV][gG]                       return Parser::AVG;
+[fF][iI][rR][sS][tT]               return Parser::FIRST;
+[lL][aA][sS][tT]                   return Parser::LAST;
+[sS][uU][mM]                       return Parser::SUM;
+[mM][iI][nN]                       return Parser::T_MIN;
+[mM][aA][xX]                       return Parser::T_MAX;
+[sS][uU][bB][sS][tT][rR]           return Parser::SUBSTR;
+[cC][oO][nN][cC][aA][tT]           return Parser::CONCAT;
+[sS][tT][rR][fF][mM][tT]           return Parser::STRFMT;
+[uU][pP][pP][eE][rR]               return Parser::UPPER;
+[lL][oO][wW][eE][rR]               return Parser::LOWER;
+[lL][eE][nN][gG][tT][hH]           return Parser::LENGTH;
+[tT][rR][iI][mM]                   return Parser::TRIM;
 
 [a-zA-Z_][a-zA-Z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_]*  {
     return Parser::QUALIFIED_IDENTIFIER;
@@ -63,4 +91,5 @@
 "!="                return Parser::NEQ;
 ">="                return Parser::GTE;
 "<="                return Parser::LTE;
+"**"                return Parser::POW;
 .                   return matched()[0];

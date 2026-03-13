@@ -38,6 +38,7 @@ namespace watzdb::raft {
             }
 
             last_committed_idx_ = log_idx;
+            apply_cv_.notify_all();
             return nullptr;
         }
 
@@ -187,6 +188,10 @@ namespace watzdb::raft {
         return snap;
     }
 
+    nuraft::ptr<nuraft::state_machine> RaftNode::CreateStateMachine() {
+        return nuraft::cs_new<StateMachineProxy>(this, registry_, name_);
+    }
+
     RaftNode::~RaftNode() {
         auto st = Shutdown();
         if (!st.ok()) {
@@ -201,14 +206,14 @@ namespace watzdb::raft {
             }
         }
 
-        sm_ = nuraft::cs_new<StateMachineProxy>(this, registry_, name_);
+        sm_ = CreateStateMachine();
         // Restore persisted snapshot metadata so NuRaft knows the last snapshot
         // index and does not re-apply already-committed log entries on restart.
         {
             auto snap = LoadSnapshotMeta();
             if (snap) {
-                auto* proxy = static_cast<StateMachineProxy*>(sm_.get());
-                proxy->RestoreSnapshotMeta(snap);
+                auto* proxy = dynamic_cast<StateMachineProxy*>(sm_.get());
+                if (proxy) proxy->RestoreSnapshotMeta(snap);
             }
         }
         smgr_ = nuraft::cs_new<StateManager>(srv_id_, endpoint_, config_.seed_endpoint, config_.log_path);
@@ -335,12 +340,33 @@ namespace watzdb::raft {
         }
         buf->pos(0);
 
-        auto result = raft_instance_->append_entries({buf});
+        // Use append_entries_ext to capture the exact log index assigned to our entry.
+        std::atomic<uint64_t> my_log_idx{0};
+        nuraft::raft_server::req_ext_params ext;
+        ext.after_precommit_ = [&my_log_idx](const nuraft::raft_server::req_ext_cb_params& p) {
+            my_log_idx.store(p.log_idx, std::memory_order_release);
+        };
+
+        auto result = raft_instance_->append_entries_ext({buf}, ext);
         if (!result) {
             return absl::InternalError("Failed to initiate append_entries");
         }
 
         if (result->get_accepted()) {
+            // Wait until the state machine has applied the entry to storage.
+            // append_entries() returns after Raft commit (quorum), but the
+            // state machine commit() callback that writes to RocksDB runs
+            // asynchronously. We must wait for it to complete before returning
+            // so that a subsequent Get sees the written value.
+            uint64_t target_idx = my_log_idx.load(std::memory_order_acquire);
+            if (target_idx == 0) {
+                // Fallback: precommit callback may not have fired yet; use last log idx.
+                target_idx = raft_instance_->get_last_log_idx();
+            }
+            auto* sm_ptr = dynamic_cast<StateMachine*>(sm_.get());
+            if (sm_ptr) {
+                sm_ptr->WaitUntilApplied(target_idx);
+            }
             return absl::OkStatus();
         }
 

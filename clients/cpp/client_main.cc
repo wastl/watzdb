@@ -53,29 +53,96 @@ public:
         return status;
     }
 
+    grpc::Status SqlQuery(const std::string& sql, SqlQueryResponse* response) {
+        if (!stub_) return grpc::Status(grpc::StatusCode::INTERNAL, "No stub");
+        SqlQueryRequest req;
+        req.set_sql(sql);
+        grpc::ClientContext context;
+        context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(30));
+        return stub_->SqlQuery(&context, req, response);
+    }
+
 private:
     std::unique_ptr<WatzupProxy::Stub> stub_;
 };
 
 } // namespace watzdb
 
+static void PrintSqlResponse(const watzdb::SqlQueryResponse& resp) {
+    if (resp.status().code() != watzdb::Status::OK) {
+        std::cerr << "SQL error: " << resp.status().message() << std::endl;
+        return;
+    }
+    // Print column headers
+    for (int i = 0; i < resp.columns_size(); ++i) {
+        if (i > 0) std::cout << "\t";
+        std::cout << resp.columns(i);
+    }
+    if (resp.columns_size() > 0) std::cout << "\n";
+    // Print rows
+    for (int r = 0; r < resp.rows_size(); ++r) {
+        const auto& row = resp.rows(r);
+        for (int c = 0; c < row.values_size(); ++c) {
+            if (c > 0) std::cout << "\t";
+            std::cout << row.values(c).content();
+        }
+        std::cout << "\n";
+    }
+    std::cout << "(" << resp.rows_size() << " rows)" << std::endl;
+}
+
 int main(int argc, char** argv) {
-    if (argc < 4) {
-        std::cerr << "Usage: " << argv[0] << " <watzup_addr> <put|get> <key> [value]" << std::endl;
+    if (argc < 3) {
+        std::cerr << "Usage: " << argv[0] << " <watzup_addr> <put|get|sql> <key|query> [value]" << std::endl;
         return 1;
     }
 
     watzdb::WatzdbClient client({argv[1]});
     std::string cmd = argv[2];
-    std::string key = argv[3];
 
     if (cmd == "put") {
-        if (argc < 5) return 1;
-        client.Put(key, argv[4]);
+        if (argc < 5) {
+            std::cerr << "Usage: " << argv[0] << " <addr> put <key> <value>" << std::endl;
+            return 1;
+        }
+        auto status = client.Put(argv[3], argv[4]);
+        if (!status.ok()) {
+            std::cerr << "Put failed: " << status.error_message() << std::endl;
+            return 1;
+        }
     } else if (cmd == "get") {
+        if (argc < 4) {
+            std::cerr << "Usage: " << argv[0] << " <addr> get <key>" << std::endl;
+            return 1;
+        }
         std::string value;
-        client.Get(key, &value);
+        auto status = client.Get(argv[3], &value);
+        if (!status.ok()) {
+            std::cerr << "Get failed: " << status.error_message() << std::endl;
+            return 1;
+        }
         std::cout << "Value: " << value << std::endl;
+    } else if (cmd == "sql") {
+        if (argc < 4) {
+            std::cerr << "Usage: " << argv[0] << " <addr> sql <query>" << std::endl;
+            return 1;
+        }
+        // Join remaining args as the query
+        std::string query;
+        for (int i = 3; i < argc; ++i) {
+            if (i > 3) query += " ";
+            query += argv[i];
+        }
+        watzdb::SqlQueryResponse resp;
+        auto status = client.SqlQuery(query, &resp);
+        if (!status.ok()) {
+            std::cerr << "SQL RPC failed: " << status.error_message() << std::endl;
+            return 1;
+        }
+        PrintSqlResponse(resp);
+    } else {
+        std::cerr << "Unknown command: " << cmd << std::endl;
+        return 1;
     }
 
     return 0;

@@ -104,12 +104,35 @@ absl::Status WatzletServer::Initialize() {
         rocksdb::DB* db_raw;
         rocksdb::Options options;
         options.create_if_missing = true;
-        rocksdb::Status s = rocksdb::DB::Open(options, config_.db_path(), &db_raw);
+
+        // List existing column families so we can open them all (required by RocksDB)
+        std::vector<std::string> cf_names;
+        rocksdb::Status list_s = rocksdb::DB::ListColumnFamilies(options, config_.db_path(), &cf_names);
+        if (!list_s.ok()) {
+            // DB doesn't exist yet — open fresh
+            cf_names = {rocksdb::kDefaultColumnFamilyName};
+        }
+
+        std::vector<rocksdb::ColumnFamilyDescriptor> cf_descriptors;
+        for (const auto& name : cf_names) {
+            cf_descriptors.emplace_back(name, rocksdb::ColumnFamilyOptions());
+        }
+        std::vector<rocksdb::ColumnFamilyHandle*> cf_handles_raw;
+        rocksdb::Status s = rocksdb::DB::Open(options, config_.db_path(), cf_descriptors, &cf_handles_raw, &db_raw);
         if (!s.ok()) {
             LOG(ERROR) << "Failed to open RocksDB: " << s.ToString();
             return absl::InternalError("Failed to open RocksDB");
         }
         db_.reset(db_raw);
+        existing_cf_handles_.clear();
+        for (size_t i = 0; i < cf_names.size(); ++i) {
+            if (cf_names[i] == rocksdb::kDefaultColumnFamilyName) {
+                // Default CF handle is owned by the DB; delete our copy.
+                delete cf_handles_raw[i];
+            } else {
+                existing_cf_handles_[cf_names[i]] = cf_handles_raw[i];
+            }
+        }
     }
 
     // Find our cluster
@@ -125,6 +148,10 @@ absl::Status WatzletServer::Initialize() {
     service_ = std::make_unique<WatzletServiceImpl>(
         std::move(db_), loc.shard_id, global_config_.prefix_len(),
         cluster.shards_size(), wm_endpoints, loc.cluster_index, config_.role(), loc.watzlet_index);
+    if (!existing_cf_handles_.empty()) {
+        service_->SetColumnFamilyHandles(existing_cf_handles_);
+        existing_cf_handles_.clear();
+    }
     
     if (!config_.hostname().empty()) service_->SetHostname(config_.hostname());
     service_->SetRpcPort(config_.rpc().port());

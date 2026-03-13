@@ -5,7 +5,12 @@
 #include "SqlEngine.h"
 #include "SqlParser.h"
 #include <absl/log/log.h>
+#include <absl/strings/str_format.h>
+#include <absl/strings/ascii.h>
 #include <cstring>
+#include <cmath>
+#include <regex>
+#include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -47,6 +52,8 @@ SqlQueryResponse SqlEngine::Execute(const std::string& sql_query,
                 response = ExecuteSelect(stmt.select(), contributing_tasks);
             stats_.select_count.fetch_add(1);
             stats_.total_rows_returned.fetch_add(response.rows_size());
+        } else if (stmt.has_create_sequence()) {
+            response = ExecuteCreateSequence(stmt.create_sequence());
         } else {
             response.mutable_status()->set_code(Status::INTERNAL_ERROR);
             response.mutable_status()->set_message("Unsupported or invalid SQL statement");
@@ -123,8 +130,656 @@ bool SqlEngine::MatchesCondition(const Value& val, const ScanRequest* req) {
 }
 
 // ---------------------------------------------------------------------------
+// Row-level helpers for post-processing
+// ---------------------------------------------------------------------------
+
+// Decode a stored Value to a human-readable string for comparisons/display.
+static std::string DecodeValueToString(const Value& v) {
+    if (v.content_type() == Value::INT32) {
+        if (v.content().size() == 4) {
+            int32_t iv; memcpy(&iv, v.content().data(), 4);
+            return std::to_string(iv);
+        }
+        return v.content();
+    }
+    if (v.content_type() == Value::INT64) {
+        if (v.content().size() == 8) {
+            int64_t iv; memcpy(&iv, v.content().data(), 8);
+            return std::to_string(iv);
+        }
+        return v.content();
+    }
+    if (v.content_type() == Value::DOUBLE) {
+        if (v.content().size() == 8) {
+            double dv; memcpy(&dv, v.content().data(), 8);
+            return std::to_string(dv);
+        }
+        return v.content();
+    }
+    return v.content();
+}
+
+// Compare two Values numerically or lexicographically.
+static int CompareValues(const Value& a, const Value& b) {
+    if (a.content_type() == Value::INT32 || a.content_type() == Value::INT64 ||
+        a.content_type() == Value::DOUBLE) {
+        double da = std::stod(DecodeValueToString(a));
+        double db = std::stod(DecodeValueToString(b));
+        if (da < db) return -1;
+        if (da > db) return 1;
+        return 0;
+    }
+    return DecodeValueToString(a).compare(DecodeValueToString(b));
+}
+
+// Evaluate a full WHERE expression against a row (col_name -> Value map).
+static bool EvaluateWhere(const Expression& expr,
+                           const std::map<std::string, Value>& row) {
+    if (expr.has_literal()) return true;
+
+    if (expr.has_column_name()) return true;
+
+    if (expr.has_regex_op()) {
+        const auto& rx = expr.regex_op();
+        // Find column value (strip table prefix for lookup)
+        std::string col = rx.column();
+        auto dot = col.find('.');
+        if (dot != std::string::npos) col = col.substr(dot + 1);
+        auto it = row.find(col);
+        if (it == row.end()) return rx.negated();
+        std::string val = DecodeValueToString(it->second);
+        // Convert SQL LIKE pattern to regex: % -> .*, _ -> .
+        std::string pattern = rx.pattern();
+        // If pattern contains SQL LIKE wildcards, convert them
+        bool is_like = (pattern.find('%') != std::string::npos ||
+                        pattern.find('_') != std::string::npos);
+        std::string re_pattern;
+        if (is_like) {
+            re_pattern = "^";
+            for (char c : pattern) {
+                if (c == '%') re_pattern += ".*";
+                else if (c == '_') re_pattern += ".";
+                else if (std::string(".^$*+?{}[]|()\\").find(c) != std::string::npos)
+                    re_pattern += std::string("\\") + c;
+                else re_pattern += c;
+            }
+            re_pattern += "$";
+        } else {
+            re_pattern = pattern;
+        }
+        bool matched = std::regex_search(val, std::regex(re_pattern));
+        return rx.negated() ? !matched : matched;
+    }
+
+    if (expr.has_binary_op()) {
+        const auto& bin = expr.binary_op();
+        if (bin.op() == BinaryExpression::AND)
+            return EvaluateWhere(bin.left(), row) && EvaluateWhere(bin.right(), row);
+        if (bin.op() == BinaryExpression::OR)
+            return EvaluateWhere(bin.left(), row) || EvaluateWhere(bin.right(), row);
+
+        // Get left value
+        Value left_val;
+        if (bin.left().has_column_name()) {
+            std::string col = bin.left().column_name();
+            auto dot = col.find('.');
+            if (dot != std::string::npos) col = col.substr(dot + 1);
+            auto it = row.find(col);
+            if (it == row.end()) return false;
+            left_val = it->second;
+        } else if (bin.left().has_literal()) {
+            left_val = bin.left().literal();
+        } else {
+            return true;
+        }
+
+        // Get right value
+        Value right_val;
+        if (bin.right().has_literal()) {
+            right_val = bin.right().literal();
+            // Coerce literal type to match stored column type
+            if (left_val.content_type() == Value::INT32 &&
+                (right_val.content_type() == Value::INT32 ||
+                 right_val.content_type() == Value::TEXT)) {
+                try {
+                    int32_t iv = std::stoi(right_val.content());
+                    std::string bin_val(4, '\0');
+                    memcpy(&bin_val[0], &iv, 4);
+                    right_val.set_content(bin_val);
+                    right_val.set_content_type(Value::INT32);
+                } catch (...) {}
+            } else if (left_val.content_type() == Value::INT64 &&
+                       (right_val.content_type() == Value::INT32 ||
+                        right_val.content_type() == Value::TEXT)) {
+                try {
+                    int64_t iv = std::stoll(right_val.content());
+                    std::string bin_val(8, '\0');
+                    memcpy(&bin_val[0], &iv, 8);
+                    right_val.set_content(bin_val);
+                    right_val.set_content_type(Value::INT64);
+                } catch (...) {}
+            } else if (left_val.content_type() == Value::DOUBLE &&
+                       right_val.content_type() != Value::DOUBLE) {
+                try {
+                    double dv = std::stod(right_val.content());
+                    std::string bin_val(8, '\0');
+                    memcpy(&bin_val[0], &dv, 8);
+                    right_val.set_content(bin_val);
+                    right_val.set_content_type(Value::DOUBLE);
+                } catch (...) {}
+            }
+        } else if (bin.right().has_column_name()) {
+            std::string col = bin.right().column_name();
+            auto dot = col.find('.');
+            if (dot != std::string::npos) col = col.substr(dot + 1);
+            auto it = row.find(col);
+            if (it == row.end()) return false;
+            right_val = it->second;
+        } else {
+            return true;
+        }
+
+        int cmp = CompareValues(left_val, right_val);
+        switch (bin.op()) {
+            case BinaryExpression::EQ:  return cmp == 0;
+            case BinaryExpression::NEQ: return cmp != 0;
+            case BinaryExpression::GT:  return cmp > 0;
+            case BinaryExpression::GTE: return cmp >= 0;
+            case BinaryExpression::LT:  return cmp < 0;
+            case BinaryExpression::LTE: return cmp <= 0;
+            default: return true;
+        }
+    }
+    return true;
+}
+
+// Apply scalar function to a Value and return result as Value.
+static Value ApplyScalarFunction(const FunctionCall& fc,
+                                  const std::map<std::string, Value>& row) {
+    Value result;
+    result.set_content_type(Value::TEXT);
+
+    auto get_arg_str = [&](int idx) -> std::string {
+        if (idx >= fc.arguments_size()) return "";
+        const auto& arg = fc.arguments(idx);
+        if (arg.has_literal()) return arg.literal().content();
+        if (arg.has_column_name()) {
+            std::string col = arg.column_name();
+            auto dot = col.find('.');
+            if (dot != std::string::npos) col = col.substr(dot + 1);
+            auto it = row.find(col);
+            if (it != row.end()) return DecodeValueToString(it->second);
+        }
+        return "";
+    };
+
+    const std::string& fn = fc.function_name();
+    if (fn == "upper") {
+        result.set_content(absl::AsciiStrToUpper(get_arg_str(0)));
+    } else if (fn == "lower") {
+        result.set_content(absl::AsciiStrToLower(get_arg_str(0)));
+    } else if (fn == "length") {
+        result.set_content_type(Value::INT32);
+        int32_t len = static_cast<int32_t>(get_arg_str(0).size());
+        std::string bin(4, '\0');
+        memcpy(&bin[0], &len, 4);
+        result.set_content(bin);
+    } else if (fn == "trim") {
+        std::string s = get_arg_str(0);
+        auto start = s.find_first_not_of(" \t\n\r");
+        auto end = s.find_last_not_of(" \t\n\r");
+        result.set_content(start == std::string::npos ? "" : s.substr(start, end - start + 1));
+    } else if (fn == "substr") {
+        std::string s = get_arg_str(0);
+        int pos = 0, len = static_cast<int>(s.size());
+        try { pos = std::stoi(get_arg_str(1)); } catch (...) {}
+        try { len = std::stoi(get_arg_str(2)); } catch (...) {}
+        if (pos < 0) pos = 0;
+        if (pos >= static_cast<int>(s.size())) { result.set_content(""); }
+        else result.set_content(s.substr(pos, len));
+    } else if (fn == "concat") {
+        result.set_content(get_arg_str(0) + get_arg_str(1));
+    } else if (fn == "strfmt") {
+        // Simple format: replace first %s/%d with arg value
+        std::string fmt = get_arg_str(0);
+        std::string val = get_arg_str(1);
+        auto pos = fmt.find("%s");
+        if (pos == std::string::npos) pos = fmt.find("%d");
+        if (pos != std::string::npos)
+            result.set_content(fmt.substr(0, pos) + val + fmt.substr(pos + 2));
+        else
+            result.set_content(fmt);
+    } else {
+        result.set_content(get_arg_str(0));
+    }
+    return result;
+}
+
+// Apply arithmetic/bitwise expression to a row.
+static Value ApplyArithmetic(const ArithmeticExpression& arith,
+                              const std::map<std::string, Value>& row) {
+    auto get_val = [&](const Expression& e) -> double {
+        if (e.has_literal()) {
+            try { return std::stod(e.literal().content()); } catch (...) { return 0; }
+        }
+        if (e.has_column_name()) {
+            std::string col = e.column_name();
+            auto dot = col.find('.');
+            if (dot != std::string::npos) col = col.substr(dot + 1);
+            auto it = row.find(col);
+            if (it != row.end()) {
+                try { return std::stod(DecodeValueToString(it->second)); } catch (...) {}
+            }
+        }
+        return 0;
+    };
+
+    double l = get_val(arith.left());
+    double r = get_val(arith.right());
+    double res = 0;
+    switch (arith.op()) {
+        case ArithmeticExpression::ADD:    res = l + r; break;
+        case ArithmeticExpression::SUB:    res = l - r; break;
+        case ArithmeticExpression::MUL:    res = l * r; break;
+        case ArithmeticExpression::DIV:    res = (r != 0) ? l / r : 0; break;
+        case ArithmeticExpression::MOD:    res = std::fmod(l, r); break;
+        case ArithmeticExpression::POW:    res = std::pow(l, r); break;
+        case ArithmeticExpression::BITAND: res = static_cast<int64_t>(l) & static_cast<int64_t>(r); break;
+        case ArithmeticExpression::BITOR:  res = static_cast<int64_t>(l) | static_cast<int64_t>(r); break;
+        case ArithmeticExpression::BITXOR: res = static_cast<int64_t>(l) ^ static_cast<int64_t>(r); break;
+        default: break;
+    }
+    Value v;
+    v.set_content_type(Value::DOUBLE);
+    double dv = res;
+    std::string bin(8, '\0');
+    memcpy(&bin[0], &dv, 8);
+    v.set_content(bin);
+    return v;
+}
+
+// Evaluate a SelectItem against a row, returning the output Value and column name.
+static std::pair<std::string, Value> EvalSelectItem(
+        const SelectItem& item,
+        const std::map<std::string, Value>& row,
+        int item_idx) {
+    std::string col_name = item.alias().empty()
+        ? "col" + std::to_string(item_idx) : item.alias();
+
+    if (item.has_column()) {
+        std::string col = item.column();
+        col_name = item.alias().empty() ? col : item.alias();
+        auto dot = col.find('.');
+        std::string bare = (dot != std::string::npos) ? col.substr(dot + 1) : col;
+        auto it = row.find(bare);
+        Value v;
+        if (it != row.end()) v = it->second;
+        return {col_name, v};
+    }
+    if (item.has_function_call()) {
+        Value v = ApplyScalarFunction(item.function_call(), row);
+        if (!item.alias().empty()) col_name = item.alias();
+        else col_name = item.function_call().function_name();
+        return {col_name, v};
+    }
+    if (item.has_arithmetic()) {
+        Value v = ApplyArithmetic(item.arithmetic(), row);
+        return {col_name, v};
+    }
+    return {col_name, Value{}};
+}
+
+// Post-process rows: apply full WHERE filter, GROUP BY + aggregation,
+// ORDER BY, LIMIT, and scalar select items.
+static SqlQueryResponse PostProcess(
+        const SelectStatement& stmt,
+        const std::vector<std::string>& all_cols,
+        const std::vector<std::map<std::string, Value>>& all_rows) {
+
+    SqlQueryResponse resp;
+
+    // 1. Filter rows by WHERE clause (full expression evaluation).
+    std::vector<std::map<std::string, Value>> rows;
+    for (const auto& row : all_rows) {
+        if (!stmt.has_where_clause() || EvaluateWhere(stmt.where_clause(), row))
+            rows.push_back(row);
+    }
+
+    // 2. Determine output columns from select_items (or fall back to all_cols).
+    bool has_agg = false;
+    for (const auto& item : stmt.select_items()) {
+        if (item.has_aggregate()) { has_agg = true; break; }
+    }
+
+    // 3. GROUP BY + aggregation.
+    if (has_agg || stmt.has_group_by()) {
+        std::vector<std::string> group_cols;
+        if (stmt.has_group_by())
+            for (const auto& c : stmt.group_by().columns()) group_cols.push_back(c);
+
+        // Group rows by group key.
+        std::vector<std::string> group_keys_ordered;
+        std::map<std::string, std::vector<std::map<std::string, Value>>> groups;
+        for (const auto& row : rows) {
+            std::string key;
+            for (const auto& gc : group_cols) {
+                auto it = row.find(gc);
+                key += (it != row.end() ? DecodeValueToString(it->second) : "") + "\x01";
+            }
+            if (groups.find(key) == groups.end()) group_keys_ordered.push_back(key);
+            groups[key].push_back(row);
+        }
+        if (groups.empty() && has_agg) {
+            // Aggregate over all rows as one group.
+            groups[""] = rows;
+            group_keys_ordered.push_back("");
+        }
+
+        // Build output columns list.
+        std::vector<std::string> out_cols;
+        for (const auto& item : stmt.select_items()) {
+            if (item.has_column()) {
+                std::string c = item.column();
+                out_cols.push_back(item.alias().empty() ? c : item.alias());
+            } else if (item.has_aggregate()) {
+                const auto& agg = item.aggregate();
+                std::string name;
+                switch (agg.agg_type()) {
+                    case AggregateFunction::COUNT: name = "count"; break;
+                    case AggregateFunction::AVG:   name = "avg";   break;
+                    case AggregateFunction::SUM:   name = "sum";   break;
+                    case AggregateFunction::MIN:   name = "min";   break;
+                    case AggregateFunction::MAX:   name = "max";   break;
+                    case AggregateFunction::FIRST: name = "first"; break;
+                    case AggregateFunction::LAST:  name = "last";  break;
+                    default: name = "agg"; break;
+                }
+                out_cols.push_back(item.alias().empty() ? name : item.alias());
+            } else if (item.has_function_call()) {
+                out_cols.push_back(item.alias().empty() ? item.function_call().function_name() : item.alias());
+            } else {
+                out_cols.push_back(item.alias().empty() ? "expr" : item.alias());
+            }
+        }
+        for (const auto& c : out_cols) resp.add_columns(c);
+
+        // Compute aggregates per group.
+        for (const auto& gkey : group_keys_ordered) {
+            const auto& grow = groups[gkey];
+            auto* out_row = resp.add_rows();
+            int idx = 0;
+            for (const auto& item : stmt.select_items()) {
+                if (item.has_column()) {
+                    std::string col = item.column();
+                    auto dot = col.find('.');
+                    std::string bare = (dot != std::string::npos) ? col.substr(dot+1) : col;
+                    Value v;
+                    if (!grow.empty()) {
+                        auto it = grow[0].find(bare);
+                        if (it != grow[0].end()) v = it->second;
+                    }
+                    *out_row->add_values() = v;
+                } else if (item.has_aggregate()) {
+                    const auto& agg = item.aggregate();
+                    std::string col = agg.column();
+                    auto dot = col.find('.');
+                    std::string bare = (dot != std::string::npos) ? col.substr(dot+1) : col;
+                    Value v;
+                    v.set_content_type(Value::DOUBLE);
+                    switch (agg.agg_type()) {
+                        case AggregateFunction::COUNT: {
+                            int64_t cnt = static_cast<int64_t>(grow.size());
+                            v.set_content_type(Value::INT64);
+                            std::string bin(8, '\0'); memcpy(&bin[0], &cnt, 8);
+                            v.set_content(bin);
+                            break;
+                        }
+                        case AggregateFunction::AVG: {
+                            double sum = 0; int n = 0;
+                            for (const auto& r : grow) {
+                                auto it = r.find(bare);
+                                if (it != r.end()) {
+                                    try { sum += std::stod(DecodeValueToString(it->second)); n++; }
+                                    catch (...) {}
+                                }
+                            }
+                            double avg = n > 0 ? sum / n : 0;
+                            std::string bin(8, '\0'); memcpy(&bin[0], &avg, 8);
+                            v.set_content(bin);
+                            break;
+                        }
+                        case AggregateFunction::SUM: {
+                            double sum = 0;
+                            for (const auto& r : grow) {
+                                auto it = r.find(bare);
+                                if (it != r.end()) {
+                                    try { sum += std::stod(DecodeValueToString(it->second)); }
+                                    catch (...) {}
+                                }
+                            }
+                            std::string bin(8, '\0'); memcpy(&bin[0], &sum, 8);
+                            v.set_content(bin);
+                            break;
+                        }
+                        case AggregateFunction::MIN: {
+                            Value best;
+                            bool found = false;
+                            for (const auto& r : grow) {
+                                auto it = r.find(bare);
+                                if (it != r.end()) {
+                                    if (!found || CompareValues(it->second, best) < 0) {
+                                        best = it->second; found = true;
+                                    }
+                                }
+                            }
+                            v = found ? best : Value{};
+                            break;
+                        }
+                        case AggregateFunction::MAX: {
+                            Value best;
+                            bool found = false;
+                            for (const auto& r : grow) {
+                                auto it = r.find(bare);
+                                if (it != r.end()) {
+                                    if (!found || CompareValues(it->second, best) > 0) {
+                                        best = it->second; found = true;
+                                    }
+                                }
+                            }
+                            v = found ? best : Value{};
+                            break;
+                        }
+                        case AggregateFunction::FIRST: {
+                            if (!grow.empty()) {
+                                auto it = grow.front().find(bare);
+                                if (it != grow.front().end()) v = it->second;
+                            }
+                            break;
+                        }
+                        case AggregateFunction::LAST: {
+                            if (!grow.empty()) {
+                                auto it = grow.back().find(bare);
+                                if (it != grow.back().end()) v = it->second;
+                            }
+                            break;
+                        }
+                        default: break;
+                    }
+                    *out_row->add_values() = v;
+                } else {
+                    auto [cname, v] = EvalSelectItem(item, grow.empty() ? std::map<std::string,Value>{} : grow[0], idx);
+                    *out_row->add_values() = v;
+                }
+                idx++;
+            }
+        }
+
+        // Apply ORDER BY on aggregated result.
+        if (stmt.has_order_by() && stmt.order_by().items_size() > 0) {
+            // Build sortable rows from resp.
+            std::vector<int> order;
+            for (int i = 0; i < resp.rows_size(); i++) order.push_back(i);
+            const auto& ob = stmt.order_by();
+            std::sort(order.begin(), order.end(), [&](int a, int b) {
+                for (const auto& item : ob.items()) {
+                    // Find column index in out_cols
+                    int ci = -1;
+                    for (int i = 0; i < (int)out_cols.size(); i++) {
+                        if (out_cols[i] == item.column()) { ci = i; break; }
+                    }
+                    if (ci < 0) continue;
+                    const Value& va = resp.rows(a).values(ci);
+                    const Value& vb = resp.rows(b).values(ci);
+                    int cmp = CompareValues(va, vb);
+                    if (cmp != 0) return item.descending() ? cmp > 0 : cmp < 0;
+                }
+                return false;
+            });
+            // Reorder rows.
+            google::protobuf::RepeatedPtrField<SqlRow> sorted;
+            for (int i : order) *sorted.Add() = resp.rows(i);
+            *resp.mutable_rows() = sorted;
+        }
+
+        // Apply LIMIT on aggregated result.
+        if (stmt.has_limit() && stmt.limit() > 0 && resp.rows_size() > stmt.limit()) {
+            resp.mutable_rows()->DeleteSubrange(stmt.limit(), resp.rows_size() - stmt.limit());
+        }
+
+        resp.mutable_status()->set_code(Status::OK);
+        return resp;
+    }
+
+    // 4. No aggregation: evaluate select items per row.
+    // Determine output columns.
+    bool star = (stmt.select_items_size() == 1 && stmt.select_items(0).has_column()
+                 && stmt.select_items(0).column() == "*");
+    std::vector<std::string> out_cols;
+    if (star || stmt.select_items_size() == 0) {
+        out_cols = all_cols;
+    } else {
+        for (int i = 0; i < stmt.select_items_size(); i++) {
+            auto [cname, v] = EvalSelectItem(stmt.select_items(i), {}, i);
+            out_cols.push_back(cname);
+        }
+    }
+    for (const auto& c : out_cols) resp.add_columns(c);
+
+    // 5. ORDER BY.
+    if (stmt.has_order_by() && stmt.order_by().items_size() > 0) {
+        const auto& ob = stmt.order_by();
+        std::stable_sort(rows.begin(), rows.end(),
+            [&](const std::map<std::string,Value>& a, const std::map<std::string,Value>& b) {
+                for (const auto& item : ob.items()) {
+                    std::string col = item.column();
+                    auto dot = col.find('.');
+                    if (dot != std::string::npos) col = col.substr(dot+1);
+                    auto ia = a.find(col), ib = b.find(col);
+                    if (ia == a.end() || ib == b.end()) continue;
+                    int cmp = CompareValues(ia->second, ib->second);
+                    if (cmp != 0) return item.descending() ? cmp > 0 : cmp < 0;
+                }
+                return false;
+            });
+    }
+
+    // 6. LIMIT.
+    if (stmt.has_limit() && stmt.limit() > 0 &&
+        static_cast<int64_t>(rows.size()) > stmt.limit()) {
+        rows.resize(static_cast<size_t>(stmt.limit()));
+    }
+
+    // 7. Build output rows.
+    for (const auto& row : rows) {
+        auto* out_row = resp.add_rows();
+        if (star || stmt.select_items_size() == 0) {
+            for (const auto& col : all_cols) {
+                auto it = row.find(col);
+                if (it != row.end()) *out_row->add_values() = it->second;
+                else out_row->add_values()->set_content_type(Value::BINARY);
+            }
+        } else {
+            for (int i = 0; i < stmt.select_items_size(); i++) {
+                auto [cname, v] = EvalSelectItem(stmt.select_items(i), row, i);
+                *out_row->add_values() = v;
+            }
+        }
+    }
+
+    resp.mutable_status()->set_code(Status::OK);
+    return resp;
+}
+
+// ---------------------------------------------------------------------------
 // Schema helpers
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Sequence helpers
+// ---------------------------------------------------------------------------
+
+SequenceSchema SqlEngine::GetSequenceSchema(const std::string& seq_name) {
+    GetRequest req;
+    req.set_key("_sequence:" + seq_name);
+    GetResponse resp;
+    backend_->Get(req, resp);
+    SequenceSchema schema;
+    if (resp.status().code() == Status::OK) {
+        schema.ParseFromString(resp.value().content());
+    }
+    return schema;
+}
+
+void SqlEngine::SaveSequenceSchema(const SequenceSchema& schema) {
+    PutRequest req;
+    req.set_key("_sequence:" + schema.name());
+    schema.SerializeToString(req.mutable_value()->mutable_content());
+    req.mutable_value()->set_content_type(Value::PROTO);
+    PutResponse resp;
+    backend_->Put(req, resp);
+}
+
+int64_t SqlEngine::NextSequenceValue(const std::string& seq_name) {
+    const std::string lock_key = "sequence:" + seq_name;
+
+    if (lock_manager_) {
+        // Distributed path: acquire Raft-backed lock, then read-modify-write RocksDB.
+        auto guard = lock_manager_->Lock(lock_key);
+        if (!guard) {
+            LOG(ERROR) << "SqlEngine: failed to acquire distributed lock for sequence " << seq_name;
+            return -1;
+        }
+        SequenceSchema schema = GetSequenceSchema(seq_name);
+        if (schema.name().empty()) return -1;
+        int64_t val = schema.start();
+        schema.set_start(val + schema.increment());
+        SaveSequenceSchema(schema);
+        return val;
+        // guard destructor releases the distributed lock
+    }
+
+    // Fallback: local read-modify-write with per-sequence mutex.
+    // Only safe when a single watzup instance is running.
+    std::shared_ptr<std::mutex> seq_mu;
+    {
+        std::lock_guard<std::mutex> map_lk(sequence_map_mu_);
+        auto it = sequence_mutexes_.find(seq_name);
+        if (it == sequence_mutexes_.end()) {
+            seq_mu = std::make_shared<std::mutex>();
+            sequence_mutexes_[seq_name] = seq_mu;
+        } else {
+            seq_mu = it->second;
+        }
+    }
+    std::lock_guard<std::mutex> seq_lk(*seq_mu);
+
+    SequenceSchema schema = GetSequenceSchema(seq_name);
+    if (schema.name().empty()) return -1;
+    int64_t val = schema.start();
+    schema.set_start(val + schema.increment());
+    SaveSequenceSchema(schema);
+    return val;
+}
 
 TableSchema SqlEngine::GetTableSchema(const std::string& table_name) {
     GetRequest req;
@@ -152,6 +807,17 @@ void SqlEngine::SaveTableSchema(const TableSchema& schema) {
 // Statement executors
 // ---------------------------------------------------------------------------
 
+SqlQueryResponse SqlEngine::ExecuteCreateSequence(const CreateSequenceStatement& stmt) {
+    SequenceSchema schema;
+    schema.set_name(stmt.sequence_name());
+    schema.set_start(stmt.start() == 0 ? 1 : stmt.start());
+    schema.set_increment(stmt.increment() == 0 ? 1 : stmt.increment());
+    SaveSequenceSchema(schema);
+    SqlQueryResponse resp;
+    resp.mutable_status()->set_code(Status::OK);
+    return resp;
+}
+
 SqlQueryResponse SqlEngine::ExecuteCreateTable(const CreateTableStatement& stmt) {
     TableSchema schema;
     schema.set_name(stmt.table_name());
@@ -167,12 +833,56 @@ SqlQueryResponse SqlEngine::ExecuteCreateTable(const CreateTableStatement& stmt)
 
 SqlQueryResponse SqlEngine::ExecuteInsert(const InsertStatement& stmt) {
     SqlQueryResponse resp;
+    const std::string table_lock_key = "table:" + stmt.table_name();
+
+    // Acquire distributed lock (or local mutex fallback) for the table.
+    // This serializes concurrent INSERTs across all watzup instances.
+    std::shared_ptr<std::mutex> local_mu;
+    std::unique_lock<std::mutex> local_lk;
+
+    if (lock_manager_) {
+        auto dist_guard = lock_manager_->Lock(table_lock_key);
+        if (!dist_guard) {
+            resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+            resp.mutable_status()->set_message("Failed to acquire distributed lock for table: " + stmt.table_name());
+            return resp;
+        }
+        // Execute the insert while holding the distributed lock
+        TableSchema schema = GetTableSchema(stmt.table_name());
+        if (schema.name().empty()) {
+            resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+            resp.mutable_status()->set_message("Table not found: " + stmt.table_name());
+            return resp;
+        }
+        return ExecuteInsertWithSchema(stmt, schema);
+        // dist_guard destructor releases the lock here
+    }
+
+    // Local mutex fallback for single-instance deployments
+    {
+        std::lock_guard<std::mutex> map_lk(table_map_mu_);
+        auto it = table_mutexes_.find(stmt.table_name());
+        if (it == table_mutexes_.end()) {
+            local_mu = std::make_shared<std::mutex>();
+            table_mutexes_[stmt.table_name()] = local_mu;
+        } else {
+            local_mu = it->second;
+        }
+    }
+    local_lk = std::unique_lock<std::mutex>(*local_mu);
+
     TableSchema schema = GetTableSchema(stmt.table_name());
     if (schema.name().empty()) {
         resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
         resp.mutable_status()->set_message("Table not found: " + stmt.table_name());
         return resp;
     }
+    return ExecuteInsertWithSchema(stmt, schema);
+}
+
+SqlQueryResponse SqlEngine::ExecuteInsertWithSchema(const InsertStatement& stmt,
+                                                     const TableSchema& schema) {
+    SqlQueryResponse resp;
 
     std::map<std::string, Value::ContentType> col_types;
     std::string pk_col_name;
@@ -183,12 +893,31 @@ SqlQueryResponse SqlEngine::ExecuteInsert(const InsertStatement& stmt) {
     if (pk_col_name.empty() && schema.columns_size() > 0)
         pk_col_name = schema.columns(0).name();
 
+    // Find sequence name for PK column (if any)
+    std::string pk_seq_name;
+    for (const auto& col : schema.columns()) {
+        if (col.is_primary_key() && !col.sequence_name().empty()) {
+            pk_seq_name = col.sequence_name();
+            break;
+        }
+    }
+
     std::string pk_val;
     for (int i = 0; i < stmt.columns_size(); ++i) {
         if (stmt.columns(i) == pk_col_name) {
             pk_val = stmt.values(i).content();
             break;
         }
+    }
+    // Auto-generate PK from sequence if not provided
+    if (pk_val.empty() && !pk_seq_name.empty()) {
+        int64_t next = NextSequenceValue(pk_seq_name);
+        if (next < 0) {
+            resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+            resp.mutable_status()->set_message("Sequence not found: " + pk_seq_name);
+            return resp;
+        }
+        pk_val = std::to_string(next);
     }
     if (pk_val.empty()) {
         resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
@@ -233,6 +962,21 @@ SqlQueryResponse SqlEngine::ExecuteInsert(const InsertStatement& stmt) {
             }
         }
     }
+    // If PK was auto-generated from a sequence, write it into the PK column family
+    // so that SELECT scans (which scan table:pk_col) can discover the row.
+    bool pk_col_in_stmt = false;
+    for (int i = 0; i < stmt.columns_size(); ++i) {
+        if (stmt.columns(i) == pk_col_name) { pk_col_in_stmt = true; break; }
+    }
+    if (!pk_col_in_stmt && !pk_seq_name.empty()) {
+        PutRequest preq;
+        preq.set_column_family(stmt.table_name() + ":" + pk_col_name);
+        preq.set_key(pk_val);
+        EncodeValue(pk_val, col_types[pk_col_name], *preq.mutable_value());
+        PutResponse presp;
+        backend_->Put(preq, presp);
+    }
+
     for (int i = 0; i < stmt.columns_size(); ++i) {
         const std::string& col_name = stmt.columns(i);
         PutRequest preq;
@@ -305,31 +1049,35 @@ SqlQueryResponse SqlEngine::ExecuteSelect(const SelectStatement& stmt,
         }
     }
 
+    // Collect all columns for full-row fetch (needed for WHERE/ORDER BY on any col).
+    std::vector<std::string> all_cols;
+    for (const auto& col : schema.columns()) all_cols.push_back(col.name());
+
     std::vector<std::pair<std::string, Value>> kvs;
     std::string status_text;
-    if (backend_->Scan(sreq, 1000, kvs, &status_text, contributing_tasks)) {
-        for (const auto& kv : kvs) {
-            auto* row = resp.add_rows();
-            for (const auto& col : requested_cols) {
-                GetRequest greq;
-                greq.set_column_family(stmt.table_name() + ":" + col);
-                greq.set_key(kv.first);
-                GetResponse gresp;
-                backend_->Get(greq, gresp);
-                if (gresp.status().code() == Status::OK) {
-                    *row->add_values() = gresp.value();
-                } else {
-                    row->add_values()->set_content_type(Value::BINARY);
-                }
-            }
-        }
-        resp.mutable_status()->set_code(Status::OK);
-    } else {
+    if (!backend_->Scan(sreq, 1000, kvs, &status_text, contributing_tasks)) {
         resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
         resp.mutable_status()->set_message(status_text);
+        return resp;
     }
 
-    return resp;
+    // Fetch all columns for every scanned key into row maps.
+    std::vector<std::map<std::string, Value>> all_rows;
+    for (const auto& kv : kvs) {
+        std::map<std::string, Value> row;
+        for (const auto& col : all_cols) {
+            GetRequest greq;
+            greq.set_column_family(stmt.table_name() + ":" + col);
+            greq.set_key(kv.first);
+            GetResponse gresp;
+            backend_->Get(greq, gresp);
+            if (gresp.status().code() == Status::OK)
+                row[col] = gresp.value();
+        }
+        all_rows.push_back(std::move(row));
+    }
+
+    return PostProcess(stmt, all_cols, all_rows);
 }
 
 // ---------------------------------------------------------------------------

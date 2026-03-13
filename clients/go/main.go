@@ -5,12 +5,10 @@ import (
 	"fmt"
 	"log"
 	"os"
-
 	"strings"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-
 	pb "watzdb-client/proto"
 )
 
@@ -51,29 +49,73 @@ func (c *WatzdbClient) Get(key string) (string, error) {
 	return string(r.Value.Content), nil
 }
 
+// SqlQuery executes an SQL statement and returns the response.
+func (c *WatzdbClient) SqlQuery(sql string) (*pb.SqlQueryResponse, error) {
+	resp, err := pb.SqlQuery(c.conn, context.Background(), sql)
+	if err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
 func main() {
-	if len(os.Args) < 4 {
-		fmt.Println("Usage: client <watzup_addr> <put|get> <key> [value]")
+	if len(os.Args) < 3 {
+		fmt.Println("Usage: client <watzup_addr> <put|get|sql> <key|query> [value]")
 		return
 	}
-
 	client, err := NewWatzdbClient([]string{os.Args[1]})
 	if err != nil {
 		log.Fatal(err)
 	}
 	cmd := os.Args[2]
-	key := os.Args[3]
 
-	if cmd == "put" {
-		err := client.Put(key, os.Args[4])
-		if err != nil {
+	switch cmd {
+	case "put":
+		if len(os.Args) < 5 {
+			fmt.Println("Usage: client <addr> put <key> <value>")
+			return
+		}
+		if err := client.Put(os.Args[3], os.Args[4]); err != nil {
 			log.Fatal(err)
 		}
-	} else if cmd == "get" {
-		val, err := client.Get(key)
+	case "get":
+		if len(os.Args) < 4 {
+			fmt.Println("Usage: client <addr> get <key>")
+			return
+		}
+		val, err := client.Get(os.Args[3])
 		if err != nil {
 			log.Fatal(err)
 		}
 		fmt.Printf("Value: %s\n", val)
+	case "sql":
+		if len(os.Args) < 4 {
+			fmt.Println("Usage: client <addr> sql <query>")
+			return
+		}
+		query := strings.Join(os.Args[3:], " ")
+		resp, err := client.SqlQuery(query)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if resp.Status != nil && resp.Status.Code != 0 {
+			fmt.Printf("Error: %s\n", resp.Status.Message)
+			return
+		}
+		// Print columns header
+		if len(resp.Columns) > 0 {
+			fmt.Println(strings.Join(resp.Columns, "\t"))
+		}
+		// Print rows
+		for _, row := range resp.Rows {
+			vals := make([]string, len(row.Values))
+			for i, v := range row.Values {
+				vals[i] = v.Content
+			}
+			fmt.Println(strings.Join(vals, "\t"))
+		}
+		fmt.Printf("(%d rows)\n", len(resp.Rows))
+	default:
+		fmt.Printf("Unknown command: %s\n", cmd)
 	}
 }

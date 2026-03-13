@@ -141,6 +141,7 @@ add_library(watzdb_raft STATIC
         services/common/raft/raft_node.cc
         services/common/raft/raft_config.cc
         services/common/raft/grpc_transport.cc
+        services/common/raft/distributed_lock.cc
 )
 target_include_directories(watzdb_raft PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(watzdb_raft PUBLIC
@@ -261,6 +262,7 @@ add_executable(watzup
         services/watzup/watzup_status_module.cc
         services/watzup/query_status_module.cc
         services/watzup/sql_query_status_module.cc
+        services/watzup/watzup_raft_node.cc
 )
 target_link_libraries(watzup PRIVATE
         watzdb_proto
@@ -313,6 +315,7 @@ set(TEST_COMMON_SRCS
         services/watzup/watzup_status_module.cc
         services/watzup/query_status_module.cc
         services/watzup/sql_query_status_module.cc
+        services/watzup/watzup_raft_node.cc
 )
 
 macro(add_watz_test_target target_name)
@@ -353,6 +356,7 @@ add_watz_test_target(RaftTests
         tests/raft/corner_raft_test.cc
         tests/raft/snapshot_raft_test.cc
         tests/raft/stress_raft_test.cc
+        tests/raft/distributed_lock_raft_test.cc
 )
 
 # StatusTests

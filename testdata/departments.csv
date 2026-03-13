@@ -1,0 +1,1001 @@
+name,location,budget,headcount
+Engineering,San Francisco,6277952,41
+Engineering,Boston,4015255,196
+Engineering,Denver,5669066,6
+Engineering,Austin,8749747,5
+Engineering,San Francisco,1671745,183
+Engineering,Denver,9307400,111
+Engineering,Boston,7730134,48
+Engineering,Austin,6785607,52
+Engineering,Austin,3822233,129
+Engineering,Austin,8932459,33
+Engineering,Atlanta,4066389,52
+Engineering,Seattle,1489554,196
+Engineering,Austin,3719293,71
+Engineering,Denver,7894229,165
+Engineering,Miami,2331995,167
+Engineering,Austin,1838986,80
+Engineering,San Francisco,6837233,36
+Engineering,Boston,1578144,92
+Engineering,New York,4438956,127
+Engineering,Atlanta,2191296,7
+Engineering,New York,4964094,197
+Engineering,New York,1202283,29
+Engineering,Seattle,9263319,6
+Engineering,Denver,9225395,199
+Engineering,Boston,8652488,126
+Engineering,Chicago,7705036,91
+Engineering,Chicago,6255884,85
+Engineering,Seattle,6560108,175
+Engineering,Denver,6849097,161
+Engineering,New York,6473179,89
+Engineering,San Francisco,551752,121
+Engineering,Denver,2829735,11
+Engineering,Miami,2561828,140
+Engineering,Boston,4669769,99
+Engineering,Atlanta,8472523,136
+Engineering,Denver,3653025,5
+Engineering,Chicago,779010,167
+Engineering,Chicago,1267629,193
+Engineering,Chicago,7954220,64
+Engineering,Miami,8629167,107
+Engineering,Miami,1865149,94
+Engineering,Denver,8488000,173
+Engineering,San Francisco,6956854,80
+Engineering,Miami,3772848,187
+Engineering,Austin,9225065,151
+Engineering,Los Angeles,1032605,37
+Engineering,Atlanta,1961125,82
+Engineering,Los Angeles,8331655,48
+Engineering,Atlanta,2440765,128
+Engineering,Los Angeles,4541658,67
+Engineering,Seattle,3359391,197
+Engineering,San Francisco,2269487,116
+Engineering,New York,3188301,88
+Engineering,Denver,5203624,61
+Engineering,Boston,8491026,176
+Engineering,San Francisco,2777614,141
+Engineering,Atlanta,2017360,182
+Engineering,Chicago,4254845,152
+Engineering,Miami,1584932,169
+Engineering,Chicago,6825183,188
+Engineering,Denver,9927116,116
+Engineering,Seattle,4250560,71
+Engineering,San Francisco,5381775,27
+Engineering,San Francisco,1995511,92
+Engineering,Miami,3656740,195
+Engineering,San Francisco,6669603,37
+Engineering,Chicago,6878615,152
+Engineering,New York,5714340,20
+Engineering,Miami,9485927,53
+Engineering,Denver,7608481,86
+Engineering,Chicago,2619085,138
+Engineering,Miami,4226916,32
+Engineering,Denver,654157,142
+Engineering,Atlanta,5800362,42
+Engineering,Boston,4172603,132
+Engineering,Atlanta,2973387,158
+Engineering,Boston,2947304,196
+Engineering,New York,5871047,84
+Engineering,Los Angeles,2571382,75
+Engineering,Miami,8524252,166
+Engineering,Seattle,8805150,79
+Engineering,Denver,1486711,90
+Engineering,Austin,4033501,192
+Engineering,Seattle,1381916,50
+Engineering,Atlanta,7073445,81
+Engineering,Austin,861814,145
+Engineering,Denver,6160802,113
+Engineering,Atlanta,6343624,198
+Engineering,Denver,7060950,23
+Engineering,Los Angeles,5248621,77
+Engineering,Seattle,9694082,105
+Engineering,San Francisco,2696149,87
+Engineering,Miami,1408038,186
+Engineering,Boston,8176121,172
+Engineering,Austin,2807889,118
+Engineering,Atlanta,5383538,42
+Engineering,Seattle,4159722,196
+Engineering,Seattle,653218,97
+Engineering,Miami,2210400,178
+Engineering,Austin,6817557,114
+Engineering,Austin,1445085,29
+Engineering,Chicago,8450315,50
+Engineering,New York,2468753,136
+Engineering,Chicago,7778315,43
+Engineering,Denver,4610434,13
+Engineering,San Francisco,4540883,106
+Engineering,Atlanta,5578288,181
+Engineering,Miami,3393851,172
+Engineering,Denver,2003425,123
+Engineering,Denver,5117358,166
+Engineering,Atlanta,6662658,7
+Engineering,San Francisco,2456687,26
+Engineering,San Francisco,8707723,169
+Engineering,Los Angeles,4273783,10
+Engineering,Miami,8544647,75
+Engineering,San Francisco,3538296,103
+Engineering,Atlanta,7775548,81
+Engineering,Miami,2601118,30
+Engineering,Chicago,1565324,187
+Engineering,Los Angeles,3601936,108
+Engineering,New York,7106809,147
+Engineering,Los Angeles,9393395,130
+Engineering,San Francisco,9205716,154
+Engineering,Los Angeles,2581873,197
+Engineering,Seattle,2468404,51
+Marketing,Miami,3518851,6
+Marketing,Los Angeles,8003322,85
+Marketing,San Francisco,1156713,37
+Marketing,Miami,3959963,172
+Marketing,Austin,1973390,148
+Marketing,Boston,1087291,26
+Marketing,San Francisco,8991759,81
+Marketing,Chicago,9633971,48
+Marketing,Denver,501435,68
+Marketing,Boston,1274541,137
+Marketing,Boston,9460751,118
+Marketing,Austin,8728265,182
+Marketing,Chicago,9268884,95
+Marketing,Miami,9529656,135
+Marketing,Seattle,2161097,174
+Marketing,New York,4477883,14
+Marketing,Seattle,2876783,81
+Marketing,Seattle,2751636,159
+Marketing,Los Angeles,4124549,156
+Marketing,Chicago,5153927,37
+Marketing,Miami,7580237,24
+Marketing,Los Angeles,4777642,71
+Marketing,Denver,3240044,107
+Marketing,Atlanta,1896771,70
+Marketing,Denver,2903234,142
+Marketing,Seattle,1683767,166
+Marketing,Boston,3731751,187
+Marketing,Chicago,9956346,173
+Marketing,Los Angeles,3252186,112
+Marketing,Austin,5807645,116
+Marketing,Denver,934695,159
+Marketing,Seattle,1800646,74
+Marketing,San Francisco,9416589,33
+Marketing,Los Angeles,7324657,21
+Marketing,Chicago,1992738,97
+Marketing,Chicago,5084424,42
+Marketing,Seattle,5091031,7
+Marketing,San Francisco,6827627,61
+Marketing,Denver,2261653,36
+Marketing,Austin,9332796,191
+Marketing,Boston,8714437,29
+Marketing,Los Angeles,6353574,184
+Marketing,Miami,5231119,146
+Marketing,Boston,2162054,17
+Marketing,Austin,5835094,197
+Marketing,Denver,3531181,93
+Marketing,Los Angeles,9755515,157
+Marketing,Denver,8500414,156
+Marketing,Austin,4846322,7
+Marketing,Los Angeles,3108710,173
+Marketing,Austin,2893607,101
+Marketing,Miami,4985722,18
+Marketing,Chicago,4679399,178
+Marketing,Miami,7516965,185
+Marketing,Atlanta,3571984,117
+Marketing,Chicago,8362907,133
+Marketing,Boston,5127541,114
+Marketing,Los Angeles,4338024,83
+Marketing,San Francisco,5628149,109
+Marketing,Chicago,2012308,167
+Marketing,San Francisco,1786698,191
+Marketing,Seattle,2070911,47
+Marketing,Miami,1463205,26
+Marketing,Boston,9797258,131
+Marketing,New York,7613264,178
+Marketing,Los Angeles,2788888,127
+Marketing,Atlanta,9140458,180
+Marketing,Los Angeles,2591977,108
+Marketing,New York,3690758,195
+Marketing,New York,7629962,184
+Marketing,Los Angeles,6289156,67
+Marketing,Los Angeles,1210615,160
+Marketing,Atlanta,3327503,177
+Marketing,Los Angeles,4276024,49
+Marketing,San Francisco,6658092,39
+Marketing,Los Angeles,6427248,18
+Marketing,Denver,8813242,102
+Marketing,Austin,6762661,33
+Marketing,Chicago,4690365,143
+Marketing,San Francisco,5366478,81
+Marketing,Atlanta,5424868,72
+Marketing,Seattle,537485,193
+Marketing,Miami,7103872,60
+Marketing,Boston,9149141,14
+Marketing,Atlanta,8691751,19
+Marketing,Chicago,598836,162
+Marketing,Atlanta,6012184,81
+Marketing,Chicago,2297914,6
+Marketing,Chicago,3623208,107
+Marketing,Chicago,648708,30
+Marketing,Denver,8755164,55
+Marketing,San Francisco,9376767,136
+Marketing,Austin,7390722,36
+Marketing,Atlanta,615938,44
+Marketing,Boston,4293248,125
+Marketing,Denver,6779870,81
+Marketing,Chicago,7686377,51
+Marketing,Los Angeles,5021152,32
+Marketing,Atlanta,7871182,46
+Marketing,Austin,6434735,196
+Marketing,Denver,597479,96
+Marketing,Seattle,2356661,53
+Marketing,Boston,1175388,39
+Marketing,Denver,7564143,195
+Marketing,Chicago,1030269,46
+Marketing,Seattle,8541235,175
+Marketing,Boston,2493004,112
+Marketing,Atlanta,9729543,131
+Marketing,Austin,5950711,197
+Marketing,Denver,8919789,190
+Marketing,Denver,2704822,33
+Marketing,San Francisco,854875,37
+Marketing,Austin,6273384,133
+Marketing,New York,4467894,18
+Marketing,Chicago,7708583,157
+Marketing,New York,7786823,127
+Marketing,Boston,5234922,129
+Marketing,San Francisco,7696619,68
+Marketing,Miami,3058453,191
+Marketing,Los Angeles,3634994,68
+Marketing,Boston,2429715,72
+Marketing,Seattle,7700092,55
+Marketing,Atlanta,2229141,184
+Marketing,Los Angeles,3539834,53
+Marketing,Miami,2995209,63
+Sales,San Francisco,2719555,107
+Sales,New York,5094635,54
+Sales,Austin,7652177,9
+Sales,Miami,3849462,28
+Sales,New York,6881258,109
+Sales,Los Angeles,5641309,184
+Sales,Seattle,4220771,91
+Sales,Denver,8539562,20
+Sales,Los Angeles,7665093,169
+Sales,New York,5605138,33
+Sales,Boston,6599795,76
+Sales,Chicago,7514121,68
+Sales,Chicago,1297863,51
+Sales,New York,508991,18
+Sales,Chicago,4056393,78
+Sales,Atlanta,5200293,160
+Sales,San Francisco,7729428,52
+Sales,Boston,8742417,98
+Sales,Chicago,5606258,33
+Sales,San Francisco,729203,179
+Sales,Los Angeles,2686206,89
+Sales,Chicago,6563033,195
+Sales,Miami,9372833,159
+Sales,Chicago,4497208,171
+Sales,Boston,4023774,154
+Sales,Denver,1963496,32
+Sales,Austin,2519210,15
+Sales,Miami,3694945,54
+Sales,Atlanta,2154861,24
+Sales,Los Angeles,6252873,82
+Sales,Atlanta,3888982,141
+Sales,Austin,1235028,37
+Sales,Seattle,7516442,145
+Sales,Boston,9901046,93
+Sales,Chicago,8024283,166
+Sales,San Francisco,7816976,22
+Sales,Atlanta,7529723,139
+Sales,Los Angeles,866999,47
+Sales,Miami,5099450,183
+Sales,Austin,5359627,16
+Sales,Miami,1519943,182
+Sales,Seattle,7168839,131
+Sales,Los Angeles,9114893,24
+Sales,Austin,7844141,197
+Sales,Los Angeles,6944974,148
+Sales,Denver,7225129,160
+Sales,Boston,3971618,52
+Sales,New York,3184405,151
+Sales,Seattle,648668,136
+Sales,Atlanta,8952659,186
+Sales,Los Angeles,4842524,82
+Sales,Seattle,5472157,186
+Sales,Boston,9763555,35
+Sales,Austin,4256912,16
+Sales,Los Angeles,4496614,79
+Sales,New York,2985367,76
+Sales,Austin,5037143,18
+Sales,Seattle,4022752,141
+Sales,San Francisco,523487,171
+Sales,Chicago,6692640,88
+Sales,San Francisco,9715306,72
+Sales,Austin,7350856,161
+Sales,Boston,5946473,19
+Sales,New York,6464017,61
+Sales,Boston,3465125,70
+Sales,New York,9515886,173
+Sales,Miami,2285812,189
+Sales,Denver,4817535,165
+Sales,Miami,9742195,57
+Sales,Atlanta,4201708,88
+Sales,Boston,3921186,153
+Sales,Denver,3111230,119
+Sales,Seattle,7779693,99
+Sales,Austin,8536402,28
+Sales,Atlanta,3545291,122
+Sales,Austin,3454644,53
+Sales,Miami,8729532,191
+Sales,Austin,5231917,10
+Sales,Boston,3233321,50
+Sales,Denver,3651566,22
+Sales,Austin,1708776,114
+Sales,Seattle,8134038,170
+Sales,Denver,2181644,190
+Sales,Los Angeles,2803365,191
+Sales,New York,2173190,101
+Sales,Denver,847555,33
+Sales,New York,1233836,38
+Sales,Seattle,1902500,73
+Sales,Austin,726440,7
+Sales,San Francisco,9599461,193
+Sales,Chicago,1925479,56
+Sales,Austin,8560201,199
+Sales,Miami,7954556,46
+Sales,Boston,6065947,127
+Sales,Austin,4590433,19
+Sales,Los Angeles,4987177,165
+Sales,Los Angeles,2564864,10
+Sales,New York,2224954,144
+Sales,Boston,2220773,135
+Sales,Denver,2879596,5
+Sales,Seattle,902667,63
+Sales,Denver,6965654,42
+Sales,Chicago,5312480,62
+Sales,Denver,2385904,130
+Sales,Austin,2347769,62
+Sales,San Francisco,5228058,96
+Sales,San Francisco,6098972,35
+Sales,Chicago,1922780,16
+Sales,Miami,3035087,50
+Sales,Denver,9399988,90
+Sales,Miami,3542807,178
+Sales,Denver,3020273,175
+Sales,Boston,5315154,94
+Sales,San Francisco,5048190,132
+Sales,Chicago,4952689,187
+Sales,San Francisco,536553,43
+Sales,Austin,5873004,42
+Sales,Denver,7994305,189
+Sales,Atlanta,1629335,33
+Sales,Miami,7671473,191
+Sales,Boston,2927123,28
+Sales,Chicago,2639694,51
+Sales,Denver,6415793,86
+Sales,Atlanta,7610722,128
+Sales,Denver,6094616,40
+HR,Seattle,6928781,112
+HR,Los Angeles,8839992,142
+HR,Los Angeles,8764480,141
+HR,Los Angeles,4360680,103
+HR,San Francisco,7577313,139
+HR,Miami,4179813,184
+HR,San Francisco,4445884,97
+HR,New York,3910466,9
+HR,Chicago,9867969,126
+HR,Austin,2348116,20
+HR,Chicago,6554201,40
+HR,Boston,8224035,41
+HR,Los Angeles,7564499,67
+HR,Seattle,4267947,19
+HR,Austin,2466890,183
+HR,Austin,6832741,192
+HR,New York,7625430,100
+HR,New York,2278549,174
+HR,Miami,1737660,127
+HR,Miami,3153705,12
+HR,Austin,6627781,41
+HR,San Francisco,4611186,24
+HR,New York,7487624,43
+HR,Austin,8381344,195
+HR,Austin,9349143,183
+HR,Boston,8388386,110
+HR,Chicago,7948641,170
+HR,New York,5311186,33
+HR,Austin,1506646,169
+HR,New York,3412192,133
+HR,Austin,682327,106
+HR,Denver,8121830,146
+HR,Boston,8920022,83
+HR,Seattle,7608007,45
+HR,Boston,2042438,138
+HR,Denver,2599389,195
+HR,Seattle,7217637,163
+HR,New York,4172640,105
+HR,Austin,9883401,159
+HR,San Francisco,8359053,127
+HR,Chicago,7296448,102
+HR,Austin,1417238,100
+HR,Denver,3767037,74
+HR,San Francisco,2251542,24
+HR,Chicago,6128280,12
+HR,Seattle,5234646,46
+HR,Los Angeles,2286178,21
+HR,Seattle,684163,198
+HR,Boston,3649818,146
+HR,Seattle,1043024,66
+HR,Boston,1926723,150
+HR,Miami,1252869,149
+HR,Atlanta,1266393,17
+HR,Chicago,2063819,84
+HR,New York,6483579,197
+HR,Boston,7179620,133
+HR,Seattle,5775972,197
+HR,Denver,6469959,38
+HR,San Francisco,6058596,109
+HR,Los Angeles,2194547,133
+HR,Austin,897373,155
+HR,Denver,8501944,155
+HR,New York,5367395,46
+HR,Austin,8269633,25
+HR,San Francisco,4385101,60
+HR,Austin,3201920,133
+HR,Los Angeles,9279300,92
+HR,Atlanta,2701130,91
+HR,Boston,6545105,164
+HR,Denver,1171305,187
+HR,Denver,4511610,58
+HR,Miami,1758262,44
+HR,Miami,8847047,29
+HR,New York,2892808,84
+HR,Los Angeles,1962431,132
+HR,San Francisco,8130409,85
+HR,Austin,5459482,46
+HR,San Francisco,5199588,152
+HR,Chicago,6428539,27
+HR,San Francisco,3506246,186
+HR,Atlanta,4827583,126
+HR,Boston,7916290,171
+HR,Austin,2579808,150
+HR,Atlanta,1164254,98
+HR,Boston,7226643,109
+HR,Miami,2663996,117
+HR,Chicago,9097975,164
+HR,Chicago,6769362,26
+HR,Denver,8988305,120
+HR,Boston,1215977,163
+HR,New York,4607344,184
+HR,Los Angeles,633260,44
+HR,San Francisco,5376475,101
+HR,Austin,7198813,23
+HR,Seattle,7013301,123
+HR,San Francisco,6354207,124
+HR,Atlanta,9477752,124
+HR,San Francisco,1939863,51
+HR,San Francisco,7159629,115
+HR,Seattle,7236395,89
+HR,San Francisco,5823156,92
+HR,Miami,8658676,59
+HR,Atlanta,2418079,76
+HR,Atlanta,1142271,144
+HR,Austin,8384747,42
+HR,Seattle,5871840,150
+HR,New York,6880120,20
+HR,Chicago,7716043,126
+HR,Seattle,1407270,59
+HR,New York,7595426,74
+HR,Boston,3454562,26
+HR,Austin,1661974,75
+HR,Denver,1870851,81
+HR,Atlanta,7541764,139
+HR,Seattle,4852802,52
+HR,New York,2050906,114
+HR,Chicago,5481239,47
+HR,Seattle,6359883,112
+HR,Atlanta,8477556,142
+HR,Austin,7828019,95
+HR,Miami,7028651,7
+HR,Los Angeles,3831283,24
+HR,Miami,2926274,87
+HR,Chicago,738014,43
+HR,Atlanta,2974414,132
+Finance,Chicago,2406007,177
+Finance,Denver,4909097,138
+Finance,New York,8059125,37
+Finance,Atlanta,2134873,14
+Finance,Seattle,3648361,112
+Finance,Los Angeles,3286712,158
+Finance,Denver,4126181,94
+Finance,Seattle,3707115,178
+Finance,Miami,741105,99
+Finance,Chicago,771644,82
+Finance,Boston,8923591,36
+Finance,Atlanta,8150368,110
+Finance,Denver,6401033,95
+Finance,Los Angeles,7644563,138
+Finance,Chicago,2402200,50
+Finance,Atlanta,7687084,100
+Finance,Austin,9773666,157
+Finance,Austin,9606050,116
+Finance,Denver,5281975,173
+Finance,Denver,5252118,184
+Finance,Miami,2164720,27
+Finance,San Francisco,2003875,171
+Finance,New York,7400127,31
+Finance,Atlanta,9639115,30
+Finance,Atlanta,8945004,153
+Finance,New York,5363789,112
+Finance,Seattle,4239295,121
+Finance,Los Angeles,6893458,34
+Finance,Seattle,8378148,36
+Finance,Chicago,8283741,110
+Finance,Denver,627592,100
+Finance,Seattle,9015457,77
+Finance,Boston,4937558,83
+Finance,Denver,4552611,6
+Finance,Denver,1048189,8
+Finance,New York,3073211,100
+Finance,Los Angeles,5826278,90
+Finance,Austin,7714533,66
+Finance,Los Angeles,7065971,54
+Finance,Miami,7098776,18
+Finance,Miami,7699144,37
+Finance,Denver,3414492,108
+Finance,Chicago,9178469,45
+Finance,Denver,4375025,30
+Finance,Austin,8960029,35
+Finance,Miami,7076872,200
+Finance,Boston,9776215,45
+Finance,Chicago,3918568,28
+Finance,San Francisco,930171,116
+Finance,New York,3067729,12
+Finance,Miami,9621310,25
+Finance,Miami,6915688,11
+Finance,Austin,8111927,167
+Finance,Chicago,3629876,66
+Finance,Seattle,5481533,54
+Finance,Los Angeles,4614686,190
+Finance,Denver,4870124,173
+Finance,New York,5113144,26
+Finance,Austin,888238,168
+Finance,Miami,2235086,33
+Finance,Atlanta,2558301,32
+Finance,Austin,5238943,72
+Finance,Austin,2056542,24
+Finance,Atlanta,6563240,58
+Finance,Denver,2188991,130
+Finance,New York,7441491,23
+Finance,Atlanta,1780314,58
+Finance,Denver,6795723,85
+Finance,Atlanta,3202870,51
+Finance,Boston,670125,50
+Finance,Miami,1027651,35
+Finance,Chicago,6318065,128
+Finance,Miami,9668459,6
+Finance,Austin,9253488,194
+Finance,Boston,2540002,54
+Finance,Miami,995854,142
+Finance,New York,9190512,136
+Finance,Austin,4129021,98
+Finance,San Francisco,4139947,12
+Finance,Chicago,2824735,61
+Finance,San Francisco,2623664,73
+Finance,Boston,8579485,56
+Finance,San Francisco,6347755,186
+Finance,Los Angeles,5437884,124
+Finance,Atlanta,7815906,136
+Finance,Denver,3738912,69
+Finance,Austin,3819815,180
+Finance,Boston,7090525,31
+Finance,Miami,5727531,47
+Finance,Seattle,8684459,115
+Finance,Atlanta,7609132,157
+Finance,Boston,5847715,164
+Finance,San Francisco,6926442,114
+Finance,Seattle,6420939,100
+Finance,San Francisco,8039737,47
+Finance,New York,9079143,69
+Finance,Miami,7375441,80
+Finance,Miami,9400282,95
+Finance,Denver,1002309,34
+Finance,Austin,5913691,114
+Finance,Austin,6501957,67
+Finance,San Francisco,4110191,173
+Finance,Chicago,6740525,42
+Finance,Chicago,2551914,7
+Finance,Chicago,682888,188
+Finance,Chicago,4086506,124
+Finance,Miami,5894902,64
+Finance,Los Angeles,1611241,103
+Finance,Boston,4059708,139
+Finance,Seattle,2226714,148
+Finance,Boston,1755341,151
+Finance,Denver,7801537,86
+Finance,Chicago,3824412,55
+Finance,New York,8786841,132
+Finance,New York,5103927,112
+Finance,San Francisco,2581929,120
+Finance,Austin,5984048,156
+Finance,Denver,4466501,152
+Finance,New York,5282125,9
+Finance,Miami,577963,123
+Finance,Boston,2698789,108
+Finance,New York,9450091,140
+Finance,New York,6160462,170
+Finance,New York,1665246,125
+Finance,San Francisco,7463867,190
+Operations,Boston,5108257,86
+Operations,Chicago,7216663,25
+Operations,Los Angeles,5754198,131
+Operations,Miami,1289750,105
+Operations,Boston,8126616,131
+Operations,San Francisco,6773103,163
+Operations,San Francisco,991374,62
+Operations,New York,674416,40
+Operations,San Francisco,5916675,181
+Operations,Denver,4297376,48
+Operations,San Francisco,3707127,190
+Operations,Chicago,9518732,6
+Operations,New York,4856836,16
+Operations,San Francisco,1305363,82
+Operations,San Francisco,4924607,89
+Operations,Miami,6867900,74
+Operations,Austin,2811285,154
+Operations,Atlanta,2511612,37
+Operations,Chicago,2983052,197
+Operations,Miami,7433921,168
+Operations,Atlanta,2553083,138
+Operations,Los Angeles,4535313,152
+Operations,Atlanta,8722577,76
+Operations,Chicago,8598468,62
+Operations,San Francisco,4926031,80
+Operations,San Francisco,6422519,147
+Operations,Seattle,3954281,182
+Operations,San Francisco,1760713,131
+Operations,New York,4064746,8
+Operations,Seattle,8354260,103
+Operations,Seattle,8681335,31
+Operations,Chicago,4000758,156
+Operations,Los Angeles,9122269,85
+Operations,Boston,8117224,172
+Operations,Austin,8964296,32
+Operations,Austin,4170600,98
+Operations,Denver,8090547,163
+Operations,Los Angeles,3906122,107
+Operations,Seattle,1651576,76
+Operations,Denver,3254757,180
+Operations,Boston,2212355,42
+Operations,Atlanta,2298071,195
+Operations,San Francisco,4535968,9
+Operations,Atlanta,3637838,73
+Operations,New York,8489988,174
+Operations,Los Angeles,8094054,95
+Operations,Boston,2485184,145
+Operations,San Francisco,6446295,115
+Operations,Seattle,3026985,106
+Operations,Los Angeles,7728437,135
+Operations,Chicago,1391827,117
+Operations,Boston,6703890,30
+Operations,New York,6917663,192
+Operations,Denver,3753632,80
+Operations,Seattle,7256052,50
+Operations,Miami,5129265,140
+Operations,Miami,8781506,137
+Operations,Denver,2331812,179
+Operations,New York,4676591,33
+Operations,Seattle,2432532,18
+Operations,New York,4965729,66
+Operations,San Francisco,9427688,30
+Operations,Boston,4299452,163
+Operations,Denver,7075126,105
+Operations,San Francisco,4189113,192
+Operations,Boston,8807601,57
+Operations,Austin,3915429,93
+Operations,Boston,5331479,192
+Operations,New York,2081127,52
+Operations,Los Angeles,8498677,194
+Operations,Boston,4503370,48
+Operations,Chicago,1665255,47
+Operations,Austin,6072641,121
+Operations,Austin,713654,175
+Operations,Atlanta,7679349,90
+Operations,New York,3478208,72
+Operations,San Francisco,3364292,178
+Operations,New York,6407989,126
+Operations,Miami,516885,130
+Operations,Seattle,8428379,33
+Operations,New York,791769,150
+Operations,Boston,4330031,139
+Operations,Los Angeles,3306907,198
+Operations,Austin,2075550,30
+Operations,Boston,6131731,120
+Operations,Atlanta,6385129,144
+Operations,Boston,8662003,69
+Operations,Chicago,8196560,8
+Operations,Chicago,5552190,186
+Operations,Chicago,9187763,174
+Operations,Miami,8626125,33
+Operations,Boston,9212557,191
+Operations,New York,2981356,110
+Operations,Seattle,2876209,96
+Operations,Atlanta,1018494,67
+Operations,Miami,7726291,97
+Operations,Seattle,1997768,54
+Operations,Denver,2310792,75
+Operations,Los Angeles,8037488,139
+Operations,Austin,4951151,178
+Operations,Chicago,6056541,105
+Operations,Miami,7501036,75
+Operations,Boston,3697278,15
+Operations,Miami,9225456,184
+Operations,Chicago,2562947,115
+Operations,Atlanta,6321657,78
+Operations,San Francisco,639836,132
+Operations,Austin,8323508,179
+Operations,Austin,9277607,79
+Operations,Miami,9864049,175
+Operations,Austin,5594327,129
+Operations,Boston,1584084,80
+Operations,New York,8114476,15
+Operations,Seattle,5248242,156
+Operations,San Francisco,1392435,130
+Operations,Boston,585400,115
+Operations,Chicago,510766,17
+Operations,Boston,2810537,94
+Operations,Boston,8922048,175
+Operations,Los Angeles,3101089,27
+Operations,Boston,2893173,192
+Operations,Seattle,7748609,154
+Operations,San Francisco,5378848,61
+Operations,New York,8438605,95
+Operations,Seattle,6980045,113
+Legal,Denver,2146494,71
+Legal,Boston,5713281,49
+Legal,Miami,7811783,178
+Legal,Chicago,2834991,179
+Legal,Seattle,4694647,39
+Legal,Denver,9799338,56
+Legal,Boston,5616985,26
+Legal,Boston,8236886,144
+Legal,Austin,6807661,116
+Legal,San Francisco,2825487,139
+Legal,Atlanta,5755638,133
+Legal,Chicago,8358093,95
+Legal,Denver,8327453,112
+Legal,Denver,8239061,12
+Legal,Los Angeles,943289,112
+Legal,San Francisco,2858634,162
+Legal,Boston,4570918,153
+Legal,Los Angeles,6759766,37
+Legal,Miami,9614550,149
+Legal,Boston,1398185,198
+Legal,Denver,2612852,108
+Legal,New York,8264626,200
+Legal,Los Angeles,8221222,18
+Legal,San Francisco,1417592,74
+Legal,San Francisco,6094923,157
+Legal,San Francisco,5375071,149
+Legal,Atlanta,6058419,20
+Legal,San Francisco,9070152,194
+Legal,New York,3940410,137
+Legal,Austin,9929621,194
+Legal,Atlanta,2788458,62
+Legal,Austin,5548133,165
+Legal,Boston,608226,129
+Legal,Miami,3867185,34
+Legal,San Francisco,500599,44
+Legal,Miami,2530620,138
+Legal,San Francisco,4647429,57
+Legal,San Francisco,8448078,11
+Legal,Los Angeles,7945994,105
+Legal,New York,2543656,81
+Legal,Denver,8615466,52
+Legal,Seattle,9672426,71
+Legal,Miami,7867376,173
+Legal,Miami,2566894,115
+Legal,Austin,863358,52
+Legal,Austin,4537972,48
+Legal,Los Angeles,9671785,56
+Legal,Atlanta,8560889,79
+Legal,Boston,2178051,155
+Legal,Atlanta,6662932,175
+Legal,Boston,7063066,103
+Legal,San Francisco,8284019,111
+Legal,Denver,2985821,12
+Legal,Boston,8168568,35
+Legal,Miami,7033541,7
+Legal,Miami,5579496,13
+Legal,Miami,7957126,15
+Legal,Chicago,2837125,124
+Legal,Atlanta,5145678,7
+Legal,Austin,6502009,133
+Legal,Los Angeles,4036303,94
+Legal,Los Angeles,7053588,136
+Legal,San Francisco,3427571,172
+Legal,Austin,6403348,172
+Legal,Miami,6192359,122
+Legal,Austin,5169772,200
+Legal,Boston,7109027,22
+Legal,Atlanta,6817003,125
+Legal,Miami,3526182,152
+Legal,Los Angeles,9315318,71
+Legal,Austin,5937103,155
+Legal,Miami,6340068,154
+Legal,Miami,7274201,22
+Legal,New York,995294,192
+Legal,Austin,4387353,29
+Legal,San Francisco,8879110,178
+Legal,Atlanta,5930103,199
+Legal,Seattle,4469777,31
+Legal,Austin,6943851,198
+Legal,Denver,1579947,20
+Legal,Miami,4702421,34
+Legal,New York,1722751,118
+Legal,Chicago,994247,49
+Legal,Chicago,2306251,183
+Legal,Atlanta,6835562,39
+Legal,Miami,9835987,56
+Legal,Seattle,4736162,130
+Legal,Atlanta,5299782,62
+Legal,Seattle,3219411,116
+Legal,Los Angeles,3726188,27
+Legal,Miami,906730,166
+Legal,San Francisco,3914828,13
+Legal,Austin,587850,97
+Legal,Denver,9670104,23
+Legal,Chicago,3608891,179
+Legal,Los Angeles,8824443,53
+Legal,Seattle,8447918,133
+Legal,Chicago,6480829,163
+Legal,Los Angeles,2813134,22
+Legal,Atlanta,7672456,165
+Legal,Denver,1688961,150
+Legal,San Francisco,2633934,137
+Legal,Boston,2193039,35
+Legal,Atlanta,4368381,18
+Legal,Miami,9568723,89
+Legal,New York,4258452,79
+Legal,Boston,7050268,185
+Legal,Chicago,1640059,45
+Legal,Boston,1754551,141
+Legal,Miami,4549993,137
+Legal,Miami,8889396,84
+Legal,Denver,1450399,144
+Legal,San Francisco,8401711,72
+Legal,New York,1041480,91
+Legal,Denver,4876858,56
+Legal,Chicago,1496431,40
+Legal,Seattle,9678602,192
+Legal,Chicago,1545698,65
+Legal,Atlanta,1723258,149
+Legal,Miami,1093277,93
+Legal,San Francisco,7483351,158
+Legal,Miami,1852134,146
+Legal,Atlanta,2672055,74
+Legal,New York,2245857,14
+Legal,Atlanta,9016186,62
+Support,Chicago,7739629,127
+Support,Boston,4321097,10
+Support,New York,942143,55
+Support,Los Angeles,6865080,179
+Support,New York,9769344,128
+Support,New York,6994876,101
+Support,Austin,7709482,184
+Support,Denver,9719833,40
+Support,San Francisco,7847629,35
+Support,Miami,6669127,95
+Support,Seattle,6256692,116
+Support,New York,4495833,64
+Support,San Francisco,668605,63
+Support,Denver,9496238,150
+Support,New York,749956,189
+Support,Seattle,1454349,24
+Support,New York,2625939,117
+Support,Austin,5241173,16
+Support,Chicago,6366446,159
+Support,Seattle,5405871,38
+Support,Miami,7174289,127
+Support,San Francisco,1788554,24
+Support,Boston,9620869,57
+Support,Atlanta,6488766,61
+Support,Atlanta,5578780,98
+Support,Los Angeles,5410412,172
+Support,Seattle,9338978,73
+Support,Chicago,9583506,133
+Support,San Francisco,1405928,93
+Support,Denver,8657211,76
+Support,San Francisco,3915085,40
+Support,Los Angeles,4367751,83
+Support,Los Angeles,4036127,36
+Support,Chicago,2881714,14
+Support,Seattle,7886629,171
+Support,Atlanta,2416606,10
+Support,Atlanta,1066334,74
+Support,Boston,6945414,81
+Support,San Francisco,1501936,76
+Support,Miami,6941381,131
+Support,New York,6918764,103
+Support,Atlanta,1245169,62
+Support,Seattle,6864050,52
+Support,Denver,9433732,18
+Support,Boston,1025229,143
+Support,Chicago,936075,160
+Support,Chicago,4904568,197
+Support,Miami,4133007,198
+Support,New York,6220097,190
+Support,Miami,7782586,114
+Support,New York,2332243,146
+Support,Denver,5322081,141
+Support,Atlanta,7610771,151
+Support,Miami,9205913,71
+Support,Austin,6897002,124
+Support,Seattle,2712456,8
+Support,Boston,5103547,26
+Support,Seattle,9606749,80
+Support,Chicago,7120309,14
+Support,Miami,5101485,97
+Support,Boston,4702915,172
+Support,Miami,707016,36
+Support,Boston,5885308,72
+Support,Austin,7945874,123
+Support,New York,7880453,7
+Support,Atlanta,1120820,96
+Support,Atlanta,9838339,60
+Support,Denver,1482890,153
+Support,San Francisco,5137988,161
+Support,Los Angeles,5768490,21
+Support,Atlanta,3516609,71
+Support,Boston,4854372,131
+Support,Austin,4315456,166
+Support,Austin,2964602,163
+Support,New York,4403596,34
+Support,New York,3591294,180
+Support,Los Angeles,7887157,153
+Support,Chicago,1203897,146
+Support,Seattle,1520270,187
+Support,Boston,4819211,9
+Support,Chicago,9567101,188
+Support,New York,4437559,94
+Support,San Francisco,1799884,134
+Support,Atlanta,2398888,135
+Support,San Francisco,4475843,57
+Support,Chicago,6730376,179
+Support,Denver,1697778,169
+Support,Denver,5249368,41
+Support,New York,5978441,160
+Support,Chicago,6120128,109
+Support,Chicago,8396784,80
+Support,Miami,1022734,46
+Support,Chicago,1248441,79
+Support,Austin,928411,32
+Support,Miami,4048039,85
+Support,Los Angeles,9025883,153
+Support,Chicago,4104898,101
+Support,Miami,1046929,173
+Support,Austin,6893623,200
+Support,San Francisco,1797070,62
+Support,Miami,8947259,152
+Support,Los Angeles,7514220,142
+Support,San Francisco,9354283,18
+Support,Miami,8424368,173
+Support,Los Angeles,9229789,117
+Support,Chicago,5016136,54
+Support,Miami,5416819,67
+Support,Chicago,4578093,97
+Support,Seattle,8147410,85
+Support,San Francisco,4544088,118
+Support,Denver,6571358,25
+Support,Chicago,9902910,134
+Support,San Francisco,6578334,172
+Support,Atlanta,4364628,119
+Support,Denver,4354788,150
+Support,Austin,9519698,67
+Support,Denver,2817607,160
+Support,Boston,5313134,92
+Support,Chicago,2479107,25
+Support,Denver,7563586,134
+Support,Austin,8791304,166
+Support,Seattle,3518484,121
+Support,New York,3297952,35
+Support,Denver,4918718,200
+Support,Los Angeles,8382947,195

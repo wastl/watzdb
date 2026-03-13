@@ -66,6 +66,13 @@ public:
     virtual absl::Status ApplySnapshot(const std::string& snapshot_bytes, uint64_t /*last_idx*/, uint64_t /*last_term*/) { return absl::OkStatus(); }
 
     /**
+     * @brief Factory hook called by Initialize() to create the NuRaft state machine.
+     * Override in derived classes to inject a custom state machine.
+     * The default creates a StateMachineProxy wrapping this node.
+     */
+    virtual nuraft::ptr<nuraft::state_machine> CreateStateMachine();
+
+    /**
      * @brief Join an existing cluster by adding this node or another server.
      * @param server_id ID of the server to add.
      * @param endpoint Endpoint of the server to add.

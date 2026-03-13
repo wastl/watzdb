@@ -8,6 +8,8 @@
 #include <string>
 #include <memory>
 #include <mutex>
+#include <condition_variable>
+#include "absl/log/log.h"
 
 namespace watzdb::raft {
     /**
@@ -54,10 +56,24 @@ namespace watzdb::raft {
         /** @brief Callback for role changes. */
         void on_role_change(nuraft::srv_role role);
 
+        /** @brief Wait until the state machine has applied at least target_idx, or timeout. */
+        void WaitUntilApplied(uint64_t target_idx, std::chrono::milliseconds timeout = std::chrono::milliseconds(5000)) {
+            std::unique_lock lk(apply_mu_);
+            bool applied = apply_cv_.wait_for(lk, timeout, [&] {
+                return last_committed_idx_.load() >= target_idx;
+            });
+            if (!applied) {
+                LOG(WARNING) << "WaitUntilApplied timed out waiting for log index " << target_idx
+                             << ", current=" << last_committed_idx_.load();
+            }
+        }
+
     protected:
         std::shared_ptr<prometheus::Registry> registry_;
         std::string name_;
         std::atomic<uint64_t> last_committed_idx_{0};
+        std::mutex apply_mu_;
+        std::condition_variable apply_cv_;
         std::atomic<int> election_count_{0};
         prometheus::Family<prometheus::Counter>* election_counter_{nullptr};
         prometheus::Family<prometheus::Counter>* role_change_counter_{nullptr};

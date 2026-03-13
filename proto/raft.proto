@@ -94,6 +94,10 @@ message RaftAppLogEntry {
     UNREGISTER_WATZLET = 6;
     /** Unregister a Watzup from the control plane. */
     UNREGISTER_WATZUP = 7;
+    /** Acquire a distributed lock on a named resource. */
+    LOCK_ACQUIRE = 9;
+    /** Release a distributed lock on a named resource. */
+    LOCK_RELEASE = 10;
   }
   Type type = 1;
   PutRequest put = 2;
@@ -104,6 +108,15 @@ message RaftAppLogEntry {
   RegisterWatzupRequest register_watzup_request = 7;
   UnregisterWatzletRequest unregister_watzlet_request = 8;
   UnregisterWatzupRequest unregister_watzup_request = 9;
+  DistributedLockRequest lock_request = 11;
+}
+
+/** Request to acquire or release a distributed lock on a named resource. */
+message DistributedLockRequest {
+  /** Name of the resource to lock/unlock. */
+  string resource_name = 1;
+  /** Unique owner identifier (e.g. UUID per lock attempt). */
+  string owner_id = 2;
 }
 
 /**

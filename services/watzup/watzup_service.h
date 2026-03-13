@@ -19,6 +19,7 @@
 #include "services/common/concurrency_limiter.h"
 #include "services/common/sql/SqlEngine.h"
 #include "services/watzup/sql_engine.h"
+#include "services/watzup/watzup_raft_node.h"
 
 namespace watzdb {
 
@@ -143,6 +144,9 @@ public:
         concurrency_limiter_ = std::make_unique<ConcurrencyLimiter>(max);
     }
 
+    /** @brief Set the Watzup Raft node for distributed sequence locking. */
+    void SetRaftNode(WatzupRaftNode* raft_node);
+
 private:
     struct ClusterStubs {
         struct TimedWatzletStub {
@@ -217,6 +221,8 @@ private:
     std::unique_ptr<WatzupStorageBackend> sql_backend_;
     std::unique_ptr<sql::SqlEngine> sql_engine_;
     std::mutex sql_engine_mutex_;
+
+    WatzupRaftNode* raft_node_ = nullptr;
 };
 
 } // namespace watzdb
