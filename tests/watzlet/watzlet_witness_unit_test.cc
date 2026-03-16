@@ -52,7 +52,7 @@ protected:
  */
 TEST_F(WatzletWitnessMockTest, WitnessAlwaysRedirects) {
     // Even if RAFT says we are leader, a Witness should still redirect for data operations.
-    ON_CALL(*mock_raft, isLeader()).WillByDefault(Return(true));
+    ON_CALL(*mock_raft, IsLeader()).WillByDefault(Return(true));
     
     std::string test_key = "aaa"; // maps to shard 1
     

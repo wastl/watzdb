@@ -139,7 +139,7 @@ protected:
 
         bool leader = false;
         for (int i = 0; i < 100; ++i) {
-            if (nodes_[0]->isLeader()) { leader = true; break; }
+            if (nodes_[0]->IsLeader()) { leader = true; break; }
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         ASSERT_TRUE(leader) << "Seed node failed to become leader";
@@ -215,7 +215,7 @@ protected:
 
     StressTestNode* GetLeader() {
         for (auto& n : nodes_) {
-            if (n && n->isLeader()) return n.get();
+            if (n && n->IsLeader()) return n.get();
         }
         return nullptr;
     }
@@ -506,7 +506,7 @@ TEST_F(RaftStressTest, DiskPersistenceStress) {
 
         bool leader = false;
         for (int i = 0; i < 100; ++i) {
-            if (nodes_[0]->isLeader()) { leader = true; break; }
+            if (nodes_[0]->IsLeader()) { leader = true; break; }
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         ASSERT_TRUE(leader) << "Restarted node failed to become leader";
@@ -657,7 +657,7 @@ TEST_F(RaftStressTest, MinorityPartitionWritesStall) {
     // With 3 nodes, quorum is 2, so the cluster should remain operational.
     int follower_idx = -1;
     for (int i = 0; i < (int)nodes_.size(); ++i) {
-        if (nodes_[i] && !nodes_[i]->isLeader()) { follower_idx = i; break; }
+        if (nodes_[i] && !nodes_[i]->IsLeader()) { follower_idx = i; break; }
     }
     ASSERT_NE(follower_idx, -1);
     LOG(INFO) << "Shutting down follower node " << nodes_[follower_idx]->GetId();

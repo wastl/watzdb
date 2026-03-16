@@ -49,7 +49,7 @@ TEST(RaftSnapshotTest, TriggerSnapshot) {
     // Wait for it to become leader
     bool leader = false;
     for (int i = 0; i < 50; ++i) {
-        if (node->isLeader()) { leader = true; break; }
+        if (node->IsLeader()) { leader = true; break; }
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     ASSERT_TRUE(leader);

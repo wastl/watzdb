@@ -392,7 +392,7 @@ bool WatzletServer::IsHealthy() const {
     if (!running_) return false;
     if (!grpc_server_) return false;
     if (raft_node_) {
-        return raft_node_->isHealthy();
+        return raft_node_->IsHealthy();
     }
     return true;
 }

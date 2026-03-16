@@ -202,7 +202,7 @@ nuraft::ptr<nuraft::buffer> LogStore::pack(nuraft::ulong index, nuraft::int32 cn
 
     // Calculate total size needed.
     size_t total = sizeof(nuraft::int32);
-    for (auto& [idx, entry] : entries) {
+    for (auto& entry : entries | std::views::values) {
         total += sizeof(nuraft::ulong)   // index
                + sizeof(nuraft::ulong)   // term
                + sizeof(nuraft::int32)   // type

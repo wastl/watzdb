@@ -23,7 +23,7 @@ public:
      * @param log_path Path to the log file on disk (optional).
      */
     LogStore(const std::string& log_path = "");
-    ~LogStore() = default;
+    ~LogStore() override = default;
 
     /** @brief Get the index for the next log entry. */
     nuraft::ulong next_slot() const override;

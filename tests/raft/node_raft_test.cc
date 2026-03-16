@@ -35,7 +35,7 @@ TEST(RaftNodeTest, Initialization) {
     
     MockRaftNode node(config);
     EXPECT_TRUE(node.Initialize().ok());
-    EXPECT_FALSE(node.isLeader()); // Not leader initially
+    EXPECT_FALSE(node.IsLeader()); // Not leader initially
     EXPECT_EQ(node.GetId(), 1);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     EXPECT_TRUE(node.Shutdown().ok());

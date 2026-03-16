@@ -27,7 +27,6 @@
 #include <functional>
 #include <chrono>
 #include "absl/status/status.h"
-#include "services/common/raft/state_machine.h"
 #include "raft.pb.h"
 
 namespace watzdb::raft {
@@ -223,27 +222,6 @@ private:
     mutable std::mutex map_mu_;
     std::unordered_map<std::string, std::shared_ptr<std::mutex>> mutexes_;
     std::unordered_map<std::string, bool> locked_;
-};
-
-/**
- * @brief Raft state machine that manages distributed lock state.
- *
- * Applies LOCK_ACQUIRE and LOCK_RELEASE log entries to the in-memory
- * DistributedLockState, which notifies waiting threads when locks change.
- * Used internally by RaftNode::CreateStateMachine().
- */
-class DistributedLockStateMachine : public StateMachine {
-public:
-    explicit DistributedLockStateMachine(std::shared_ptr<prometheus::Registry> reg,
-                                         const std::string& name = "DistributedLock")
-        : StateMachine(reg, name) {}
-
-    nuraft::ptr<nuraft::buffer> commit(const nuraft::ulong log_idx, nuraft::buffer& data) override;
-
-    DistributedLockState& LockState() { return lock_state_; }
-
-private:
-    DistributedLockState lock_state_;
 };
 
 } // namespace watzdb::raft

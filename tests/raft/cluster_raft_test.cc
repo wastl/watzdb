@@ -70,7 +70,7 @@ protected:
         // Wait for Node 1 to become leader
         bool node1_leader = false;
         for (int attempt = 0; attempt < 100; ++attempt) {
-            if (nodes_[0]->isLeader()) {
+            if (nodes_[0]->IsLeader()) {
                 node1_leader = true;
                 break;
             }
@@ -119,7 +119,7 @@ protected:
 
     TestRaftNode* GetLeader() {
         for (auto& node : nodes_) {
-            if (node && node->isLeader()) return node.get();
+            if (node && node->IsLeader()) return node.get();
         }
         return nullptr;
     }
@@ -182,7 +182,7 @@ TEST_F(RaftClusterTest, Replication_FailoverAndCatchup_ConsistentAppliedEntries)
                 auto st = node->RequestLeadership();
                 (void)st;
                 for (int i = 0; i < 50; ++i) {
-                    if (node->isLeader()) { new_leader = node.get(); break; }
+                    if (node->IsLeader()) { new_leader = node.get(); break; }
                     std::this_thread::sleep_for(std::chrono::milliseconds(200));
                 }
                 if (new_leader) break;

@@ -127,10 +127,10 @@ protected:
 
         // Wait for single-node cluster to elect itself leader
         for (int i = 0; i < 50; ++i) {
-            if (node_->isLeader()) break;
+            if (node_->IsLeader()) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
-        ASSERT_TRUE(node_->isLeader()) << "Node did not become leader in time";
+        ASSERT_TRUE(node_->IsLeader()) << "Node did not become leader in time";
     }
 
     void TearDown() override {

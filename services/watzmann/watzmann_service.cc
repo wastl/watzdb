@@ -484,7 +484,7 @@ namespace watzdb {
 
     bool WatzmannServiceImpl::IsLeader() {
         if (is_leader_for_tests_) return true;
-        return !raft_node_ || raft_node_->isLeaderInQuorum();
+        return !raft_node_ || raft_node_->IsLeaderInQuorum();
     }
 
     grpc::ServerUnaryReactor* WatzmannServiceImpl::Lookup(grpc::CallbackServerContext* context,

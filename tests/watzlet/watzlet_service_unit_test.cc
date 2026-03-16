@@ -50,7 +50,7 @@ protected:
  * @brief Verifies that a leader Watzlet triggers periodic registration with Watzmann.
  */
 TEST_F(WatzletMockTest, RegisterCall) {
-    ON_CALL(*mock_raft, isLeader()).WillByDefault(Return(true));
+    ON_CALL(*mock_raft, IsLeader()).WillByDefault(Return(true));
     RegisterWatzletResponse resp;
     resp.mutable_status()->set_code(Status::OK);
 
@@ -68,7 +68,7 @@ TEST_F(WatzletMockTest, RegisterCall) {
  */
 TEST_F(WatzletMockTest, RaftLeaderCheck) {
     // When not leader, Put should return LEADER_REDIRECT with optional leader hint
-    EXPECT_CALL(*mock_raft, isLeader()).WillRepeatedly(Return(false));
+    EXPECT_CALL(*mock_raft, IsLeader()).WillRepeatedly(Return(false));
     
     // Key that maps to shard 1
     // prefix length 3, num_shards 5

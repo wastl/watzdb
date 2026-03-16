@@ -76,7 +76,7 @@ std::optional<DistributedLockGuard> LocalLockManager::Lock(
     std::chrono::milliseconds timeout) {
     std::shared_ptr<std::mutex> mu;
     {
-        std::lock_guard<std::mutex> map_lk(map_mu_);
+        std::lock_guard map_lk(map_mu_);
         auto it = mutexes_.find(resource_name);
         if (it == mutexes_.end()) {
             mu = std::make_shared<std::mutex>();
@@ -89,7 +89,7 @@ std::optional<DistributedLockGuard> LocalLockManager::Lock(
     // for simplicity we use a blocking lock (timeout is best-effort here).
     mu->lock();
     {
-        std::lock_guard<std::mutex> map_lk(map_mu_);
+        std::lock_guard map_lk(map_mu_);
         locked_[resource_name] = true;
     }
     return DistributedLockGuard(resource_name,
@@ -99,7 +99,7 @@ std::optional<DistributedLockGuard> LocalLockManager::Lock(
 void LocalLockManager::Unlock(const std::string& resource_name) {
     std::shared_ptr<std::mutex> mu;
     {
-        std::lock_guard<std::mutex> map_lk(map_mu_);
+        std::lock_guard map_lk(map_mu_);
         auto it = mutexes_.find(resource_name);
         if (it == mutexes_.end()) return;
         mu = it->second;
@@ -109,41 +109,9 @@ void LocalLockManager::Unlock(const std::string& resource_name) {
 }
 
 bool LocalLockManager::IsLocked(const std::string& resource_name) const {
-    std::lock_guard<std::mutex> map_lk(map_mu_);
+    std::lock_guard map_lk(map_mu_);
     auto it = locked_.find(resource_name);
     return it != locked_.end() && it->second;
-}
-
-// ---------------------------------------------------------------------------
-// DistributedLockStateMachine
-// ---------------------------------------------------------------------------
-
-nuraft::ptr<nuraft::buffer> DistributedLockStateMachine::commit(
-        const nuraft::ulong log_idx, nuraft::buffer& data) {
-    RaftAppLogEntry entry;
-    if (data.size() > 0) {
-        bool parsed = entry.ParseFromArray(data.data(), static_cast<int>(data.size()));
-        if (!parsed && data.size() > 0 && data.data()[data.size()-1] == 0) {
-            parsed = entry.ParseFromArray(data.data(), static_cast<int>(data.size()-1));
-        }
-        if (parsed) {
-            if (entry.type() == RaftAppLogEntry::LOCK_ACQUIRE) {
-                const auto& req = entry.lock_request();
-                bool granted = lock_state_.ApplyAcquire(req.resource_name(), req.owner_id());
-                LOG(INFO) << "DistributedLock ACQUIRE resource=" << req.resource_name()
-                          << " owner=" << req.owner_id()
-                          << (granted ? " GRANTED" : " QUEUED");
-            } else if (entry.type() == RaftAppLogEntry::LOCK_RELEASE) {
-                const auto& req = entry.lock_request();
-                lock_state_.ApplyRelease(req.resource_name(), req.owner_id());
-                LOG(INFO) << "DistributedLock RELEASE resource=" << req.resource_name()
-                          << " owner=" << req.owner_id();
-            }
-        }
-    }
-    last_committed_idx_ = log_idx;
-    apply_cv_.notify_all();
-    return nullptr;
 }
 
 } // namespace watzdb::raft

@@ -11,127 +11,6 @@
 #include <iostream>
 
 namespace watzdb::raft {
-    class StateMachineProxy : public StateMachine {
-    public:
-        using StateMachine::StateMachine;
-
-        StateMachineProxy(RaftNode* node, std::shared_ptr<prometheus::Registry> reg, const std::string& name)
-            : StateMachine(reg, name), node_(node) {}
-
-        nuraft::ptr<nuraft::buffer> commit(const nuraft::ulong log_idx, nuraft::buffer& data) override {
-            RaftAppLogEntry entry;
-            if (data.size() == 0)
-                return nullptr;
-            // Parse application entry payload. Prefer exact size, but tolerate a legacy
-            // trailing null terminator if present (older code appended one byte 0).
-            bool parsed = entry.ParseFromArray(data.data(), static_cast<int>(data.size()));
-            if (!parsed && data.size() > 0 && data.data()[data.size() - 1] == 0) {
-                parsed = entry.ParseFromArray(data.data(), static_cast<int>(data.size() - 1));
-            }
-            if (!parsed) {
-                // Non-application entries may reach here with non-zero payload sizes; ignore gracefully.
-                LOG(WARNING) << "Ignoring non-application Raft log at index " << log_idx << " (parse failed)";
-                return nullptr;
-            }
-
-            auto status = node_->ApplyEntry(entry);
-            if (!status.ok()) {
-                LOG(ERROR) << "ApplyEntry failed at index " << log_idx << ": " << status.message();
-            }
-
-            last_committed_idx_ = log_idx;
-            apply_cv_.notify_all();
-            return nullptr;
-        }
-
-        // Snapshot plumbing: keep snapshot bytes in memory for send/receive.
-        void RestoreSnapshotMeta(nuraft::ptr<nuraft::snapshot> snap) {
-            std::lock_guard lk(snapshot_mu_);
-            last_snapshot_ = snap;
-            last_committed_idx_ = snap->get_last_log_idx();
-        }
-
-        void save_snapshot_data(nuraft::snapshot& /*s*/, const nuraft::ulong offset, nuraft::buffer& data) override {
-            // Receiving snapshot chunks from leader when syncing
-            std::lock_guard lk(snapshot_mu_);
-            if (offset == 0) snapshot_bytes_.clear();
-            const size_t n = data.size();
-            snapshot_bytes_.insert(snapshot_bytes_.end(), data.data_begin(), data.data_begin() + n);
-        }
-
-        int read_snapshot_data(nuraft::snapshot& s, const nuraft::ulong offset, nuraft::buffer& data) override {
-            // Sending our snapshot bytes to a follower.
-            std::lock_guard lk(snapshot_mu_);
-            if (offset >= snapshot_bytes_.size()) return 0;
-            size_t remain = snapshot_bytes_.size() - static_cast<size_t>(offset);
-            size_t to_copy = std::min(static_cast<size_t>(data.size()), remain);
-            std::memcpy(data.data_begin(), snapshot_bytes_.data() + offset, to_copy);
-            // Reset position to 0 so NuRaft serializes from the beginning of the buffer.
-            // (snapshot_sync_req::serialize uses data_->size() - data_->pos() for length)
-            data.pos(0);
-            return static_cast<int>(to_copy);
-        }
-
-        bool apply_snapshot(nuraft::snapshot& s) override {
-            // Update local last snapshot meta
-            {
-                std::lock_guard lk(snapshot_mu_);
-                auto buf = s.serialize();
-                last_snapshot_ = nuraft::snapshot::deserialize(*buf);
-                last_committed_idx_ = s.get_last_log_idx();
-            }
-
-            // Apply received snapshot to application state.
-            std::string bytes;
-            {
-                std::lock_guard lk(snapshot_mu_);
-                bytes.assign(reinterpret_cast<const char*>(snapshot_bytes_.data()), snapshot_bytes_.size());
-            }
-            auto st = node_->ApplySnapshot(bytes, s.get_last_log_idx(), s.get_last_log_term());
-            if (st.ok()) {
-                return true;
-            }
-            LOG(ERROR) << "ApplySnapshot failed: " << st.message();
-            return false;
-        }
-
-        nuraft::ptr<nuraft::snapshot> last_snapshot() override {
-            return last_snapshot_;
-        }
-
-        void create_snapshot(nuraft::snapshot& s, nuraft::async_result<bool>::handler_type& when_done) override {
-            // Capture current app state bytes and memorize snapshot meta.
-            std::string bytes = node_->SerializeSnapshot();
-            {
-                std::lock_guard lk(snapshot_mu_);
-                snapshot_bytes_.assign(bytes.begin(), bytes.end());
-                // Use raw_binary snapshot type so NuRaft calls read_snapshot_data /
-                // save_snapshot_data (our implementation) instead of the logical
-                // object interface (read_logical_snp_obj) which we do not implement.
-                s.set_type(nuraft::snapshot::raw_binary);
-                // NuRaft requires size >= 1 for raw_binary snapshots; use a
-                // single null byte as a placeholder when there is no app state.
-                if (snapshot_bytes_.empty()) snapshot_bytes_.push_back(0);
-                // Set the snapshot size so NuRaft knows how many bytes to read
-                // via read_snapshot_data when syncing to a new follower.
-                s.set_size(snapshot_bytes_.size());
-                auto buf = s.serialize();
-                last_snapshot_ = nuraft::snapshot::deserialize(*buf);
-            }
-            // Persist snapshot metadata so we can restore it after restart.
-            node_->SaveSnapshotMeta(s);
-            if (when_done) {
-                nuraft::ptr<std::exception> err;
-                bool res = true;
-                when_done(res, err);
-            }
-        }
-
-    private:
-        RaftNode* node_;
-        std::mutex snapshot_mu_;
-        std::vector<uint8_t> snapshot_bytes_;
-    };
 
     RaftNode::RaftNode(const RaftConfig& config)
         : config_(config), srv_id_(config.node_id), endpoint_(config.endpoint), name_(config.log_name),
@@ -191,7 +70,7 @@ namespace watzdb::raft {
     }
 
     nuraft::ptr<nuraft::state_machine> RaftNode::CreateStateMachine() {
-        auto sm = std::make_shared<DistributedLockStateMachine>(registry_, name_);
+        auto sm = std::make_shared<StateMachine>(this, registry_, name_);
         lock_sm_ = sm;
         return sm;
     }
@@ -206,7 +85,7 @@ namespace watzdb::raft {
         return std::string(buf);
     }
 
-    DistributedLockStateMachine* RaftNode::GetLockStateMachine() const {
+    StateMachine* RaftNode::GetLockStateMachine() const {
         return lock_sm_.get();
     }
 
@@ -291,12 +170,10 @@ namespace watzdb::raft {
         // index and does not re-apply already-committed log entries on restart.
         {
             auto snap = LoadSnapshotMeta();
-            if (snap) {
-                auto* proxy = dynamic_cast<StateMachineProxy*>(sm_.get());
-                if (proxy) proxy->RestoreSnapshotMeta(snap);
+            if (snap && lock_sm_) {
+                lock_sm_->RestoreSnapshotMeta(snap);
             }
         }
-        smgr_ = nuraft::cs_new<StateManager>(srv_id_, endpoint_, config_.seed_endpoint, config_.log_path);
 
         if (config_.log_mode == LogMode::DISK) {
             // Ensure a log path exists; if none provided, derive a sane default.
@@ -347,17 +224,17 @@ namespace watzdb::raft {
 
         nuraft::ptr<leveldb_raft::AbslNuRaftLogger> logger = nuraft::cs_new<leveldb_raft::AbslNuRaftLogger>(4);
 
-        logger_ptr_ = std::dynamic_pointer_cast<nuraft::logger>(logger);
+        logger_ = std::dynamic_pointer_cast<nuraft::logger>(logger);
         // listener_ was already created in the constructor; nothing to do here.
         client_factory_ = std::make_shared<GrpcRpcClientFactory>();
         scheduler_ = std::make_shared<SimpleDelayedTaskScheduler>();
-        smgr_ptr_ = std::dynamic_pointer_cast<nuraft::state_mgr>(smgr_);
+        state_mgr_ = nuraft::cs_new<StateManager>(srv_id_, endpoint_, config_.seed_endpoint, config_.log_path);
 
         nuraft::context* ctx = new nuraft::context(
-            smgr_ptr_,
+            state_mgr_,
             sm_,
             listener_,
-            logger_ptr_,
+            logger_,
             client_factory_,
             scheduler_,
             params);
@@ -375,19 +252,24 @@ namespace watzdb::raft {
             if (type == nuraft::cb_func::BecomeLeader) {
                 if (config_.is_witness) {
                     LOG(WARNING) << "RAFT (" << srv_id_ << "): A witness became leader! Resigning immediately.";
-                    YieldLeadership();
-                } else {
-                    RaftStatusManager::Get().AddEvent("Became LEADER");
-                    auto status = RaftStatusManager::Get().GetStatus();
-                    status.role = "LEADER";
-                    RaftStatusManager::Get().UpdateStatus(status);
-                    auto* sm_ptr = dynamic_cast<StateMachine*>(sm_.get());
-                    if (sm_ptr)
-                        sm_ptr->on_role_change(nuraft::srv_role::leader);
-                    if (role_change_cb_)
-                        role_change_cb_(nuraft::srv_role::leader);
-                    UpdateParticipants();
+                    auto st = YieldLeadership();
+                    if (!st.ok()) {
+                        LOG(ERROR) << "RAFT (" << srv_id_ << "): Failed to yield leadership: " << st.message();
+                    }
+                    return nuraft::cb_func::ReturnCode::Ok;
                 }
+
+                RaftStatusManager::Get().AddEvent("Became LEADER");
+                auto status = RaftStatusManager::Get().GetStatus();
+                status.role = "LEADER";
+                RaftStatusManager::Get().UpdateStatus(status);
+                auto* sm_ptr = dynamic_cast<StateMachine*>(sm_.get());
+                if (sm_ptr)
+                    sm_ptr->on_role_change(nuraft::srv_role::leader);
+                if (role_change_cb_)
+                    role_change_cb_(nuraft::srv_role::leader);
+                UpdateParticipants();
+
             } else if (type == nuraft::cb_func::BecomeFollower) {
                 RaftStatusManager::Get().AddEvent("Became FOLLOWER");
                 auto status = RaftStatusManager::Get().GetStatus();
@@ -458,14 +340,13 @@ namespace watzdb::raft {
         return absl::InternalError(absl::StrFormat("Entry not accepted, code %d", (int)result_code));
     }
 
-    absl::Status RaftNode::JoinCluster(int32_t server_id, const std::string& endpoint) {
+    absl::Status RaftNode::JoinCluster(int32_t server_id, const std::string& endpoint) const {
         if (!raft_instance_)
             return absl::FailedPreconditionError("RaftNode not initialized");
 
         // First check if the server is already in our configuration.
         try {
-            auto cur_cfg = raft_instance_->get_config();
-            if (cur_cfg) {
+            if (auto cur_cfg = raft_instance_->get_config()) {
                 for (auto& s : cur_cfg->get_servers()) {
                     if ((int32_t)s->get_id() == server_id) {
                         LOG(INFO) << "JoinCluster: server " << server_id << " already present — treating as success";
@@ -527,7 +408,7 @@ namespace watzdb::raft {
         return srv_id_;
     }
 
-    absl::Status RaftNode::RequestLeadership() {
+    absl::Status RaftNode::RequestLeadership() const {
         if (!raft_instance_)
             return absl::FailedPreconditionError("RaftNode not initialized");
         if (raft_instance_->request_leadership()) {
@@ -537,7 +418,7 @@ namespace watzdb::raft {
         }
     }
 
-    absl::Status RaftNode::YieldLeadership() {
+    absl::Status RaftNode::YieldLeadership() const {
         if (!raft_instance_)
             return absl::FailedPreconditionError("RaftNode not initialized");
         raft_instance_->yield_leadership();
@@ -556,24 +437,12 @@ namespace watzdb::raft {
             leader_id = -1;
         }
         std::string leader_endpoint;
-        for (auto& srv : config->get_servers()) {
+        for (const auto& srv : config->get_servers()) {
             SystemInfo::RaftParticipant p;
             p.id = srv->get_id();
             p.endpoint = srv->get_endpoint();
             p.raft_addr = srv->get_endpoint();
             
-            // Try to infer RPC/Web addresses from Raft address if they follow standard port mapping
-            size_t colon = p.endpoint.find(':');
-            if (colon != std::string::npos) {
-                std::string host = p.endpoint.substr(0, colon);
-                int raft_port = std::stoi(p.endpoint.substr(colon + 1));
-                
-                // Heuristic: Web is often raft_port + 2000 or similar? 
-                // Actually, let's just use what we have.
-                // If it's localhost, we can use the cluster mapping from launch_cluster.sh
-                // But better to just show the Raft endpoint for now if we can't be sure.
-            }
-
             parts[p.endpoint] = p;
             if ((int32_t)srv->get_id() == leader_id) {
                 leader_endpoint = p.endpoint;
@@ -588,6 +457,7 @@ namespace watzdb::raft {
     void RaftNode::UpdateStatus() const {
         if (!raft_instance_)
             return;
+
         RaftStatus status = RaftStatusManager::Get().GetStatus();
         status.term = raft_instance_->get_term();
         status.commit_index = raft_instance_->get_committed_log_idx();
@@ -606,11 +476,11 @@ namespace watzdb::raft {
         return RaftStatusManager::Get().GetStatus();
     }
 
-    bool RaftNode::isLeader() {
+    bool RaftNode::IsLeader() {
         return raft_instance_ && raft_instance_->is_leader();
     }
 
-    bool RaftNode::isLeaderInQuorum() {
+    bool RaftNode::IsLeaderInQuorum() {
         if (!raft_instance_ || !raft_instance_->is_leader()) return false;
         
         auto cfg = raft_instance_->get_config();
@@ -633,17 +503,17 @@ namespace watzdb::raft {
         return false;
     }
 
-    bool RaftNode::isHealthy() {
+    bool RaftNode::IsHealthy() {
         if (!raft_instance_) return false;
         // Healthy if we are leader or if we have a known leader and we are not lagging too much
         if (raft_instance_->is_leader()) {
             // If leader, we're only healthy if we have a quorum or are the seed node
-            return isLeaderInQuorum();
+            return IsLeaderInQuorum();
         }
         return raft_instance_->get_leader() != -1;
     }
 
-    void RaftNode::RegisterRaftWithBuilder(::grpc::ServerBuilder& builder) {
+    void RaftNode::RegisterRaftWithBuilder(::grpc::ServerBuilder& builder) const {
         if (listener_) {
             auto gl = std::dynamic_pointer_cast<GrpcRpcListener>(listener_);
             if (gl) {
@@ -669,10 +539,9 @@ namespace watzdb::raft {
         // Drop references to auxiliary components to enforce destruction order
         client_factory_.reset();
         scheduler_.reset();
-        logger_ptr_.reset();
-        smgr_ptr_.reset();
+        logger_.reset();
+        state_mgr_.reset();
         sm_.reset();
-        smgr_.reset();
 
         return absl::OkStatus();
     }

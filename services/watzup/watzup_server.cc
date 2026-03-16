@@ -240,7 +240,12 @@ void WatzupServer::Run() {
 void WatzupServer::Stop() {
     if (!running_) return;
     running_ = false;
-    if (raft_node_) raft_node_->Shutdown();
+    if (raft_node_) {
+        auto st = raft_node_->Shutdown();
+        if (!st.ok()) {
+            LOG(ERROR) << "Failed to shutdown Watzup Raft node: " << st.message();
+        }
+    }
     if (grpc_server_) grpc_server_->Shutdown();
     if (http_server_) http_server_->Stop();
     LOG(INFO) << "WatzupServer stopped.";

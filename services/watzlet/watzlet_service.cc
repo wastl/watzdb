@@ -63,7 +63,7 @@ bool WatzletServiceImpl::IsCorrectShard(const std::string& key, const std::strin
 
 bool WatzletServiceImpl::IsLeader() {
     if (force_leader_for_tests_.load()) return true;
-    if (raft_node_) return raft_node_->isLeaderInQuorum();
+    if (raft_node_) return raft_node_->IsLeaderInQuorum();
     // For local mode without RAFT, we consider ourselves leader
     return true;
 }

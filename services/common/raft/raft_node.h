@@ -43,7 +43,8 @@ public:
      * @param config The configuration for the RAFT node.
      */
     RaftNode(const RaftConfig& config);
-    virtual ~RaftNode();
+
+    ~RaftNode() override;
 
     /**
      * @brief Initialize the RAFT node and start the server.
@@ -75,10 +76,15 @@ public:
     virtual std::string SerializeSnapshot() { return std::string(); }
     virtual absl::Status ApplySnapshot(const std::string& snapshot_bytes, uint64_t /*last_idx*/, uint64_t /*last_term*/) { return absl::OkStatus(); }
 
+    /** @brief Persist snapshot metadata to disk so it survives restarts. */
+    void SaveSnapshotMeta(nuraft::snapshot& s);
+    /** @brief Load persisted snapshot metadata from disk. Returns nullptr if none. */
+    nuraft::ptr<nuraft::snapshot> LoadSnapshotMeta();
+
     /**
      * @brief Factory hook called by Initialize() to create the NuRaft state machine.
      * Override in derived classes to inject a custom state machine.
-     * The default creates a StateMachineProxy wrapping this node.
+     * The default creates a StateMachine wrapping this node.
      */
     virtual nuraft::ptr<nuraft::state_machine> CreateStateMachine();
 
@@ -88,7 +94,7 @@ public:
      * @param endpoint Endpoint of the server to add.
      * @return absl::Status OK if the request was accepted, error otherwise.
      */
-    absl::Status JoinCluster(int32_t server_id, const std::string& endpoint);
+    absl::Status JoinCluster(int32_t server_id, const std::string& endpoint) const;
 
     /**
      * @brief Remove a server from the cluster.
@@ -107,13 +113,13 @@ public:
      * @brief Request this node to become the leader.
      * @return absl::Status OK if the request was accepted.
      */
-    absl::Status RequestLeadership();
+    absl::Status RequestLeadership() const;
 
     /**
      * @brief Resign from being the leader.
      * @return absl::Status OK if the request was accepted.
      */
-    absl::Status YieldLeadership();
+    absl::Status YieldLeadership() const;
 
     /**
      * @brief Update the list of cluster participants in SystemInfo.
@@ -141,24 +147,24 @@ public:
      * @brief Check if this node is currently the leader of the cluster.
      * @return true if leader, false otherwise.
      */
-    virtual bool isLeader();
+    virtual bool IsLeader();
 
     /**
      * @brief Check if this node is the leader and is part of a quorum or is a single-node cluster (not joined).
      * @return true if effective leader, false otherwise.
      */
-    virtual bool isLeaderInQuorum();
+    virtual bool IsLeaderInQuorum();
 
     /**
      * @brief Check if the node is "healthy" from RAFT perspective (has leader/is leader).
      */
-    virtual bool isHealthy();
+    virtual bool IsHealthy();
 
     /**
      * @brief Register the RAFT transport service with an external gRPC ServerBuilder (shared port).
      * Must be called before Initialize() completes listen(), i.e., before server build.
      */
-    void RegisterRaftWithBuilder(::grpc::ServerBuilder& builder);
+    void RegisterRaftWithBuilder(::grpc::ServerBuilder& builder) const;
 
     /**
      * @brief Shut down the RAFT node and stop the server.
@@ -210,27 +216,19 @@ protected:
     std::string name_;
     std::shared_ptr<prometheus::Registry> registry_;
     nuraft::ptr<nuraft::state_machine> sm_;
-    nuraft::ptr<StateManager> smgr_;
     nuraft::ptr<nuraft::rpc_listener> listener_;
     nuraft::ptr<nuraft::rpc_client_factory> client_factory_;
     nuraft::ptr<nuraft::delayed_task_scheduler> scheduler_;
-    nuraft::ptr<nuraft::logger> logger_ptr_;
-    nuraft::ptr<nuraft::state_mgr> smgr_ptr_;
-
+    nuraft::ptr<nuraft::logger> logger_;
+    nuraft::ptr<nuraft::state_mgr> state_mgr_;
     nuraft::ptr<nuraft::raft_server> raft_instance_;
     std::function<void(nuraft::srv_role)> role_change_cb_;
-    std::shared_ptr<DistributedLockStateMachine> lock_sm_;
+    std::shared_ptr<StateMachine> lock_sm_;
 
-    DistributedLockStateMachine* GetLockStateMachine() const;
+    StateMachine* GetLockStateMachine() const;
 
     friend class RaftNodeTest;
     friend class RaftCommonTest;
-
-public:
-    /** @brief Persist snapshot metadata to disk so it survives restarts. */
-    void SaveSnapshotMeta(nuraft::snapshot& s);
-    /** @brief Load persisted snapshot metadata from disk. Returns nullptr if none. */
-    nuraft::ptr<nuraft::snapshot> LoadSnapshotMeta();
 };
 
 } // namespace watzdb::raft

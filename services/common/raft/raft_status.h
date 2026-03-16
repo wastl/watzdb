@@ -40,8 +40,8 @@ struct RaftStatus {
      * @param event Description of the event.
      */
     void add_event(const std::string& event) {
-        auto now = std::chrono::system_clock::now();
-        auto in_time_t = std::chrono::system_clock::to_time_t(now);
+        const auto now = std::chrono::system_clock::now();
+        const auto in_time_t = std::chrono::system_clock::to_time_t(now);
         std::stringstream ss;
         ss << std::put_time(std::localtime(&in_time_t), "%Y-%m-%d %X");
         events.push_back({ss.str(), event});
@@ -69,7 +69,7 @@ public:
      * @param status New status to set.
      */
     void UpdateStatus(const RaftStatus& status) {
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::lock_guard lock(mutex_);
         status_ = status;
     }
 
@@ -78,7 +78,7 @@ public:
      * @return Current status.
      */
     RaftStatus GetStatus() const {
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::lock_guard lock(mutex_);
         return status_;
     }
 
@@ -87,7 +87,7 @@ public:
      * @param event Description of the event.
      */
     void AddEvent(const std::string& event) {
-        std::lock_guard<std::mutex> lock(mutex_);
+        std::lock_guard lock(mutex_);
         status_.add_event(event);
     }
 
