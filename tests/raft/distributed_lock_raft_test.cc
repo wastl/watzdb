@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 #include "services/common/raft/distributed_lock.h"
-#include "services/watzup/watzup_raft_node.h"
 #include "services/common/raft/raft_config.h"
+#include "services/common/raft/raft_node.h"
 #include <prometheus/registry.h>
 #include <thread>
 #include <chrono>
@@ -108,15 +108,13 @@ TEST(DistributedLockStateTest, IndependentResources) {
 }
 
 // ---------------------------------------------------------------------------
-// Integration tests for WatzupRaftNode distributed locking (single-node Raft)
+// Integration tests for DistributedLockManager (single-node Raft)
 // ---------------------------------------------------------------------------
 
 class DistributedLockRaftTest : public ::testing::Test {
 protected:
     void SetUp() override {
         auto reg = std::make_shared<prometheus::Registry>();
-        auto sm = std::make_shared<WatzupStateMachine>(reg);
-
         raft::RaftConfig config;
         config.node_id = 1;
         config.endpoint = "127.0.0.1:19700";
@@ -124,7 +122,7 @@ protected:
         config.registry = reg;
         config.enable_listener = false;
 
-        node_ = std::make_unique<WatzupRaftNode>(config, sm);
+        node_ = std::make_unique<raft::RaftNode>(config);
         ASSERT_TRUE(node_->Initialize().ok());
 
         // Wait for single-node cluster to elect itself leader
@@ -139,7 +137,7 @@ protected:
         if (node_) node_->Shutdown();
     }
 
-    std::unique_ptr<WatzupRaftNode> node_;
+    std::unique_ptr<raft::RaftNode> node_;
 };
 
 TEST_F(DistributedLockRaftTest, BasicLockAndUnlock) {

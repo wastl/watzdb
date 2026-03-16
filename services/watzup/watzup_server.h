@@ -12,7 +12,6 @@
 #include "watzup_service.h"
 #include "services/common/http/http_server.h"
 #include "services/common/log/file_log_sink.h"
-#include "services/watzup/watzup_raft_node.h"
 #include "services/common/raft/raft_node.h"
 #include "services/common/status/raft_module.h"
 
@@ -61,7 +60,7 @@ private:
     std::shared_ptr<prometheus::Registry> registry_;
     
     std::unique_ptr<WatzupProxyImpl> service_;
-    std::unique_ptr<WatzupRaftNode> raft_node_;
+    std::unique_ptr<raft::RaftNode> raft_node_;
     std::unique_ptr<grpc::Server> grpc_server_;
     
     std::unique_ptr<HttpServer> http_server_;

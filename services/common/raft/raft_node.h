@@ -16,17 +16,27 @@
 #include "state_machine.h"
 #include "absl/status/status.h"
 #include <grpcpp/grpcpp.h>
+#include <optional>
+#include <functional>
+#include <chrono>
+
+// LockManager interface — included here so RaftNode can implement it
+#include "services/common/raft/distributed_lock.h"
 
 namespace watzdb::raft {
 
+
 /**
  * @brief Base class for a RAFT node.
- * 
+ *
  * This class encapsulates the RAFT server and state management logic.
  * Applications should inherit from this class and implement ApplyEntry
  * to handle committed log entries.
+ *
+ * RaftNode also implements distributed locking via Raft consensus.
+ * Use Lock()/Unlock() to acquire/release named locks across the cluster.
  */
-class RaftNode {
+class RaftNode : public LockManager {
 public:
     /**
      * @brief Construct a new RaftNode with the given configuration.
@@ -53,12 +63,12 @@ public:
     /**
      * @brief Apply a committed log entry to the state machine.
      * 
-     * This method must be implemented by derived classes to perform the actual
-     * work when an entry is committed by the cluster.
+     * This method can be overridden by derived classes to perform additional
+     * work when an entry is committed by the cluster. Default is a no-op.
      * @param entry The committed log entry.
      * @return absl::Status OK if application succeeded, error otherwise.
      */
-    virtual absl::Status ApplyEntry(const RaftAppLogEntry& entry) = 0;
+    virtual absl::Status ApplyEntry(const RaftAppLogEntry& entry) { return absl::OkStatus(); }
 
     // Snapshot hooks for application state. Default: empty snapshot, no-op apply.
     // Derived classes should override to persist/restore their state.
@@ -158,6 +168,39 @@ public:
 
     const RaftConfig& GetConfig() const { return config_; }
 
+    // -------------------------------------------------------------------------
+    // Distributed locking (LockManager interface, Raft-backed)
+    // -------------------------------------------------------------------------
+
+    /**
+     * @brief Acquire a distributed lock on the named resource.
+     *
+     * Submits a LOCK_ACQUIRE Raft entry and blocks until the state machine
+     * confirms this node holds the lock. Retries until timeout expires.
+     *
+     * @param resource_name  Name of the resource to lock.
+     * @param timeout        Maximum time to wait.
+     * @return DistributedLockGuard (RAII) on success, or empty optional on timeout.
+     */
+    std::optional<DistributedLockGuard> Lock(
+        const std::string& resource_name,
+        std::chrono::milliseconds timeout = std::chrono::milliseconds(10000)) override;
+
+    /**
+     * @brief Release a distributed lock on the named resource.
+     *
+     * Normally called via the DistributedLockGuard destructor.
+     */
+    void Unlock(const std::string& resource_name) override;
+
+    /** @brief Release a lock using a specific owner_id (used by guard callback). */
+    void UnlockWithOwner(const std::string& resource_name, const std::string& owner_id);
+
+    /**
+     * @brief Check whether a resource is currently locked.
+     */
+    bool IsLocked(const std::string& resource_name) const override;
+
 protected:
     /** @brief The configuration used to initialize this node. */
     RaftConfig config_;
@@ -176,6 +219,9 @@ protected:
 
     nuraft::ptr<nuraft::raft_server> raft_instance_;
     std::function<void(nuraft::srv_role)> role_change_cb_;
+    std::shared_ptr<DistributedLockStateMachine> lock_sm_;
+
+    DistributedLockStateMachine* GetLockStateMachine() const;
 
     friend class RaftNodeTest;
     friend class RaftCommonTest;

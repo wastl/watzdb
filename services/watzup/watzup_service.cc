@@ -1154,7 +1154,7 @@ const sql::SqlStats& WatzupProxyImpl::GetSqlStats() const {
     return sql_engine_->Stats();
 }
 
-void WatzupProxyImpl::SetRaftNode(WatzupRaftNode* raft_node) {
+void WatzupProxyImpl::SetRaftNode(raft::RaftNode* raft_node) {
     raft_node_ = raft_node;
     if (sql_engine_ && raft_node_) {
         // Install the Raft-backed distributed lock manager so that sequence

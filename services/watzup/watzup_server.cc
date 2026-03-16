@@ -152,8 +152,7 @@ absl::Status WatzupServer::Initialize() {
         raft::RaftConfig raft_cfg = raft::CreateRaftConfig(
             absl::StrFormat("Watzup_%d", node_id), node_id, config_.raft());
         raft_cfg.registry = registry_;
-        auto sm = std::make_shared<WatzupStateMachine>(registry_);
-        raft_node_ = std::make_unique<WatzupRaftNode>(raft_cfg, sm);
+        raft_node_ = std::make_unique<raft::RaftNode>(raft_cfg);
         service_->SetRaftNode(raft_node_.get());
         status_pages->AddModule(std::make_shared<RaftStatusModule>());
     }

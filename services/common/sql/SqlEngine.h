@@ -127,17 +127,18 @@ public:
     const SqlStats& Stats() const { return stats_; }
 
     /**
-     * @brief Set a distributed lock manager (e.g. Raft-based WatzupRaftNode).
+     * @brief Replace the default local lock manager with a distributed one.
      *
-     * When set, NextSequenceValue and ExecuteInsert acquire a distributed lock
-     * before performing their read-modify-write operations, ensuring mutual
-     * exclusion across all watzup instances in the cluster.
+     * By default SqlEngine uses a LocalLockManager (in-process mutexes).
+     * Call this to upgrade to a Raft-backed DistributedLockManager (or any other
+     * LockManager implementation) so that
+     * sequence and table locks are serialized across all watzup instances.
      *
      * @param lock_manager Non-owning pointer to the lock manager. Must outlive
      *                     this SqlEngine instance.
      */
-    void SetLockManager(raft::DistributedLockManager* lock_manager) {
-        lock_manager_ = lock_manager;
+    void SetLockManager(raft::LockManager* lock_manager) {
+        external_lock_manager_ = lock_manager;
     }
 
     /**
@@ -224,14 +225,14 @@ private:
     IStorageBackend* backend_;
     /// @brief Statistics accumulated over the lifetime of this engine.
     mutable SqlStats stats_;
-    /// @brief Per-sequence mutex to serialize NextSequenceValue read-modify-write (single-instance fallback).
-    mutable std::mutex sequence_map_mu_;
-    mutable std::unordered_map<std::string, std::shared_ptr<std::mutex>> sequence_mutexes_;
-    /// @brief Per-table mutex to serialize INSERT operations (single-instance fallback).
-    mutable std::mutex table_map_mu_;
-    mutable std::unordered_map<std::string, std::shared_ptr<std::mutex>> table_mutexes_;
-    /// @brief Optional distributed lock manager (overrides local mutex path when set).
-    raft::DistributedLockManager* lock_manager_{nullptr};
+    /// @brief Default local lock manager used when no external one is configured.
+    raft::LocalLockManager local_lock_manager_;
+    /// @brief External distributed lock manager (e.g. Raft-backed); overrides local_lock_manager_ when set.
+    raft::LockManager* external_lock_manager_{nullptr};
+    /// @brief Returns the active lock manager (external if set, otherwise local).
+    raft::LockManager* LockManager() {
+        return external_lock_manager_ ? external_lock_manager_ : &local_lock_manager_;
+    }
 };
 
 } // namespace sql

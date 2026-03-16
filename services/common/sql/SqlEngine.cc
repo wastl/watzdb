@@ -741,44 +741,18 @@ void SqlEngine::SaveSequenceSchema(const SequenceSchema& schema) {
 
 int64_t SqlEngine::NextSequenceValue(const std::string& seq_name) {
     const std::string lock_key = "sequence:" + seq_name;
-
-    if (lock_manager_) {
-        // Distributed path: acquire Raft-backed lock, then read-modify-write RocksDB.
-        auto guard = lock_manager_->Lock(lock_key);
-        if (!guard) {
-            LOG(ERROR) << "SqlEngine: failed to acquire distributed lock for sequence " << seq_name;
-            return -1;
-        }
-        SequenceSchema schema = GetSequenceSchema(seq_name);
-        if (schema.name().empty()) return -1;
-        int64_t val = schema.start();
-        schema.set_start(val + schema.increment());
-        SaveSequenceSchema(schema);
-        return val;
-        // guard destructor releases the distributed lock
+    auto guard = LockManager()->Lock(lock_key);
+    if (!guard) {
+        LOG(ERROR) << "SqlEngine: failed to acquire lock for sequence " << seq_name;
+        return -1;
     }
-
-    // Fallback: local read-modify-write with per-sequence mutex.
-    // Only safe when a single watzup instance is running.
-    std::shared_ptr<std::mutex> seq_mu;
-    {
-        std::lock_guard<std::mutex> map_lk(sequence_map_mu_);
-        auto it = sequence_mutexes_.find(seq_name);
-        if (it == sequence_mutexes_.end()) {
-            seq_mu = std::make_shared<std::mutex>();
-            sequence_mutexes_[seq_name] = seq_mu;
-        } else {
-            seq_mu = it->second;
-        }
-    }
-    std::lock_guard<std::mutex> seq_lk(*seq_mu);
-
     SequenceSchema schema = GetSequenceSchema(seq_name);
     if (schema.name().empty()) return -1;
     int64_t val = schema.start();
     schema.set_start(val + schema.increment());
     SaveSequenceSchema(schema);
     return val;
+    // guard destructor releases the lock
 }
 
 TableSchema SqlEngine::GetTableSchema(const std::string& table_name) {
@@ -835,41 +809,14 @@ SqlQueryResponse SqlEngine::ExecuteInsert(const InsertStatement& stmt) {
     SqlQueryResponse resp;
     const std::string table_lock_key = "table:" + stmt.table_name();
 
-    // Acquire distributed lock (or local mutex fallback) for the table.
-    // This serializes concurrent INSERTs across all watzup instances.
-    std::shared_ptr<std::mutex> local_mu;
-    std::unique_lock<std::mutex> local_lk;
-
-    if (lock_manager_) {
-        auto dist_guard = lock_manager_->Lock(table_lock_key);
-        if (!dist_guard) {
-            resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
-            resp.mutable_status()->set_message("Failed to acquire distributed lock for table: " + stmt.table_name());
-            return resp;
-        }
-        // Execute the insert while holding the distributed lock
-        TableSchema schema = GetTableSchema(stmt.table_name());
-        if (schema.name().empty()) {
-            resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
-            resp.mutable_status()->set_message("Table not found: " + stmt.table_name());
-            return resp;
-        }
-        return ExecuteInsertWithSchema(stmt, schema);
-        // dist_guard destructor releases the lock here
+    // Acquire lock for the table (local or distributed depending on configuration).
+    // This serializes concurrent INSERTs across all threads/instances.
+    auto guard = LockManager()->Lock(table_lock_key);
+    if (!guard) {
+        resp.mutable_status()->set_code(Status::INTERNAL_ERROR);
+        resp.mutable_status()->set_message("Failed to acquire lock for table: " + stmt.table_name());
+        return resp;
     }
-
-    // Local mutex fallback for single-instance deployments
-    {
-        std::lock_guard<std::mutex> map_lk(table_map_mu_);
-        auto it = table_mutexes_.find(stmt.table_name());
-        if (it == table_mutexes_.end()) {
-            local_mu = std::make_shared<std::mutex>();
-            table_mutexes_[stmt.table_name()] = local_mu;
-        } else {
-            local_mu = it->second;
-        }
-    }
-    local_lk = std::unique_lock<std::mutex>(*local_mu);
 
     TableSchema schema = GetTableSchema(stmt.table_name());
     if (schema.name().empty()) {
@@ -878,6 +825,7 @@ SqlQueryResponse SqlEngine::ExecuteInsert(const InsertStatement& stmt) {
         return resp;
     }
     return ExecuteInsertWithSchema(stmt, schema);
+    // guard destructor releases the lock
 }
 
 SqlQueryResponse SqlEngine::ExecuteInsertWithSchema(const InsertStatement& stmt,

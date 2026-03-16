@@ -1,5 +1,7 @@
 #include "raft_node.h"
 #include "state_machine.h"
+#include "distributed_lock.h"
+#include <random>
 #include "services/common/system_info.h"
 #include "absl_nuraft_logger.h"
 #include "absl/log/log.h"
@@ -189,7 +191,85 @@ namespace watzdb::raft {
     }
 
     nuraft::ptr<nuraft::state_machine> RaftNode::CreateStateMachine() {
-        return nuraft::cs_new<StateMachineProxy>(this, registry_, name_);
+        auto sm = std::make_shared<DistributedLockStateMachine>(registry_, name_);
+        lock_sm_ = sm;
+        return sm;
+    }
+
+    static std::string GenerateRaftOwnerId() {
+        static std::mt19937_64 rng(std::random_device{}());
+        static std::mutex mu;
+        std::lock_guard<std::mutex> lk(mu);
+        uint64_t v = rng();
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%016llx", (unsigned long long)v);
+        return std::string(buf);
+    }
+
+    DistributedLockStateMachine* RaftNode::GetLockStateMachine() const {
+        return lock_sm_.get();
+    }
+
+    std::optional<DistributedLockGuard> RaftNode::Lock(
+            const std::string& resource_name,
+            std::chrono::milliseconds timeout) {
+        auto* lsm = GetLockStateMachine();
+        if (!lsm) return std::nullopt;
+        const std::string owner_id = GenerateRaftOwnerId();
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
+        while (std::chrono::steady_clock::now() < deadline) {
+            RaftAppLogEntry entry;
+            entry.set_type(RaftAppLogEntry::LOCK_ACQUIRE);
+            auto* req = entry.mutable_lock_request();
+            req->set_resource_name(resource_name);
+            req->set_owner_id(owner_id);
+            auto st = SendEntry(entry);
+            if (!st.ok()) {
+                LOG(WARNING) << "RaftNode::Lock SendEntry failed: " << st.message();
+            }
+            auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+                deadline - std::chrono::steady_clock::now());
+            if (remaining <= std::chrono::milliseconds(0)) break;
+            auto wait_time = std::min(remaining, std::chrono::milliseconds(500));
+            bool acquired = lsm->LockState().WaitForLock(resource_name, owner_id, wait_time);
+            if (acquired) {
+                return DistributedLockGuard(
+                    resource_name,
+                    [this, owner_id](const std::string& name) {
+                        this->UnlockWithOwner(name, owner_id);
+                    });
+            }
+            LOG(INFO) << "RaftNode::Lock resource=" << resource_name << " busy, retrying";
+        }
+        LOG(WARNING) << "RaftNode::Lock timed out for resource=" << resource_name;
+        return std::nullopt;
+    }
+
+    void RaftNode::Unlock(const std::string& resource_name) {
+        auto* lsm = GetLockStateMachine();
+        if (!lsm) return;
+        std::string owner_id = lsm->LockState().GetOwner(resource_name);
+        if (owner_id.empty()) return;
+        UnlockWithOwner(resource_name, owner_id);
+    }
+
+    void RaftNode::UnlockWithOwner(const std::string& resource_name,
+                                    const std::string& owner_id) {
+        RaftAppLogEntry entry;
+        entry.set_type(RaftAppLogEntry::LOCK_RELEASE);
+        auto* req = entry.mutable_lock_request();
+        req->set_resource_name(resource_name);
+        req->set_owner_id(owner_id);
+        auto st = SendEntry(entry);
+        if (!st.ok()) {
+            LOG(WARNING) << "RaftNode::Unlock SendEntry failed: " << st.message();
+        }
+    }
+
+    bool RaftNode::IsLocked(const std::string& resource_name) const {
+        auto* lsm = GetLockStateMachine();
+        if (!lsm) return false;
+        return lsm->LockState().IsLocked(resource_name);
     }
 
     RaftNode::~RaftNode() {

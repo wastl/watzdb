@@ -262,7 +262,6 @@ add_executable(watzup
         services/watzup/watzup_status_module.cc
         services/watzup/query_status_module.cc
         services/watzup/sql_query_status_module.cc
-        services/watzup/watzup_raft_node.cc
 )
 target_link_libraries(watzup PRIVATE
         watzdb_proto
@@ -315,7 +314,6 @@ set(TEST_COMMON_SRCS
         services/watzup/watzup_status_module.cc
         services/watzup/query_status_module.cc
         services/watzup/sql_query_status_module.cc
-        services/watzup/watzup_raft_node.cc
 )
 
 macro(add_watz_test_target target_name)

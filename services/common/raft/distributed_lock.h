@@ -2,7 +2,7 @@
  * @file distributed_lock.h
  * @brief Generic distributed locking over Raft consensus.
  *
- * Provides DistributedLockManager — a Raft-backed lock manager that can be
+ * Provides LockManager — the abstract base for lock managers — along with
  * used similarly to std::mutex / std::lock_guard / std::condition_variable,
  * but serializes lock acquisition across all nodes in a Raft cluster.
  *
@@ -27,6 +27,8 @@
 #include <functional>
 #include <chrono>
 #include "absl/status/status.h"
+#include "services/common/raft/state_machine.h"
+#include "raft.pb.h"
 
 namespace watzdb::raft {
 
@@ -83,21 +85,21 @@ private:
 };
 
 /**
- * @brief Distributed lock manager backed by Raft consensus.
+ * @brief Abstract base class for lock managers.
  *
- * Maintains the authoritative lock state in the Raft state machine.
- * All lock/unlock operations are serialized through the Raft log, ensuring
- * mutual exclusion across all nodes in the cluster.
+ * Defines the interface for acquiring and releasing named locks.
+ * Analogous to std::mutex but keyed by resource name.
  *
- * This class is used by DistributedLockRaftNode and is also the interface
- * exposed to application code (SqlEngine, etc.).
+ * Concrete implementations:
+ *   - LocalLockManager       — in-process mutexes for single-instance deployments.
+ *   - DistributedLockManager — Raft-backed, for multi-node clusters.
  */
-class DistributedLockManager {
+class LockManager {
 public:
-    virtual ~DistributedLockManager() = default;
+    virtual ~LockManager() = default;
 
     /**
-     * @brief Acquire a distributed lock on the named resource.
+     * @brief Acquire a lock on the named resource.
      *
      * Blocks until the lock is acquired or the timeout expires.
      * Analogous to std::mutex::lock() / std::unique_lock::lock().
@@ -198,6 +200,50 @@ private:
     mutable std::mutex mu_;
     std::condition_variable cv_;
     std::unordered_map<std::string, LockEntry> locks_;
+};
+
+/**
+ * @brief Local (in-process) implementation of LockManager.
+ *
+ * Uses per-resource std::mutex objects for mutual exclusion within a single
+ * process. This is the default lock manager used by SqlEngine when no
+ * distributed Raft node is configured.
+ */
+class LocalLockManager : public LockManager {
+public:
+    std::optional<DistributedLockGuard> Lock(
+        const std::string& resource_name,
+        std::chrono::milliseconds timeout = std::chrono::milliseconds(10000)) override;
+
+    void Unlock(const std::string& resource_name) override;
+
+    bool IsLocked(const std::string& resource_name) const override;
+
+private:
+    mutable std::mutex map_mu_;
+    std::unordered_map<std::string, std::shared_ptr<std::mutex>> mutexes_;
+    std::unordered_map<std::string, bool> locked_;
+};
+
+/**
+ * @brief Raft state machine that manages distributed lock state.
+ *
+ * Applies LOCK_ACQUIRE and LOCK_RELEASE log entries to the in-memory
+ * DistributedLockState, which notifies waiting threads when locks change.
+ * Used internally by RaftNode::CreateStateMachine().
+ */
+class DistributedLockStateMachine : public StateMachine {
+public:
+    explicit DistributedLockStateMachine(std::shared_ptr<prometheus::Registry> reg,
+                                         const std::string& name = "DistributedLock")
+        : StateMachine(reg, name) {}
+
+    nuraft::ptr<nuraft::buffer> commit(const nuraft::ulong log_idx, nuraft::buffer& data) override;
+
+    DistributedLockState& LockState() { return lock_state_; }
+
+private:
+    DistributedLockState lock_state_;
 };
 
 } // namespace watzdb::raft
